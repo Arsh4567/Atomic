@@ -1,0 +1,6 @@
+{
+  "name": "EloHabit",
+  "description": "Personal Elo-based habit and consistency tracking system with Honor, Streak Freezes, and AI-assisted calibration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
