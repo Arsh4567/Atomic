@@ -54,19 +54,25 @@ test('provisional 7 days locks K=32 and ? display, Day 8 switches to Honor K tab
 test('checking and unchecking a habit reverses exact stored Elo delta', () => {
   const s0 = createAutostartDemoState(DEFAULT_HABITS_CATALOG, '2026-12-23');
   const startElo = s0.elo;
-  // Check H006 (Tier 2 = 1000) and H001 (Tier 1 = 600)
-  const s1 = toggleMainHabit(s0, 'H006');
-  const gain1 = s1.today.completedDeltas['H006'];
+  // Seeded starter habits span at least 3 distinct pillars
+  const pillarSet = new Set(
+    s0.assignedHabitIds.map((id) => DEFAULT_HABITS_CATALOG.find((h) => h.id === id)?.pillar)
+  );
+  assert.ok(pillarSet.size >= 3);
+
+  // Check H044 (Discipline, evening) and H001 (Body, morning)
+  const s1 = toggleMainHabit(s0, 'H044');
+  const gain1 = s1.today.completedDeltas['H044'];
   assert.equal(s1.elo, startElo + gain1);
 
   const s2 = toggleMainHabit(s1, 'H001');
   const gain2 = s2.today.completedDeltas['H001'];
   assert.equal(s2.elo, startElo + gain1 + gain2);
 
-  // Uncheck H006 FIRST (out of order!) must subtract its EXACT stored gain1
-  const s3 = toggleMainHabit(s2, 'H006');
+  // Uncheck H044 FIRST (out of order!) must subtract its EXACT stored gain1
+  const s3 = toggleMainHabit(s2, 'H044');
   assert.equal(s3.elo, startElo + gain2);
-  assert.equal('H006' in s3.today.completedDeltas, false);
+  assert.equal('H044' in s3.today.completedDeltas, false);
 
   // Uncheck H001 returns exactly to startElo
   const s4 = toggleMainHabit(s3, 'H001');
@@ -159,8 +165,8 @@ test('Day 0 warmup locks morning habits after 12:00 PM while keeping anytime/eve
   const afterMorningTry = toggleMainHabit(s0, 'H001', 9);
   assert.ok(afterMorningTry.elo > s0.elo);
 
-  // H010 is evening and H022 is anytime -> both unlocked at 22:00
-  const afterEvening = toggleMainHabit(s0, 'H010');
+  // H044 is evening and H022 is anytime -> both unlocked at 22:00
+  const afterEvening = toggleMainHabit(s0, 'H044');
   assert.ok(afterEvening.elo > s0.elo);
   const afterAnytime = toggleMainHabit(afterEvening, 'H022');
   assert.ok(afterAnytime.elo > afterEvening.elo);
@@ -188,7 +194,7 @@ test('Day 0 rollover is strictly zero-penalty with 0 habits and transitions clea
   assert.equal(missedWarmup.history[0].outcome, 'warmup');
 
   // Case B: 1 habit completed on Day 0 -> streak 1, honor 100, daysElapsed 1, isWarmupDay false
-  const withEvening = toggleMainHabit(s0, 'H010');
+  const withEvening = toggleMainHabit(s0, 'H044');
   const activeWarmup = processDayRollover(withEvening, '2026-12-24');
   assert.equal(activeWarmup.isWarmupDay, false);
   assert.equal(activeWarmup.simulatedHour, null);
@@ -220,3 +226,469 @@ test('multi-day gap starting on Day 0 warmup spares Day 0 then consumes Freeze o
   assert.equal(afterGap.daysElapsed, 2);
 });
 
+// ============================================================================
+// Elo v2: Calibrated Anti-Addiction Engine Tests & 90-Day Archetype Suite
+// ============================================================================
+
+import {
+  addDays,
+  addAssignedHabit,
+  applyDailyRolloverV2,
+  calculateCompositePerformanceV2,
+  calculateDailyScoreV2,
+  calculateHonorIntegrityV2,
+  createSeededRng,
+  ELO_FLOOR_V2,
+  evaluateFlowSurge,
+  FLOW_SURGE_CHANCE,
+  FLOW_SURGE_MULTIPLIER,
+  getDailyTarget,
+  getDynamicKFactorV2,
+  isDateInInnMode,
+  MAX_ACTIVE_HABITS,
+  MAX_FREEZES,
+  MICRO_SUCK_FLAT_ELO_BONUS,
+  MIN_HONOR_V2,
+  recordMicroSuckResistance,
+  recordSlipEvent,
+  setInnMode,
+  SHIELD_MISSED_DAY_LOSS_CAP,
+  updateMicroSuckTracker,
+} from './eloEngine';
+
+test('Elo v2: 4-of-6 permission-to-fail threshold and max 6 active habits', () => {
+  assert.equal(getDailyTarget(6), 4);
+  assert.equal(getDailyTarget(5), 4);
+  assert.equal(getDailyTarget(4), 3);
+  assert.equal(getDailyTarget(3), 3);
+  assert.equal(getDailyTarget(1), 1);
+  assert.equal(getDailyTarget(6, 5), 5);
+  assert.equal(getDailyTarget(6, 99), 6);
+
+  let s = createAutostartDemoState(DEFAULT_HABITS_CATALOG, '2026-12-23');
+  assert.equal(s.assignedHabitIds.length, 4);
+  s = addAssignedHabit(s, 'H003');
+  s = addAssignedHabit(s, 'H004');
+  assert.equal(s.assignedHabitIds.length, MAX_ACTIVE_HABITS);
+  // 7th habit rejected
+  s = addAssignedHabit(s, 'H005');
+  assert.equal(s.assignedHabitIds.length, MAX_ACTIVE_HABITS);
+});
+
+test('Elo v2: dynamic K-factor scales cleanly at 1200 and 1600 boundaries', () => {
+  assert.equal(getDynamicKFactorV2(400), 28);
+  assert.equal(getDynamicKFactorV2(1199.99), 28);
+  assert.equal(getDynamicKFactorV2(1200), 22);
+  assert.equal(getDynamicKFactorV2(1599.99), 22);
+  assert.equal(getDynamicKFactorV2(1600), 16);
+  assert.equal(getDynamicKFactorV2(2100), 16);
+});
+
+test('Elo v2: composite score caps habits at dailyTarget+1, focus >= 15m, urges max 3', () => {
+  // Target=4 -> habit cap=5. Doing 5 vs 6 must yield identical habitScore (0.65)
+  const five = calculateCompositePerformanceV2({
+    completedHabitCount: 5,
+    dailyTarget: 4,
+    focusMinutes: 14,
+    urgesSurfed: 0,
+  });
+  const six = calculateCompositePerformanceV2({
+    completedHabitCount: 6,
+    dailyTarget: 4,
+    focusMinutes: 14,
+    urgesSurfed: 0,
+  });
+  assert.equal(five.habitScore, 0.65);
+  assert.equal(six.habitScore, 0.65);
+  assert.equal(five.didFocus, false);
+  assert.equal(five.focusScore, 0);
+
+  // Full composite with 15m focus + 5 urges (capped at 3) = 0.65 + 0.20 + 0.15 = 1.00
+  const maxPerf = calculateCompositePerformanceV2({
+    completedHabitCount: 6,
+    dailyTarget: 4,
+    focusMinutes: 25,
+    urgesSurfed: 7,
+  });
+  assert.equal(maxPerf.didFocus, true);
+  assert.equal(maxPerf.focusScore, 0.2);
+  assert.equal(maxPerf.creditedUrges, 3);
+  assert.equal(maxPerf.urgeScore, 0.15);
+  assert.equal(maxPerf.compositeScore, 1.0);
+});
+
+test('Elo v2: Flow Surge is deterministic, 1.45x on clean positive days, and hits ~22% empirically', () => {
+  const triggered = evaluateFlowSurge(true, 10, { rng: () => 0.1 });
+  assert.equal(triggered.flowSurgeTriggered, true);
+  assert.equal(triggered.multiplier, FLOW_SURGE_MULTIPLIER);
+  assert.equal(triggered.surgeBonus, 4.5);
+
+  const missed = evaluateFlowSurge(false, 10, { rng: () => 0.01 });
+  assert.equal(missed.flowSurgeTriggered, false);
+  assert.equal(missed.surgeBonus, 0);
+
+  const nonPos = evaluateFlowSurge(true, 0, { rng: () => 0.01 });
+  assert.equal(nonPos.flowSurgeTriggered, false);
+
+  // Seed determinism
+  const a = evaluateFlowSurge(true, 12, { seed: '2026-12-23:4:920' });
+  const b = evaluateFlowSurge(true, 12, { seed: '2026-12-23:4:920' });
+  assert.deepEqual(a, b);
+
+  // Empirical rate over 2000 seeded draws should be close to 22%
+  const rng = createSeededRng(424242);
+  let hits = 0;
+  const trials = 2000;
+  for (let i = 0; i < trials; i++) {
+    if (evaluateFlowSurge(true, 10, { rng }).flowSurgeTriggered) hits++;
+  }
+  const rate = hits / trials;
+  assert.ok(
+    Math.abs(rate - FLOW_SURGE_CHANCE) < 0.035,
+    `Expected Flow Surge rate near ${FLOW_SURGE_CHANCE}, got ${rate}`
+  );
+});
+
+test('Elo v2: Honest Slip + Positive Cargo vs No Cargo vs Lock Bypass and zero double-counting', () => {
+  let s = createAutostartDemoState(DEFAULT_HABITS_CATALOG, '2026-12-23');
+  s = { ...s, elo: 900, honor: 80 };
+
+  // Honest slip WITH positive cargo: -1.5 ELO, 0 Honor
+  const withCargo = recordSlipEvent(s, {
+    id: 'sl1',
+    type: 'honestSlipWithCargo',
+    positiveCargo: 'Walked outside 10 minutes instead of doomscrolling',
+  });
+  assert.equal(withCargo.elo, 898.5);
+  assert.equal(withCargo.honor, 80);
+  assert.equal(withCargo.today.honestSlipsWithCargo, 1);
+
+  // Honest slip claiming cargo WITHOUT text auto-downgrades to no-cargo (-3.0 ELO, -1.5 Honor)
+  const emptyCargo = recordSlipEvent(s, {
+    id: 'sl2',
+    type: 'honestSlipWithCargo',
+    positiveCargo: '   ',
+  });
+  assert.equal(emptyCargo.elo, 897);
+  assert.equal(emptyCargo.honor, 78.5);
+  assert.equal(emptyCargo.today.honestSlipsNoCargo, 1);
+
+  // Lock bypass cheat: -5.0 ELO, -4.0 Honor
+  const bypass = recordSlipEvent(s, {
+    id: 'sl3',
+    type: 'lockBypassCheat',
+    trigger: 'Late-night tab reopen',
+  });
+  assert.equal(bypass.elo, 895);
+  assert.equal(bypass.honor, 76);
+  assert.equal(bypass.today.lockBypasses, 1);
+
+  // Rollover must match direct calculateDailyScoreV2 (no double-counting!)
+  const direct = calculateDailyScoreV2({
+    date: '2026-12-23',
+    prevElo: 900,
+    prevHonor: 80,
+    prevStreak: 0,
+    prevFreezes: 5,
+    activeHabitCount: 4,
+    completedHabitCount: 0,
+    lockBypasses: 1,
+    rng: () => 0.99,
+  });
+  const rolled = applyDailyRolloverV2(bypass, '2026-12-24', { rng: () => 0.99 });
+  assert.equal(rolled.elo, direct.eloAfter);
+  assert.equal(rolled.honor, direct.nextHonor);
+});
+
+test('Elo v2: aMCC Micro-Suck +4 flat bonus and 14-day low-resistance graduation trigger', () => {
+  const resWith = calculateDailyScoreV2({
+    date: '2026-12-23',
+    prevElo: 900,
+    prevHonor: 80,
+    prevStreak: 3,
+    prevFreezes: 5,
+    activeHabitCount: 6,
+    completedHabitCount: 4,
+    microSuckDone: true,
+    rng: () => 0.99,
+  });
+  const resWithout = calculateDailyScoreV2({
+    date: '2026-12-23',
+    prevElo: 900,
+    prevHonor: 80,
+    prevStreak: 3,
+    prevFreezes: 5,
+    activeHabitCount: 6,
+    completedHabitCount: 4,
+    microSuckDone: false,
+    rng: () => 0.99,
+  });
+  assert.equal(resWith.microSuckBonus, MICRO_SUCK_FLAT_ELO_BONUS);
+  assert.equal(Math.round((resWith.eloAfter - resWithout.eloAfter) * 100) / 100, 4);
+
+  let tracker = updateMicroSuckTracker(undefined, 'H002', 1, '2026-12-01');
+  assert.equal(tracker.consecutiveLowResistanceDays, 1);
+  assert.equal(tracker.graduationPrompted, false);
+
+  // Same-day re-rating is idempotent
+  tracker = updateMicroSuckTracker(tracker, 'H002', 1, '2026-12-01');
+  assert.equal(tracker.consecutiveLowResistanceDays, 1);
+
+  for (let d = 1; d < 13; d++) {
+    tracker = updateMicroSuckTracker(tracker, 'H002', 1, addDays('2026-12-01', d));
+    assert.equal(tracker.graduationPrompted, false);
+  }
+  // 14th consecutive day triggers graduation prompt
+  tracker = updateMicroSuckTracker(tracker, 'H002', 1, addDays('2026-12-01', 13));
+  assert.equal(tracker.consecutiveLowResistanceDays, 14);
+  assert.equal(tracker.graduationPrompted, true);
+
+  // Resistance > 1 resets streak and clears prompt
+  tracker = updateMicroSuckTracker(tracker, 'H002', 2, addDays('2026-12-01', 14));
+  assert.equal(tracker.consecutiveLowResistanceDays, 0);
+  assert.equal(tracker.graduationPrompted, false);
+
+  // State helper updates today flags cleanly
+  const s = recordMicroSuckResistance(
+    createAutostartDemoState(DEFAULT_HABITS_CATALOG, '2026-12-23'),
+    'H002',
+    1
+  );
+  assert.equal(s.today.microSuckDone, true);
+  assert.equal(s.today.microSuckResistance, 1);
+});
+
+test('Elo v2: Rest in the Inn protects shields, streak, ELO, and Honor within date bounds', () => {
+  const inn = { active: true, startDate: '2026-12-10', endDate: '2026-12-14', reason: 'Flu recovery' };
+  assert.equal(isDateInInnMode(inn, '2026-12-09'), false);
+  assert.equal(isDateInInnMode(inn, '2026-12-10'), true);
+  assert.equal(isDateInInnMode(inn, '2026-12-14'), true);
+  assert.equal(isDateInInnMode(inn, '2026-12-15'), false);
+
+  // Full missed day during Inn Mode: 0 habits, lock bypass logged -> immune
+  const res = calculateDailyScoreV2({
+    date: '2026-12-12',
+    prevElo: 1120,
+    prevHonor: 88,
+    prevStreak: 15,
+    prevFreezes: 2,
+    activeHabitCount: 6,
+    completedHabitCount: 0,
+    lockBypasses: 1,
+    innMode: inn,
+    rng: () => 0.05,
+  });
+  assert.equal(res.innProtected, true);
+  assert.equal(res.outcome, 'inn');
+  assert.equal(res.freezeConsumed, false);
+  assert.equal(res.nextFreezes, 2);
+  assert.equal(res.nextStreak, 15);
+  assert.equal(res.eloAfter, 1120);
+  assert.equal(res.nextHonor, 88);
+  assert.equal(res.flowSurgeTriggered, false);
+
+  // State helper clamps endDate >= startDate
+  const s = setInnMode(createAutostartDemoState(DEFAULT_HABITS_CATALOG, '2026-12-10'), {
+    active: true,
+    startDate: '2026-12-12',
+    endDate: '2026-12-10',
+  });
+  assert.equal(s.innMode?.endDate, '2026-12-12');
+});
+
+test('Elo v2: Save Shield caps missed-day ELO loss at -5.0', () => {
+  // High ELO (1800) with 0 habits -> raw loss is huge (~-15.7), shield must cap baseDelta at -5.0
+  const shielded = calculateDailyScoreV2({
+    date: '2026-12-23',
+    prevElo: 1800,
+    prevHonor: 90,
+    prevStreak: 10,
+    prevFreezes: 1,
+    activeHabitCount: 6,
+    completedHabitCount: 0,
+    rng: () => 0.99,
+  });
+  assert.equal(shielded.outcome, 'freeze');
+  assert.equal(shielded.freezeConsumed, true);
+  assert.equal(shielded.nextFreezes, 0);
+  assert.equal(shielded.nextStreak, 10);
+  assert.equal(shielded.baseDelta, SHIELD_MISSED_DAY_LOSS_CAP);
+  assert.equal(shielded.eloAfter, 1795);
+});
+
+test('Elo v2: EMA Honor Integrity smooth recovery and floor/ceiling clamping', () => {
+  const high = calculateHonorIntegrityV2({
+    prevHonor: 50,
+    habitRatio: 1,
+    didFocus: true,
+    urgesSurfed: 2,
+    urgesTotal: 2,
+    bothSacredBookends: true,
+  });
+  assert.equal(high.honorTarget, 100);
+  assert.equal(high.nextHonor, 55); // 50*0.9 + 100*0.1 = 55
+
+  const floored = calculateHonorIntegrityV2({
+    prevHonor: 12,
+    habitRatio: 0,
+    didFocus: false,
+    lockBypasses: 5,
+  });
+  assert.equal(floored.nextHonor, MIN_HONOR_V2);
+});
+
+// Helper to simulate 90 days for any behavioral archetype using a deterministic seeded PRNG
+function simulate90Days(
+  seed: number,
+  dayProfile: (dayIndex: number, rng: () => number) => {
+    completedHabitCount: number;
+    focusMinutes: number;
+    urgesSurfed: number;
+    urgesTotal: number;
+    bothSacredBookends: boolean;
+    microSuckDone: boolean;
+    honestSlipsWithCargo: number;
+    honestSlipsNoCargo: number;
+    lockBypasses: number;
+  }
+) {
+  const rng = createSeededRng(seed);
+  let elo = 850;
+  let honor = 80;
+  let streak = 0;
+  let longestStreak = 0;
+  let freezes = 3;
+  let surgeCount = 0;
+  const snapshots: { day: number; elo: number; honor: number; streak: number; freezes: number }[] = [];
+
+  for (let d = 0; d < 90; d++) {
+    const p = dayProfile(d, rng);
+    const res = calculateDailyScoreV2({
+      date: addDays('2026-01-01', d),
+      prevElo: elo,
+      prevHonor: honor,
+      prevStreak: streak,
+      prevLongestStreak: longestStreak,
+      prevFreezes: freezes,
+      activeHabitCount: 6,
+      ...p,
+      rng,
+    });
+    assert.ok(res.eloAfter >= ELO_FLOOR_V2, `ELO dipped below 400 on day ${d}: ${res.eloAfter}`);
+    assert.ok(res.nextHonor >= MIN_HONOR_V2 && res.nextHonor <= 100, `Honor out of bounds on day ${d}`);
+    assert.ok(res.nextFreezes >= 0 && res.nextFreezes <= MAX_FREEZES, `Freezes out of bounds on day ${d}`);
+
+    elo = res.eloAfter;
+    honor = res.nextHonor;
+    streak = res.nextStreak;
+    longestStreak = res.nextLongestStreak;
+    freezes = res.nextFreezes;
+    if (res.flowSurgeTriggered) surgeCount++;
+    snapshots.push({ day: d + 1, elo, honor, streak, freezes });
+  }
+
+  return { elo, honor, streak, longestStreak, freezes, surgeCount, snapshots };
+}
+
+test('Elo v2 90-day archetype simulations: all 5 archetypes stay calibrated and bounded', () => {
+  // 1. Consistent Builder (4-6 habits daily, focus, urges, micro-suck)
+  const builder = simulate90Days(101, (_d, rng) => ({
+    completedHabitCount: rng() < 0.7 ? 5 : 4,
+    focusMinutes: 35,
+    urgesSurfed: 2,
+    urgesTotal: 2,
+    bothSacredBookends: true,
+    microSuckDone: true,
+    honestSlipsWithCargo: 0,
+    honestSlipsNoCargo: 0,
+    lockBypasses: 0,
+  }));
+  assert.ok(builder.elo > 1300, `Consistent Builder should climb strongly, got ${builder.elo}`);
+  assert.ok(builder.honor >= 95, `Consistent Builder Honor should converge high, got ${builder.honor}`);
+  assert.equal(builder.freezes, MAX_FREEZES);
+  assert.equal(builder.streak, 90);
+  assert.ok(builder.surgeCount > 5 && builder.surgeCount < 40);
+
+  // 2. Steady Improver (ramps up from 3/6 to 5/6 over 90 days)
+  const improver = simulate90Days(202, (d) => ({
+    completedHabitCount: d < 30 ? 3 : d < 60 ? 4 : 5,
+    focusMinutes: d < 20 ? 10 : 25,
+    urgesSurfed: d < 30 ? 1 : 2,
+    urgesTotal: 2,
+    bothSacredBookends: d >= 30,
+    microSuckDone: d >= 45,
+    honestSlipsWithCargo: 0,
+    honestSlipsNoCargo: 0,
+    lockBypasses: 0,
+  }));
+  assert.ok(improver.elo > 1100, `Steady Improver should grow above start, got ${improver.elo}`);
+  assert.ok(improver.honor > 85, `Steady Improver Honor should be strong, got ${improver.honor}`);
+
+  // 3. Honest Struggler (partial habits + honest slips WITH Positive Replacement Cargo)
+  const honest = simulate90Days(303, (_d, rng) => ({
+    completedHabitCount: rng() < 0.5 ? 3 : 2,
+    focusMinutes: rng() < 0.4 ? 20 : 0,
+    urgesSurfed: 1,
+    urgesTotal: 2,
+    bothSacredBookends: false,
+    microSuckDone: false,
+    honestSlipsWithCargo: rng() < 0.4 ? 1 : 0,
+    honestSlipsNoCargo: 0,
+    lockBypasses: 0,
+  }));
+
+  // 4. Comeback Arc (Days 1-30 rough with bypasses; Days 31-90 disciplined comeback)
+  const comeback = simulate90Days(404, (d) =>
+    d < 30
+      ? {
+          completedHabitCount: 1,
+          focusMinutes: 0,
+          urgesSurfed: 0,
+          urgesTotal: 2,
+          bothSacredBookends: false,
+          microSuckDone: false,
+          honestSlipsWithCargo: 0,
+          honestSlipsNoCargo: 0,
+          lockBypasses: d % 3 === 0 ? 1 : 0,
+        }
+      : {
+          completedHabitCount: 5,
+          focusMinutes: 30,
+          urgesSurfed: 2,
+          urgesTotal: 2,
+          bothSacredBookends: true,
+          microSuckDone: true,
+          honestSlipsWithCargo: 0,
+          honestSlipsNoCargo: 0,
+          lockBypasses: 0,
+        }
+  );
+  const day30 = comeback.snapshots[29];
+  const day90 = comeback.snapshots[89];
+  assert.ok(day30.elo < 800, `Comeback Arc should dip in first 30 days, got ${day30.elo}`);
+  assert.ok(day90.elo > day30.elo + 350, `Comeback Arc should rebound strongly, got ${day30.elo} -> ${day90.elo}`);
+  assert.ok(day90.honor > day30.honor + 25, `Comeback Arc Honor should mean-revert upward, got ${day30.honor} -> ${day90.honor}`);
+
+  // 5. Active Bypasser (frequent lock bypasses + low effort)
+  const bypasser = simulate90Days(505, () => ({
+    completedHabitCount: 0,
+    focusMinutes: 0,
+    urgesSurfed: 0,
+    urgesTotal: 2,
+    bothSacredBookends: false,
+    microSuckDone: false,
+    honestSlipsWithCargo: 0,
+    honestSlipsNoCargo: 0,
+    lockBypasses: 1,
+  }));
+  assert.equal(bypasser.elo, ELO_FLOOR_V2);
+  assert.equal(bypasser.honor, MIN_HONOR_V2);
+  assert.equal(bypasser.freezes, 0);
+  assert.equal(bypasser.streak, 0);
+
+  // Relative ordering invariant: Builder > Improver > Honest Struggler > Active Bypasser
+  assert.ok(builder.elo > improver.elo);
+  assert.ok(improver.elo > honest.elo);
+  assert.ok(honest.elo > bypasser.elo);
+  assert.ok(honest.honor > bypasser.honor + 30);
+});

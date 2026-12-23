@@ -1,10 +1,7 @@
 import React, { memo, useDeferredValue, useMemo, useState } from 'react';
 import { ArrowLeftRight, Plus, Search, Trash2, X } from 'lucide-react';
 import { HABIT_PILLARS } from '../data/habitsCatalog';
-import {
-  addDays,
-  formatEloDisplay,
-} from '../engine/eloEngine';
+import { addDays, formatEloDisplay } from '../engine/eloEngine';
 import type {
   DayHistoryEntry,
   EloHistoryPoint,
@@ -112,15 +109,15 @@ const EloChart = memo(function EloChart({
     <div className="relative w-full">
       {activePoint && (
         <div
-          className="pointer-events-none absolute top-0 right-0 z-10 inline-flex items-center gap-2 rounded-full border border-white/[0.1] bg-[#17171C] px-3 py-1 text-[11px] shadow-md"
+          className="pointer-events-none absolute top-0 right-0 z-10 inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1 text-[11px] shadow-[var(--shadow-card)]"
           role="status"
         >
-          <span className="num text-[#A1A1AA]">{activePoint.date}</span>
-          <span className="num font-semibold text-[#FAFAFA]">{activePoint.elo}</span>
+          <span className="num text-[var(--ink-secondary)]">{activePoint.date}</span>
+          <span className="num font-semibold text-[var(--ink)]">{activePoint.elo}</span>
           {activePoint.delta !== 0 && (
             <span
               className={`num font-semibold ${
-                activePoint.delta > 0 ? 'text-[#10B981]' : 'text-[#F43F5E]'
+                activePoint.delta > 0 ? 'text-[var(--sage)]' : 'text-[var(--terracotta)]'
               }`}
             >
               {activePoint.delta > 0 ? `+${activePoint.delta}` : activePoint.delta}
@@ -139,9 +136,9 @@ const EloChart = memo(function EloChart({
         onPointerLeave={() => setActiveIdx(null)}
       >
         <defs>
-          <linearGradient id="obsidianAreaFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#10B981" stopOpacity="0.28" />
-            <stop offset="100%" stopColor="#10B981" stopOpacity="0.01" />
+          <linearGradient id="calmAreaFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--sage)" stopOpacity="0.26" />
+            <stop offset="100%" stopColor="var(--sage)" stopOpacity="0.01" />
           </linearGradient>
         </defs>
 
@@ -158,7 +155,7 @@ const EloChart = memo(function EloChart({
                 x2={chart.width - chart.padRight}
                 y1={y}
                 y2={y}
-                stroke="rgba(255,255,255,0.06)"
+                stroke="var(--border)"
                 strokeDasharray="4 4"
                 strokeWidth="1"
               />
@@ -166,7 +163,7 @@ const EloChart = memo(function EloChart({
                 x={chart.padLeft - 10}
                 y={y + 4}
                 textAnchor="end"
-                fill="#A1A1AA"
+                fill="var(--ink-muted)"
                 fontSize="11"
                 fontFamily="JetBrains Mono, monospace"
               >
@@ -178,11 +175,11 @@ const EloChart = memo(function EloChart({
 
         {chart.coords.length > 1 && (
           <>
-            <path d={chart.areaD} fill="url(#obsidianAreaFill)" />
+            <path d={chart.areaD} fill="url(#calmAreaFill)" />
             <path
               d={chart.lineD}
               fill="none"
-              stroke="#10B981"
+              stroke="var(--sage)"
               strokeWidth="2.25"
               strokeLinejoin="round"
               strokeLinecap="round"
@@ -196,26 +193,25 @@ const EloChart = memo(function EloChart({
             x2={activePoint.x}
             y1={chart.padTop}
             y2={chart.padTop + chart.innerH}
-            stroke="rgba(255,255,255,0.16)"
+            stroke="var(--border-strong)"
             strokeWidth="1"
             strokeDasharray="3 3"
           />
         )}
 
-        {/* Latest point glow ring (pure SVG translucent halo, zero CSS filter blur) */}
         <circle
           cx={lastCoord.x}
           cy={lastCoord.y}
           r="9"
-          fill="#10B981"
+          fill="var(--sage)"
           fillOpacity="0.18"
         />
         <circle
           cx={lastCoord.x}
           cy={lastCoord.y}
           r="4.2"
-          fill="#10B981"
-          stroke="#111114"
+          fill="var(--sage)"
+          stroke="var(--surface)"
           strokeWidth="2"
         />
 
@@ -224,8 +220,8 @@ const EloChart = memo(function EloChart({
             cx={activePoint.x}
             cy={activePoint.y}
             r="5"
-            fill="#FAFAFA"
-            stroke="#10B981"
+            fill="var(--surface)"
+            stroke="var(--sage)"
             strokeWidth="2.5"
           />
         )}
@@ -233,7 +229,7 @@ const EloChart = memo(function EloChart({
         <text
           x={chart.padLeft}
           y={chart.height - 6}
-          fill="#A1A1AA"
+          fill="var(--ink-muted)"
           fontSize="11"
           fontFamily="JetBrains Mono, monospace"
         >
@@ -243,7 +239,7 @@ const EloChart = memo(function EloChart({
           x={chart.width - chart.padRight}
           y={chart.height - 6}
           textAnchor="end"
-          fill="#A1A1AA"
+          fill="var(--ink-muted)"
           fontSize="11"
           fontFamily="JetBrains Mono, monospace"
         >
@@ -290,15 +286,15 @@ const HeatmapGrid = memo(function HeatmapGrid({
     <div className="flex flex-col justify-between gap-4 h-full">
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-[14px] font-semibold text-[#FAFAFA]">
+          <h2 className="text-[14px] font-semibold text-[var(--ink)]">
             30-day consistency
           </h2>
           {selectedDay ? (
-            <span className="num text-[11px] font-medium text-[#FAFAFA] bg-[#17171C] border border-white/[0.08] px-2.5 py-0.5 rounded-full">
+            <span className="num text-[11px] font-medium text-[var(--ink)] bg-[var(--elevated)] border border-[var(--border)] px-2.5 py-0.5 rounded-full">
               {selectedDay.label}
             </span>
           ) : (
-            <span className="num text-[12px] text-[#71717A]">{history.length} logged</span>
+            <span className="num text-[12px] text-[var(--ink-muted)]">{history.length} logged</span>
           )}
         </div>
 
@@ -310,21 +306,25 @@ const HeatmapGrid = memo(function HeatmapGrid({
           {days.map(({ date, entry }) => {
             const tileClass =
               entry?.outcome === 'consistent'
-                ? 'bg-[#10B981] border-[#10B981]'
+                ? 'bg-[var(--sage)] border-[var(--sage)]'
                 : entry?.outcome === 'freeze'
-                ? 'bg-[#38BDF8] border-[#38BDF8]'
+                ? 'bg-[var(--slate)] border-[var(--slate)]'
+                : entry?.outcome === 'inn'
+                ? 'bg-[var(--amber-soft)] border-[var(--amber-border)]'
                 : entry?.outcome === 'missed'
-                ? 'bg-[#F43F5E] border-[#F43F5E]'
+                ? 'bg-[var(--terracotta)] border-[var(--terracotta)]'
                 : entry?.outcome === 'warmup'
-                ? 'bg-[#38BDF8]/20 border-[#38BDF8]/45'
-                : 'bg-[#1C1C22] border-white/[0.04]';
+                ? 'bg-[var(--slate-soft)] border-[var(--slate-border)]'
+                : 'bg-[var(--elevated)] border-[var(--border-subtle)]';
             const statusText = entry
               ? entry.outcome === 'consistent'
                 ? 'Consistent'
                 : entry.outcome === 'freeze'
                 ? 'Save Used'
+                : entry.outcome === 'inn'
+                ? 'Rest day'
                 : entry.outcome === 'warmup'
-                ? 'Warmup'
+                ? 'First day'
                 : 'Missed'
               : 'Empty';
             const label = `${date}: ${statusText}`;
@@ -341,7 +341,7 @@ const HeatmapGrid = memo(function HeatmapGrid({
                 onMouseEnter={() => setSelectedDay({ date, label })}
                 onMouseLeave={() => setSelectedDay(null)}
                 className={`aspect-square rounded-[6px] border transition-transform duration-150 cursor-pointer active:scale-[0.92] ${tileClass} ${
-                  isSelected ? 'ring-2 ring-white/80 scale-[1.06]' : ''
+                  isSelected ? 'ring-2 ring-[var(--ink)] scale-[1.06]' : ''
                 }`}
               />
             );
@@ -349,17 +349,17 @@ const HeatmapGrid = memo(function HeatmapGrid({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-white/[0.06]">
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#10B981]/12 border border-[#10B981]/20 text-[11px] font-medium text-[#34D399]">
-          <span className="w-2 h-2 rounded-full bg-[#10B981]" aria-hidden="true" />
+      <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[var(--border-subtle)]">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--sage-soft)] border border-[var(--sage-border)] text-[11px] font-medium text-[var(--sage)]">
+          <span className="w-2 h-2 rounded-full bg-[var(--sage)]" aria-hidden="true" />
           Consistent <span className="num font-semibold">{consistentCount}</span>
         </span>
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#38BDF8]/12 border border-[#38BDF8]/20 text-[11px] font-medium text-[#7DD3FC]">
-          <span className="w-2 h-2 rounded-full bg-[#38BDF8]" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--slate-soft)] border border-[var(--slate-border)] text-[11px] font-medium text-[var(--slate)]">
+          <span className="w-2 h-2 rounded-full bg-[var(--slate)]" aria-hidden="true" />
           Save <span className="num font-semibold">{freezeCount}</span>
         </span>
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F43F5E]/12 border border-[#F43F5E]/20 text-[11px] font-medium text-[#FB7185]">
-          <span className="w-2 h-2 rounded-full bg-[#F43F5E]" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--terracotta-soft)] border border-[var(--terracotta-border)] text-[11px] font-medium text-[var(--terracotta)]">
+          <span className="w-2 h-2 rounded-full bg-[var(--terracotta)]" aria-hidden="true" />
           Missed <span className="num font-semibold">{missedCount}</span>
         </span>
       </div>
@@ -383,19 +383,19 @@ const CatalogCard = memo(function CatalogCard({
   onAdd,
 }: CatalogCardProps) {
   return (
-    <li className="catalog-row-virtual px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[#17171C]/60 transition-colors duration-150">
+    <li className="catalog-row-virtual px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[var(--surface-hover)] transition-colors duration-150">
       <div className="flex items-start gap-3 min-w-0 flex-1">
         <PillarBadge pillar={habit.pillar} size="sm" />
         <div className="min-w-0 flex-1">
-          <p className="text-[14px] font-semibold text-[#FAFAFA] leading-snug">
+          <p className="text-[14px] font-semibold text-[var(--ink)] leading-snug">
             {habit.name}
           </p>
-          <p className="text-[12px] text-[#A1A1AA] mt-0.5 leading-snug line-clamp-1">
+          <p className="text-[12px] text-[var(--ink-secondary)] mt-0.5 leading-snug line-clamp-1">
             {habit.actionSpec}
           </p>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1.5 text-[11px] text-[#A1A1AA]">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1.5 text-[11px] text-[var(--ink-secondary)]">
             <span>{formatDifficultyLabel(habit.tier)}</span>
-            <span aria-hidden="true" className="text-[#3F3F46]">·</span>
+            <span aria-hidden="true" className="text-[var(--ink-muted)]">·</span>
             <span className="num">{formatCompactTime(habit.timeNeeded)}</span>
             <WindowBadge window={habit.timeWindow} />
           </div>
@@ -407,7 +407,7 @@ const CatalogCard = memo(function CatalogCard({
           <button
             type="button"
             onClick={() => onUseSwap(habit.id)}
-            className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#FAFAFA] hover:bg-[#E4E4E7] active:scale-[0.97] text-[#09090B] text-[12px] font-semibold transition-ui cursor-pointer whitespace-nowrap"
+            className="min-h-[40px] px-3.5 py-1.5 rounded-xl calm-btn-primary text-[12px] font-semibold cursor-pointer whitespace-nowrap"
           >
             Use habit
           </button>
@@ -415,13 +415,13 @@ const CatalogCard = memo(function CatalogCard({
           <button
             type="button"
             onClick={() => onAdd(habit.id)}
-            className="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-white/[0.1] bg-[#17171C] hover:bg-[#1C1C22] active:scale-[0.97] text-[#FAFAFA] text-[12px] font-medium flex items-center gap-1 transition-ui cursor-pointer whitespace-nowrap"
+            className="min-h-[40px] px-3.5 py-1.5 rounded-xl calm-btn-secondary text-[12px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
             Add
           </button>
         ) : (
-          <span className="text-[12px] text-[#71717A]">Full</span>
+          <span className="text-[12px] text-[var(--ink-muted)]">Full</span>
         )}
       </div>
     </li>
@@ -475,7 +475,6 @@ export function ProgressView({
   }, [state.catalog, assignedSet, pillarFilter, tierFilter, deferredSearch]);
 
   const swappingHabit = swappingHabitId ? habitMap.get(swappingHabitId) ?? null : null;
-
   const recentHistory = useMemo(() => [...state.history].reverse().slice(0, 8), [state.history]);
 
   const handleUseSwap = useMemo(
@@ -495,37 +494,37 @@ export function ProgressView({
   return (
     <div className="space-y-5 animate-panel-in">
       <div className="flex items-baseline justify-between gap-2 px-0.5">
-        <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.02em] text-[#FAFAFA]">
-          Progress & Catalog
+        <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
+          Progress &amp; Catalog
         </h1>
-        <span className="num text-[12px] text-[#71717A]">
+        <span className="num text-[12px] text-[var(--ink-muted)]">
           Start {state.startingElo} → Now {Math.round(state.elo)}
         </span>
       </div>
 
-      {/* 4 Sleek Mini Metric Cards */}
+      {/* 4 Mini Metric Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="obsidian-card rounded-2xl p-4">
-          <div className="text-[12px] font-medium text-[#A1A1AA]">Current Rating</div>
-          <div className="num text-[26px] font-semibold tracking-[-0.03em] text-[#FAFAFA] mt-1 leading-none">
+          <div className="text-[12px] font-medium text-[var(--ink-secondary)]">Current Rating</div>
+          <div className="num text-[26px] font-semibold tracking-[-0.03em] text-[var(--ink)] mt-1 leading-none">
             {formatEloDisplay(state.elo, state.daysElapsed)}
           </div>
         </div>
         <div className="obsidian-card rounded-2xl p-4">
-          <div className="text-[12px] font-medium text-[#A1A1AA]">Best Streak</div>
-          <div className="num text-[26px] font-semibold tracking-[-0.03em] text-[#FAFAFA] mt-1 leading-none">
+          <div className="text-[12px] font-medium text-[var(--ink-secondary)]">Best Streak</div>
+          <div className="num text-[26px] font-semibold tracking-[-0.03em] text-[var(--ink)] mt-1 leading-none">
             {state.longestStreak}d
           </div>
         </div>
         <div className="obsidian-card rounded-2xl p-4">
-          <div className="text-[12px] font-medium text-[#A1A1AA]">Consistent</div>
-          <div className="num text-[26px] font-semibold tracking-[-0.03em] mt-1 leading-none text-[#10B981]">
+          <div className="text-[12px] font-medium text-[var(--ink-secondary)]">Consistent</div>
+          <div className="num text-[26px] font-semibold tracking-[-0.03em] mt-1 leading-none text-[var(--sage)]">
             {consistentDaysTotal}d
           </div>
         </div>
         <div className="obsidian-card rounded-2xl p-4">
-          <div className="text-[12px] font-medium text-[#A1A1AA]">Catalog Size</div>
-          <div className="num text-[26px] font-semibold tracking-[-0.03em] text-[#FAFAFA] mt-1 leading-none">
+          <div className="text-[12px] font-medium text-[var(--ink-secondary)]">Catalog Size</div>
+          <div className="num text-[26px] font-semibold tracking-[-0.03em] text-[var(--ink)] mt-1 leading-none">
             {state.catalog.length}
           </div>
         </div>
@@ -535,8 +534,8 @@ export function ProgressView({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <section className="lg:col-span-7 obsidian-card rounded-2xl p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2 mb-3">
-            <h2 className="text-[14px] font-semibold text-[#FAFAFA]">Rating history</h2>
-            <span className="text-[11px] text-[#71717A]">Touch or hover to inspect</span>
+            <h2 className="text-[14px] font-semibold text-[var(--ink)]">Rating history</h2>
+            <span className="text-[11px] text-[var(--ink-muted)]">Touch or hover to inspect</span>
           </div>
           <EloChart points={state.eloSeries} currentElo={Math.round(state.elo)} />
         </section>
@@ -549,30 +548,35 @@ export function ProgressView({
       {/* Recent Activity Timeline */}
       {recentHistory.length > 0 && (
         <section className="obsidian-card rounded-2xl overflow-hidden">
-          <div className="px-4 sm:px-5 py-3.5 border-b border-white/[0.06]">
-            <h2 className="text-[14px] font-semibold text-[#FAFAFA]">Recent activity</h2>
+          <div className="px-4 sm:px-5 py-3.5 border-b border-[var(--border-subtle)]">
+            <h2 className="text-[14px] font-semibold text-[var(--ink)]">Recent activity</h2>
           </div>
-          <ul className="divide-y divide-white/[0.06]">
+          <ul className="divide-y divide-[var(--border-subtle)]">
             {recentHistory.map((h) => {
               const badge =
                 h.outcome === 'consistent'
                   ? {
                       text: 'Consistent',
-                      classes: 'bg-[#10B981]/12 border-[#10B981]/25 text-[#34D399]',
+                      classes: 'bg-[var(--sage-soft)] border-[var(--sage-border)] text-[var(--sage)]',
                     }
                   : h.outcome === 'freeze'
                   ? {
                       text: 'Save Used',
-                      classes: 'bg-[#38BDF8]/12 border-[#38BDF8]/25 text-[#38BDF8]',
+                      classes: 'bg-[var(--slate-soft)] border-[var(--slate-border)] text-[var(--slate)]',
+                    }
+                  : h.outcome === 'inn'
+                  ? {
+                      text: 'Rest day',
+                      classes: 'bg-[var(--amber-soft)] border-[var(--amber-border)] text-[var(--amber)]',
                     }
                   : h.outcome === 'warmup'
                   ? {
-                      text: 'Day 0 Warmup',
-                      classes: 'bg-white/[0.06] border-white/[0.1] text-[#D4D4D8]',
+                      text: 'First day',
+                      classes: 'bg-[var(--elevated)] border-[var(--border)] text-[var(--ink-secondary)]',
                     }
                   : {
                       text: 'Missed',
-                      classes: 'bg-[#F43F5E]/12 border-[#F43F5E]/25 text-[#FB7185]',
+                      classes: 'bg-[var(--terracotta-soft)] border-[var(--terracotta-border)] text-[var(--terracotta)]',
                     };
               return (
                 <li
@@ -580,14 +584,14 @@ export function ProgressView({
                   className="px-4 sm:px-5 py-3 flex items-center justify-between gap-3 text-[12px]"
                 >
                   <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-                    <span className="num text-[#A1A1AA] shrink-0">{h.date}</span>
+                    <span className="num text-[var(--ink-secondary)] shrink-0">{h.date}</span>
                     <span
                       className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold leading-none whitespace-nowrap ${badge.classes}`}
                     >
                       {badge.text}
                     </span>
                     {h.freezeAwarded && (
-                      <span className="text-[#38BDF8] font-medium whitespace-nowrap">
+                      <span className="text-[var(--slate)] font-medium whitespace-nowrap">
                         +1 Save earned
                       </span>
                     )}
@@ -596,15 +600,15 @@ export function ProgressView({
                     <span
                       className={`font-semibold ${
                         h.eloDelta > 0
-                          ? 'text-[#10B981]'
+                          ? 'text-[var(--sage)]'
                           : h.eloDelta < 0
-                          ? 'text-[#F43F5E]'
-                          : 'text-[#71717A]'
+                          ? 'text-[var(--terracotta)]'
+                          : 'text-[var(--ink-muted)]'
                       }`}
                     >
                       {h.eloDelta > 0 ? `+${h.eloDelta}` : h.eloDelta}
                     </span>
-                    <span className="text-[#FAFAFA] font-medium">{h.eloEnd}</span>
+                    <span className="text-[var(--ink)] font-medium">{h.eloEnd}</span>
                   </div>
                 </li>
               );
@@ -616,31 +620,31 @@ export function ProgressView({
       {/* Manage My Habits */}
       <section className="space-y-3.5">
         <div className="flex items-baseline justify-between gap-2 px-0.5">
-          <h2 className="text-[15px] font-semibold text-[#FAFAFA]">
+          <h2 className="text-[15px] font-semibold text-[var(--ink)]">
             Active plan (<span className="num">{assignedHabits.length}</span>/5)
           </h2>
-          <span className="text-[12px] text-[#71717A]">Min 3, max 5 habits</span>
+          <span className="text-[12px] text-[var(--ink-muted)]">Min 3, max 5 habits</span>
         </div>
 
-        <ul className="obsidian-card rounded-2xl divide-y divide-white/[0.06] overflow-hidden">
+        <ul className="obsidian-card rounded-2xl divide-y divide-[var(--border-subtle)] overflow-hidden">
           {assignedHabits.map((h) => {
             const isSwapping = swappingHabitId === h.id;
             return (
               <li
                 key={h.id}
                 className={`px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 transition-colors duration-150 ${
-                  isSwapping ? 'bg-[#10B981]/[0.08]' : ''
+                  isSwapping ? 'bg-[var(--sage-soft)]' : ''
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <PillarBadge pillar={h.pillar} size="sm" />
                   <div className="min-w-0">
-                    <p className="text-[14px] font-semibold text-[#FAFAFA] leading-snug">
+                    <p className="text-[14px] font-semibold text-[var(--ink)] leading-snug">
                       {h.name}
                     </p>
-                    <p className="text-[12px] text-[#A1A1AA] mt-0.5 flex flex-wrap items-center gap-x-2">
+                    <p className="text-[12px] text-[var(--ink-secondary)] mt-0.5 flex flex-wrap items-center gap-x-2">
                       <span>{formatDifficultyLabel(h.tier)}</span>
-                      <span aria-hidden="true" className="text-[#3F3F46]">·</span>
+                      <span aria-hidden="true" className="text-[var(--ink-muted)]">·</span>
                       <span className="num">{formatCompactTime(h.timeNeeded)}</span>
                     </p>
                   </div>
@@ -652,14 +656,14 @@ export function ProgressView({
                     onClick={() => setSwappingHabitId(isSwapping ? null : h.id)}
                     className={`min-h-[40px] px-3.5 py-1.5 rounded-xl border text-[12px] font-medium flex items-center gap-1.5 transition-ui active:scale-[0.97] cursor-pointer whitespace-nowrap ${
                       isSwapping
-                        ? 'border-[#FAFAFA] bg-[#FAFAFA] text-[#09090B] font-semibold'
-                        : 'border-white/[0.08] bg-[#17171C] text-[#FAFAFA] hover:bg-[#1C1C22]'
+                        ? 'calm-btn-primary border-transparent font-semibold'
+                        : 'calm-btn-secondary'
                     }`}
                   >
                     {isSwapping ? (
                       <X className="w-3.5 h-3.5" />
                     ) : (
-                      <ArrowLeftRight className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                      <ArrowLeftRight className="w-3.5 h-3.5 text-[var(--ink-secondary)]" />
                     )}
                     {isSwapping ? 'Cancel' : 'Swap'}
                   </button>
@@ -672,7 +676,7 @@ export function ProgressView({
                         onRemoveHabit(h.id);
                       }}
                       aria-label={`Remove ${h.name}`}
-                      className="min-h-[40px] min-w-[40px] rounded-xl border border-white/[0.08] bg-[#17171C] text-[#71717A] hover:text-[#F43F5E] hover:border-[#F43F5E]/35 active:scale-[0.97] flex items-center justify-center transition-ui cursor-pointer"
+                      className="min-h-[40px] min-w-[40px] rounded-xl calm-btn-secondary text-[var(--ink-muted)] hover:text-[var(--terracotta)] hover:border-[var(--terracotta-border)] flex items-center justify-center cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -685,9 +689,9 @@ export function ProgressView({
 
         {/* Catalog browser / swap target */}
         <div className="obsidian-card rounded-2xl overflow-hidden">
-          <div className="p-4 sm:p-5 border-b border-white/[0.06] space-y-3">
+          <div className="p-4 sm:p-5 border-b border-[var(--border-subtle)] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-[14px] font-semibold text-[#FAFAFA]">
+              <h3 className="text-[14px] font-semibold text-[var(--ink)]">
                 {swappingHabit
                   ? `Choose replacement for "${swappingHabit.name}"`
                   : `Habit catalog (${catalogCandidates.length})`}
@@ -696,7 +700,7 @@ export function ProgressView({
                 <button
                   type="button"
                   onClick={() => setSwappingHabitId(null)}
-                  className="text-[12px] font-medium text-[#A1A1AA] hover:text-[#FAFAFA] cursor-pointer"
+                  className="text-[12px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] cursor-pointer"
                 >
                   Cancel swap
                 </button>
@@ -706,7 +710,7 @@ export function ProgressView({
             <div className="flex flex-col sm:flex-row gap-2.5">
               <div className="relative flex-1">
                 <Search
-                  className="w-4 h-4 text-[#71717A] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  className="w-4 h-4 text-[var(--ink-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                   aria-hidden="true"
                 />
                 <input
@@ -715,7 +719,7 @@ export function ProgressView({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search habits..."
                   aria-label="Search habit catalog"
-                  className="w-full min-h-[42px] rounded-xl border border-white/[0.08] bg-[#17171C] pl-10 pr-4 text-[13px] text-[#FAFAFA] placeholder-[#71717A] focus:outline-none focus:border-white/[0.24] transition-colors duration-150"
+                  className="calm-input w-full min-h-[42px] rounded-xl pl-10 pr-4 text-[13px]"
                 />
               </div>
 
@@ -723,7 +727,7 @@ export function ProgressView({
                 aria-label="Filter catalog by pillar"
                 value={pillarFilter}
                 onChange={(e) => setPillarFilter(e.target.value as HabitPillar | 'All')}
-                className="min-h-[42px] rounded-xl border border-white/[0.08] bg-[#17171C] px-3.5 text-[13px] text-[#FAFAFA] focus:outline-none focus:border-white/[0.24] cursor-pointer"
+                className="calm-input min-h-[42px] rounded-xl px-3.5 text-[13px] cursor-pointer"
               >
                 <option value="All">All pillars</option>
                 {HABIT_PILLARS.map((p) => (
@@ -733,7 +737,7 @@ export function ProgressView({
                 ))}
               </select>
 
-              <div className="flex items-center gap-1 p-1 rounded-xl bg-[#17171C] border border-white/[0.08] overflow-x-auto max-w-full shrink-0">
+              <div className="flex items-center gap-1 p-1 rounded-xl bg-[var(--elevated)] border border-[var(--border)] overflow-x-auto max-w-full shrink-0">
                 {(['All', 1, 2, 3, 4] as const).map((t) => (
                   <button
                     key={String(t)}
@@ -741,8 +745,8 @@ export function ProgressView({
                     onClick={() => setTierFilter(t)}
                     className={`min-h-[32px] px-2.5 rounded-lg text-[12px] font-medium transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0 active:scale-[0.97] ${
                       tierFilter === t
-                        ? 'bg-[#FAFAFA] text-[#09090B] font-semibold'
-                        : 'text-[#A1A1AA] hover:text-[#FAFAFA]'
+                        ? 'calm-btn-primary font-semibold'
+                        : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
                     }`}
                   >
                     {t === 'All' ? 'All' : formatDifficultyLabel(t)}
@@ -753,11 +757,11 @@ export function ProgressView({
           </div>
 
           {catalogCandidates.length === 0 ? (
-            <p className="p-8 text-center text-[13px] text-[#71717A]">
+            <p className="p-8 text-center text-[13px] text-[var(--ink-muted)]">
               No matching available habits for your current filter.
             </p>
           ) : (
-            <ul className="divide-y divide-white/[0.06] max-h-[460px] overflow-y-auto overscroll-contain-sheet">
+            <ul className="divide-y divide-[var(--border-subtle)] max-h-[460px] overflow-y-auto overscroll-contain-sheet">
               {catalogCandidates.map((h) => (
                 <CatalogCard
                   key={h.id}

@@ -1,4 +1,17 @@
-import type { DayHistoryEntry, Habit, UserState } from '../types';
+import type {
+  CircadianPreferences,
+  DailyScoringV2Input,
+  DailyScoringV2Result,
+  DayHistoryEntry,
+  FlowSurgeResult,
+  Habit,
+  InnModeState,
+  LimbicFriction,
+  MicroSuckTracker,
+  SlipEventType,
+  SlipLogEntry,
+  UserState,
+} from '../types';
 
 export const PROVISIONAL_DAYS = 7;
 export const PROVISIONAL_K = 32;
@@ -11,6 +24,62 @@ export const HONOR_GAIN_CONSISTENT = 2;
 export const HONOR_PENALTY_MISSED = 5;
 export const FREEZE_STREAK_INTERVAL = 7;
 export const RANDOM_CHALLENGE_BONUS_ELO = 3;
+
+export const DEFAULT_CIRCADIAN_PREFS: CircadianPreferences = {
+  wakeTime: '07:00',
+  bedTime: '22:30',
+  autoCircadian: true,
+  themePreference: 'auto',
+  monkModeActive: false,
+};
+
+// ============================================================================
+// Elo v2: Calibrated Anti-Addiction Behavioral Engine Constants
+// ============================================================================
+export const MAX_ACTIVE_HABITS = 6;
+export const DEFAULT_DAILY_TARGET_FOR_SIX = 4;
+export const ELO_FLOOR_V2 = 400;
+export const DEFAULT_DAILY_CHALLENGE_ELO = 1100;
+
+export const WEIGHT_HABITS_V2 = 0.65;
+export const WEIGHT_DEEP_FOCUS_V2 = 0.20;
+export const DEEP_FOCUS_MIN_MINUTES = 15;
+export const WEIGHT_PER_URGE_SURFED = 0.05;
+export const MAX_CREDITED_URGES_PER_DAY = 3;
+
+export const MICRO_SUCK_FLAT_ELO_BONUS = 4;
+export const MICRO_SUCK_GRADUATION_DAYS = 14;
+export const MICRO_SUCK_LOW_RESISTANCE_THRESHOLD = 1;
+
+export const HONEST_SLIP_WITH_CARGO_ELO = -1.5;
+export const HONEST_SLIP_WITH_CARGO_HONOR = 0;
+export const HONEST_SLIP_NO_CARGO_ELO = -3.0;
+export const HONEST_SLIP_NO_CARGO_HONOR = -1.5;
+export const LOCK_BYPASS_CHEAT_ELO = -5.0;
+export const LOCK_BYPASS_CHEAT_HONOR = -4.0;
+
+export const FLOW_SURGE_CHANCE = 0.22;
+export const FLOW_SURGE_MULTIPLIER = 1.45;
+
+export const MIN_HONOR_V2 = 10;
+export const MAX_HONOR_V2 = 100;
+export const HONOR_EMA_KEEP = 0.90;
+export const HONOR_EMA_NEW = 0.10;
+export const SHIELD_MISSED_DAY_LOSS_CAP = -5.0;
+
+export const DEFAULT_INN_MODE: InnModeState = {
+  active: false,
+  startDate: null,
+  endDate: null,
+};
+
+export const DEFAULT_MICRO_SUCK_TRACKER: MicroSuckTracker = {
+  habitId: null,
+  consecutiveLowResistanceDays: 0,
+  lastRatedDate: null,
+  lastResistance: null,
+  graduationPrompted: false,
+};
 
 /** Format a Date object as local YYYY-MM-DD */
 export function formatDateKey(date: Date = new Date()): string {
@@ -423,9 +492,13 @@ export function swapAssignedHabit(state: UserState, oldHabitId: string, newHabit
   };
 }
 
-/** Add an extra catalog habit to assigned main habits (max 5). */
-export function addAssignedHabit(state: UserState, habitId: string): UserState {
-  if (state.assignedHabitIds.length >= 5) return state;
+/** Add an extra catalog habit to assigned main habits (max 6 by default). */
+export function addAssignedHabit(
+  state: UserState,
+  habitId: string,
+  maxActive: number = MAX_ACTIVE_HABITS
+): UserState {
+  if (state.assignedHabitIds.length >= maxActive) return state;
   if (state.assignedHabitIds.includes(habitId)) return state;
   if (!state.catalog.some((h) => h.id === habitId)) return state;
   return {
@@ -463,7 +536,8 @@ export function removeAssignedHabit(state: UserState, habitId: string): UserStat
 /** Build a clean initial un-onboarded state. */
 export function createFreshState(catalog: Habit[], todayDate: string = formatDateKey()): UserState {
   return {
-    version: 1,
+    version: 2,
+    schemaVersion: 2,
     onboarded: false,
     isWarmupDay: true,
     simulatedHour: null,
@@ -489,19 +563,29 @@ export function createFreshState(catalog: Habit[], todayDate: string = formatDat
     eloSeries: [{ date: todayDate, elo: 850, label: 'Start' }],
     catalog,
     lastActiveDate: todayDate,
+    circadian: { ...DEFAULT_CIRCADIAN_PREFS },
+    focusSessions: [],
+    urgeLogs: [],
+    voiceNotes: [],
+    innMode: { ...DEFAULT_INN_MODE },
+    akrasia: { rules: [], pendingQueue: [] },
+    microSuckTracker: { ...DEFAULT_MICRO_SUCK_TRACKER },
+    slipLogs: [],
+    dailyTargetOverride: null,
   };
 }
 
 /** Build a seeded starter onboarded state (used for ?autostart=1 inspection/testing). */
 export function createAutostartDemoState(catalog: Habit[], todayDate: string = formatDateKey()): UserState {
-  const startIds = ['H001', 'H006', 'H010', 'H022'].filter((id) => catalog.some((h) => h.id === id));
+  const startIds = ['H001', 'H022', 'H044', 'H081'].filter((id) => catalog.some((h) => h.id === id));
   const fallbackIds = startIds.length >= 3 ? startIds : catalog.slice(0, 4).map((h) => h.id);
   return {
-    version: 1,
+    version: 2,
+    schemaVersion: 2,
     onboarded: true,
     isWarmupDay: false,
     simulatedHour: null,
-    primaryBottleneck: 'Inconsistent execution across mornings and focus blocks.',
+    primaryBottleneck: 'Build steady mornings and protect your focus.',
     onboardingSource: 'local-fallback',
     onboardingAnswers: null,
     elo: 850,
@@ -523,5 +607,629 @@ export function createAutostartDemoState(catalog: Habit[], todayDate: string = f
     eloSeries: [{ date: todayDate, elo: 850, label: 'Start' }],
     catalog,
     lastActiveDate: todayDate,
+    circadian: { ...DEFAULT_CIRCADIAN_PREFS },
+    focusSessions: [],
+    urgeLogs: [],
+    voiceNotes: [],
+    innMode: { ...DEFAULT_INN_MODE },
+    akrasia: { rules: [], pendingQueue: [] },
+    microSuckTracker: { ...DEFAULT_MICRO_SUCK_TRACKER },
+    slipLogs: [],
+    dailyTargetOverride: null,
+  };
+}
+
+// ============================================================================
+// Elo v2: Pure Mathematical Helpers & Calibrated Daily Scoring Engine
+// ============================================================================
+
+/** Round a finite number to 2 decimal places (prevents IEEE-754 drift). */
+export function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+/** Deterministic FNV-1a 32-bit hash for reproducible string seeds. */
+export function hashSeed(seed: string): number {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/** Mulberry32 seeded PRNG returning floats in [0, 1). */
+export function createSeededRng(seed: number | string): () => number {
+  let state = (typeof seed === 'string' ? hashSeed(seed) : seed) >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Huberman 4-of-6 Permission-to-Fail daily threshold.
+ * - Defaults to 4 when tracking 6 active habits.
+ * - Otherwise Math.max(1, Math.ceil(activeHabitCount * 0.67)).
+ * - Respects an explicit positive override clamped to [1, activeHabitCount].
+ */
+export function getDailyTarget(
+  activeHabitCount: number,
+  explicitTarget?: number | null
+): number {
+  const safeActive = Math.max(1, Math.floor(Number.isFinite(activeHabitCount) ? activeHabitCount : 1));
+  if (typeof explicitTarget === 'number' && Number.isFinite(explicitTarget) && explicitTarget > 0) {
+    return clamp(Math.round(explicitTarget), 1, safeActive);
+  }
+  if (safeActive === MAX_ACTIVE_HABITS) {
+    return DEFAULT_DAILY_TARGET_FOR_SIX;
+  }
+  return Math.max(1, Math.ceil(safeActive * 0.67));
+}
+
+/**
+ * Calibrated Dynamic K-Factor (Elo v2):
+ *  - elo < 1200  -> K = 28
+ *  - elo < 1600  -> K = 22
+ *  - elo >= 1600 -> K = 16
+ */
+export function getDynamicKFactorV2(elo: number): number {
+  const safeElo = Number.isFinite(elo) ? elo : 850;
+  if (safeElo < 1200) return 28;
+  if (safeElo < 1600) return 22;
+  return 16;
+}
+
+export interface CompositePerformanceResult {
+  compositeScore: number;
+  habitScore: number;
+  focusScore: number;
+  urgeScore: number;
+  creditedHabits: number;
+  creditedUrges: number;
+  didFocus: boolean;
+}
+
+/**
+ * Composite daily performance score strictly in [0.0, 1.0]:
+ *  - Habits (capped at dailyTarget + 1 to discourage mindless box-stuffing): up to 0.65
+ *  - Deep Focus Sprint (>= 15 min clean session): +0.20
+ *  - Urges Surfed via Cognitive Pause (max 3/day): +0.05 each (max +0.15)
+ */
+export function calculateCompositePerformanceV2(params: {
+  completedHabitCount: number;
+  dailyTarget: number;
+  focusMinutes?: number;
+  urgesSurfed?: number;
+}): CompositePerformanceResult {
+  const safeTarget = Math.max(1, Math.floor(params.dailyTarget));
+  const rawCompleted = Math.max(0, Math.floor(params.completedHabitCount || 0));
+  const habitCap = safeTarget + 1;
+  const creditedHabits = Math.min(rawCompleted, habitCap);
+  const habitScore = round2(clamp((creditedHabits / habitCap) * WEIGHT_HABITS_V2, 0, WEIGHT_HABITS_V2));
+
+  const focusMinutes = Math.max(0, Number.isFinite(params.focusMinutes) ? (params.focusMinutes ?? 0) : 0);
+  const didFocus = focusMinutes >= DEEP_FOCUS_MIN_MINUTES;
+  const focusScore = didFocus ? WEIGHT_DEEP_FOCUS_V2 : 0;
+
+  const rawUrges = Math.max(0, Math.floor(params.urgesSurfed || 0));
+  const creditedUrges = Math.min(MAX_CREDITED_URGES_PER_DAY, rawUrges);
+  const urgeScore = round2(creditedUrges * WEIGHT_PER_URGE_SURFED);
+
+  const compositeScore = round2(clamp(habitScore + focusScore + urgeScore, 0, 1));
+  return {
+    compositeScore,
+    habitScore,
+    focusScore,
+    urgeScore,
+    creditedHabits,
+    creditedUrges,
+    didFocus,
+  };
+}
+
+/**
+ * Smooth EMA Honor Integrity Score (10-100%):
+ *  targetHonor = clamp(40 + habitRatio * 35 + (didFocus ? 15 : 0) + urgeWinRate * 15 + (bothSacredBookends ? 5 : 0), 0, 100)
+ *  nextHonor   = clamp(prevHonor * 0.90 + targetHonor * 0.10 - lockBypasses * 4.0 - honestSlipsNoCargo * 1.5, 10, 100)
+ */
+export function calculateHonorIntegrityV2(params: {
+  prevHonor: number;
+  habitRatio: number;
+  didFocus: boolean;
+  urgesSurfed?: number;
+  urgesTotal?: number;
+  bothSacredBookends?: boolean;
+  lockBypasses?: number;
+  honestSlipsNoCargo?: number;
+}): { honorTarget: number; nextHonor: number } {
+  const safePrev = clamp(Number.isFinite(params.prevHonor) ? params.prevHonor : STARTING_HONOR, MIN_HONOR_V2, MAX_HONOR_V2);
+  const safeHabitRatio = clamp(Number.isFinite(params.habitRatio) ? params.habitRatio : 0, 0, 1);
+  const urgesSurfed = Math.max(0, Math.floor(params.urgesSurfed || 0));
+  const urgesTotal = Math.max(urgesSurfed, Math.floor(params.urgesTotal || 0));
+  const urgeWinRate = urgesTotal > 0 ? clamp(urgesSurfed / urgesTotal, 0, 1) : 1;
+
+  const honorTarget = round2(
+    clamp(
+      40 +
+        safeHabitRatio * 35 +
+        (params.didFocus ? 15 : 0) +
+        urgeWinRate * 15 +
+        (params.bothSacredBookends ? 5 : 0),
+      0,
+      MAX_HONOR_V2
+    )
+  );
+
+  const bypassPenalty = Math.max(0, Math.floor(params.lockBypasses || 0)) * Math.abs(LOCK_BYPASS_CHEAT_HONOR);
+  const noCargoPenalty =
+    Math.max(0, Math.floor(params.honestSlipsNoCargo || 0)) * Math.abs(HONEST_SLIP_NO_CARGO_HONOR);
+
+  const nextHonor = round2(
+    clamp(safePrev * HONOR_EMA_KEEP + honorTarget * HONOR_EMA_NEW - bypassPenalty - noCargoPenalty, MIN_HONOR_V2, MAX_HONOR_V2)
+  );
+
+  return { honorTarget, nextHonor };
+}
+
+/**
+ * Random Intermittent "Flow Surge" (Huberman RIR):
+ * On clean days (metDailyGoal && baseDelta > 0), evaluates a 22% chance for a 1.45x multiplier.
+ * Uses either an injected PRNG or a deterministic seed string so results are reproducible.
+ */
+export function evaluateFlowSurge(
+  metDailyGoal: boolean,
+  baseDelta: number,
+  options?: { rng?: () => number; seed?: string }
+): FlowSurgeResult {
+  if (!metDailyGoal || !Number.isFinite(baseDelta) || baseDelta <= 0) {
+    return { flowSurgeTriggered: false, surgeBonus: 0, multiplier: 1 };
+  }
+  const rng = options?.rng ?? createSeededRng(options?.seed ?? 'elohabit-default-surge');
+  const roll = rng();
+  if (roll < FLOW_SURGE_CHANCE) {
+    const surgedTotal = round2(baseDelta * FLOW_SURGE_MULTIPLIER);
+    const surgeBonus = round2(Math.max(0, surgedTotal - baseDelta));
+    return {
+      flowSurgeTriggered: true,
+      surgeBonus,
+      multiplier: FLOW_SURGE_MULTIPLIER,
+    };
+  }
+  return { flowSurgeTriggered: false, surgeBonus: 0, multiplier: 1 };
+}
+
+/** Pure check whether `dateKey` is protected by Habitica-style "Rest in the Inn". */
+export function isDateInInnMode(
+  innMode: InnModeState | undefined,
+  dateKey: string
+): boolean {
+  if (!innMode || !innMode.active) return false;
+  if (innMode.startDate && dateKey < innMode.startDate) return false;
+  if (innMode.endDate && dateKey > innMode.endDate) return false;
+  return true;
+}
+
+/** Enable, configure, or disable "Rest in the Inn" vacation/illness pause mode. */
+export function setInnMode(state: UserState, innMode: InnModeState): UserState {
+  const startDate = innMode.startDate ?? null;
+  const endDate =
+    innMode.endDate && startDate && innMode.endDate < startDate ? startDate : innMode.endDate ?? null;
+  return {
+    ...state,
+    innMode: {
+      active: Boolean(innMode.active),
+      startDate,
+      endDate,
+      reason: innMode.reason?.trim() || undefined,
+    },
+  };
+}
+
+/** Return the calibrated ELO & Honor impact for a logged slip or bypass event. */
+export function getSlipImpact(type: SlipEventType): { eloDelta: number; honorDelta: number } {
+  switch (type) {
+    case 'honestSlipWithCargo':
+      return { eloDelta: HONEST_SLIP_WITH_CARGO_ELO, honorDelta: HONEST_SLIP_WITH_CARGO_HONOR };
+    case 'honestSlipNoCargo':
+      return { eloDelta: HONEST_SLIP_NO_CARGO_ELO, honorDelta: HONEST_SLIP_NO_CARGO_HONOR };
+    case 'lockBypassCheat':
+      return { eloDelta: LOCK_BYPASS_CHEAT_ELO, honorDelta: LOCK_BYPASS_CHEAT_HONOR };
+  }
+}
+
+/**
+ * Record an honest slip (with/without Positive Replacement Cargo) or lock bypass immediately
+ * on the UserState. Enforces ELO floor (400) and Honor floor (10).
+ */
+export function recordSlipEvent(
+  state: UserState,
+  input: {
+    id: string;
+    type: SlipEventType;
+    positiveCargo?: string;
+    trigger?: string;
+    timestamp?: string;
+  }
+): UserState {
+  // Downgrade cargo claim if user left positiveCargo empty
+  const resolvedType: SlipEventType =
+    input.type === 'honestSlipWithCargo' && !input.positiveCargo?.trim()
+      ? 'honestSlipNoCargo'
+      : input.type;
+
+  const impact = getSlipImpact(resolvedType);
+  const entry: SlipLogEntry = {
+    id: input.id,
+    date: state.today.date,
+    timestamp: input.timestamp ?? new Date().toISOString(),
+    type: resolvedType,
+    positiveCargo: input.positiveCargo?.trim() || undefined,
+    trigger: input.trigger?.trim() || undefined,
+    eloDelta: impact.eloDelta,
+    honorDelta: impact.honorDelta,
+  };
+
+  return {
+    ...state,
+    elo: round2(Math.max(ELO_FLOOR_V2, state.elo + impact.eloDelta)),
+    honor: round2(clamp(state.honor + impact.honorDelta, MIN_HONOR_V2, MAX_HONOR_V2)),
+    today: {
+      ...state.today,
+      honestSlipsWithCargo:
+        (state.today.honestSlipsWithCargo ?? 0) + (resolvedType === 'honestSlipWithCargo' ? 1 : 0),
+      honestSlipsNoCargo:
+        (state.today.honestSlipsNoCargo ?? 0) + (resolvedType === 'honestSlipNoCargo' ? 1 : 0),
+      lockBypasses: (state.today.lockBypasses ?? 0) + (resolvedType === 'lockBypassCheat' ? 1 : 0),
+    },
+    slipLogs: [entry, ...(state.slipLogs ?? [])].slice(0, 300),
+  };
+}
+
+/**
+ * Pure tracker for daily aMCC Micro-Suck resistance ratings (1..5).
+ * Prompts graduation automatically once resistance <= 1/5 for 14 consecutive calendar days.
+ */
+export function updateMicroSuckTracker(
+  tracker: MicroSuckTracker | undefined,
+  habitId: string,
+  resistance: LimbicFriction,
+  dateKey: string
+): MicroSuckTracker {
+  const base = tracker ?? DEFAULT_MICRO_SUCK_TRACKER;
+  const isNewHabit = base.habitId !== habitId;
+  const clampedResistance = clamp(Math.round(resistance), 1, 5) as LimbicFriction;
+
+  if (clampedResistance > MICRO_SUCK_LOW_RESISTANCE_THRESHOLD) {
+    return {
+      habitId,
+      consecutiveLowResistanceDays: 0,
+      lastRatedDate: dateKey,
+      lastResistance: clampedResistance,
+      graduationPrompted: false,
+    };
+  }
+
+  // Same-day re-rating is idempotent
+  if (!isNewHabit && base.lastRatedDate === dateKey) {
+    const count =
+      base.lastResistance !== null && base.lastResistance <= MICRO_SUCK_LOW_RESISTANCE_THRESHOLD
+        ? base.consecutiveLowResistanceDays
+        : Math.max(1, base.consecutiveLowResistanceDays);
+    return {
+      habitId,
+      consecutiveLowResistanceDays: count,
+      lastRatedDate: dateKey,
+      lastResistance: clampedResistance,
+      graduationPrompted: count >= MICRO_SUCK_GRADUATION_DAYS,
+    };
+  }
+
+  const isConsecutive =
+    !isNewHabit && base.lastRatedDate !== null && diffCalendarDays(base.lastRatedDate, dateKey) === 1;
+  const nextCount = isConsecutive ? base.consecutiveLowResistanceDays + 1 : 1;
+
+  return {
+    habitId,
+    consecutiveLowResistanceDays: nextCount,
+    lastRatedDate: dateKey,
+    lastResistance: clampedResistance,
+    graduationPrompted: nextCount >= MICRO_SUCK_GRADUATION_DAYS,
+  };
+}
+
+/** Record today's aMCC Micro-Suck completion and resistance rating (1..5). */
+export function recordMicroSuckResistance(
+  state: UserState,
+  habitId: string,
+  resistance: LimbicFriction,
+  dateKey: string = state.today.date
+): UserState {
+  const nextTracker = updateMicroSuckTracker(state.microSuckTracker, habitId, resistance, dateKey);
+  return {
+    ...state,
+    microSuckTracker: nextTracker,
+    today: {
+      ...state.today,
+      microSuckDone: true,
+      microSuckResistance: nextTracker.lastResistance,
+    },
+  };
+}
+
+/**
+ * Unified Calibrated Daily Scoring Engine (Elo v2).
+ * Integrates:
+ *  - 4-of-6 Permission-to-Fail threshold
+ *  - Dynamic K-factor (28 / 22 / 16) with 400 ELO floor
+ *  - Composite Performance Score (0.65 habits capped at target+1, 0.20 focus >= 15m, 0.15 urges max 3)
+ *  - Daily aMCC Micro-Suck flat +4 ELO bonus
+ *  - Honest Slip + Positive Cargo (-1.5 ELO, 0 Honor) vs No Cargo (-3.0 ELO, -1.5 Honor) vs Lock Bypass (-5.0 ELO, -4.0 Honor)
+ *  - Random Intermittent Flow Surge (22% chance, 1.45x multiplier on clean positive days)
+ *  - Smooth EMA Honor Integrity Score (10-100%)
+ *  - Save Shields (max 5, +1 every 7 clean streak days, missed day loss cap -5.0 when shield consumed)
+ *  - Rest in the Inn immunity (no shield spent, no streak break, no ELO/Honor decay)
+ */
+export function calculateDailyScoreV2(input: DailyScoringV2Input): DailyScoringV2Result {
+  const safePrevElo = Math.max(ELO_FLOOR_V2, Number.isFinite(input.prevElo) ? input.prevElo : 850);
+  const safePrevHonor = clamp(
+    Number.isFinite(input.prevHonor) ? input.prevHonor : STARTING_HONOR,
+    MIN_HONOR_V2,
+    MAX_HONOR_V2
+  );
+  const safePrevStreak = Math.max(0, Math.floor(input.prevStreak || 0));
+  const safePrevLongest = Math.max(safePrevStreak, Math.floor(input.prevLongestStreak ?? safePrevStreak));
+  const safePrevFreezes = clamp(Math.floor(input.prevFreezes || 0), 0, MAX_FREEZES);
+
+  const dailyTarget = getDailyTarget(input.activeHabitCount, input.dailyTarget);
+  const completedCount = Math.max(0, Math.floor(input.completedHabitCount || 0));
+  const metDailyGoal = completedCount >= dailyTarget;
+  const innProtected = isDateInInnMode(input.innMode, input.date);
+
+  const kFactor = getDynamicKFactorV2(safePrevElo);
+  const challengeElo = Number.isFinite(input.challengeElo)
+    ? (input.challengeElo as number)
+    : DEFAULT_DAILY_CHALLENGE_ELO;
+  const expectedScore = calculateExpectedScore(safePrevElo, challengeElo);
+
+  const perf = calculateCompositePerformanceV2({
+    completedHabitCount: completedCount,
+    dailyTarget,
+    focusMinutes: input.focusMinutes,
+    urgesSurfed: input.urgesSurfed,
+  });
+
+  const microSuckBonus = input.microSuckDone ? MICRO_SUCK_FLAT_ELO_BONUS : 0;
+  const cargoSlips = Math.max(0, Math.floor(input.honestSlipsWithCargo || 0));
+  const noCargoSlips = Math.max(0, Math.floor(input.honestSlipsNoCargo || 0));
+  const lockBypasses = Math.max(0, Math.floor(input.lockBypasses || 0));
+  const slipEloDelta = round2(
+    cargoSlips * HONEST_SLIP_WITH_CARGO_ELO +
+      noCargoSlips * HONEST_SLIP_NO_CARGO_ELO +
+      lockBypasses * LOCK_BYPASS_CHEAT_ELO
+  );
+
+  // Raw Elo performance delta before surge, shield cap, and Inn immunity
+  let baseDelta = round2(kFactor * (perf.compositeScore - expectedScore));
+
+  // Streak & Save Shield resolution
+  let nextStreak = safePrevStreak;
+  let nextLongestStreak = safePrevLongest;
+  let nextFreezes = safePrevFreezes;
+  let freezeConsumed = false;
+  let freezeAwarded = false;
+  let outcome: DayScoringOutcome = 'consistent';
+
+  if (innProtected) {
+    outcome = 'inn';
+    // Inn Mode: no shield consumed, streak preserved, optional habits only give gentle positive progress
+    baseDelta = Math.max(0, baseDelta);
+  } else if (metDailyGoal) {
+    outcome = 'consistent';
+    nextStreak += 1;
+    nextLongestStreak = Math.max(nextLongestStreak, nextStreak);
+    if (nextStreak % FREEZE_STREAK_INTERVAL === 0 && nextFreezes < MAX_FREEZES) {
+      nextFreezes = clamp(nextFreezes + 1, 0, MAX_FREEZES);
+      freezeAwarded = true;
+    }
+  } else if (safePrevFreezes > 0) {
+    outcome = 'freeze';
+    freezeConsumed = true;
+    nextFreezes = safePrevFreezes - 1;
+    // Save Shield caps missed-day ELO loss at -5.0
+    if (baseDelta < SHIELD_MISSED_DAY_LOSS_CAP) {
+      baseDelta = SHIELD_MISSED_DAY_LOSS_CAP;
+    }
+  } else {
+    outcome = 'missed';
+    nextStreak = 0;
+  }
+
+  // Random Intermittent Flow Surge on clean days (never on Inn/freeze/missed)
+  const surge = evaluateFlowSurge(metDailyGoal && !innProtected, baseDelta, {
+    rng: input.rng,
+    seed: input.surgeSeed ?? `${input.date}:${safePrevStreak}:${Math.round(safePrevElo)}`,
+  });
+
+  // Inn mode prevents ELO decay from missed habits and slips
+  const effectiveSlipElo = innProtected ? 0 : slipEloDelta;
+  const rawTotalDelta = round2(baseDelta + surge.surgeBonus + microSuckBonus + effectiveSlipElo);
+  const unclampedElo = round2(safePrevElo + rawTotalDelta);
+  const eloAfter = innProtected
+    ? Math.max(safePrevElo, unclampedElo)
+    : Math.max(ELO_FLOOR_V2, unclampedElo);
+  const totalEloDelta = round2(eloAfter - safePrevElo);
+
+  // Smooth EMA Honor Integrity (10-100%)
+  const habitRatioForHonor = clamp(completedCount / dailyTarget, 0, 1);
+  const honorCalc = calculateHonorIntegrityV2({
+    prevHonor: safePrevHonor,
+    habitRatio: habitRatioForHonor,
+    didFocus: perf.didFocus,
+    urgesSurfed: input.urgesSurfed,
+    urgesTotal: input.urgesTotal,
+    bothSacredBookends: input.bothSacredBookends,
+    lockBypasses: innProtected ? 0 : lockBypasses,
+    honestSlipsNoCargo: innProtected ? 0 : noCargoSlips,
+  });
+  const nextHonor = innProtected ? Math.max(safePrevHonor, honorCalc.nextHonor) : honorCalc.nextHonor;
+
+  return {
+    date: input.date,
+    dailyTarget,
+    metDailyGoal,
+    innProtected,
+    outcome,
+    kFactor,
+    expectedScore: round2(expectedScore),
+    compositeScore: perf.compositeScore,
+    baseDelta,
+    flowSurgeTriggered: surge.flowSurgeTriggered,
+    surgeBonus: surge.surgeBonus,
+    surgeMultiplier: surge.multiplier,
+    microSuckBonus,
+    slipEloDelta: effectiveSlipElo,
+    totalEloDelta,
+    eloAfter,
+    honorTarget: honorCalc.honorTarget,
+    nextHonor,
+    nextStreak,
+    nextLongestStreak,
+    nextFreezes,
+    freezeConsumed,
+    freezeAwarded,
+  };
+}
+
+type DayScoringOutcome = DailyScoringV2Result['outcome'];
+
+/**
+ * Apply a full calibrated Elo v2 daily rollover to `UserState` for `state.today.date`.
+ * Preserves Day 0 warmup zero-penalty behavior when `state.isWarmupDay === true`.
+ */
+export function applyDailyRolloverV2(
+  state: UserState,
+  nextDate?: string,
+  options?: { rng?: () => number; surgeSeed?: string; challengeElo?: number }
+): UserState {
+  if (state.isWarmupDay) {
+    return processDayRollover(state, nextDate);
+  }
+
+  const closedDate = state.today.date;
+  const targetNextDate = nextDate ?? addDays(closedDate, 1);
+  const assignedSet = new Set(state.assignedHabitIds);
+  const completedMainIds = Object.keys(state.today.completedDeltas).filter((id) =>
+    assignedSet.has(id)
+  );
+
+  // Derive deep focus minutes from today's FocusSessionRecords if today.deepFocusMinutes wasn't explicitly set
+  const focusMinutesFromSessions = state.focusSessions
+    .filter((s) => s.completedAt.slice(0, 10) === closedDate)
+    .reduce((sum, s) => sum + s.durationMinutes, 0);
+  const focusMinutes = state.today.deepFocusMinutes ?? focusMinutesFromSessions;
+
+  // Derive urge counts from today's UrgeLogEntry records if not explicitly set on today
+  const urgesToday = state.urgeLogs.filter((u) => u.timestamp.slice(0, 10) === closedDate);
+  const urgesSurfed =
+    state.today.urgesSurfed ??
+    urgesToday.filter((u) => u.outcome === 'surfed' || u.outcome === 'redirected').length;
+  const urgesTotal = state.today.urgesTotal ?? urgesToday.length;
+
+  const hasMorningDone = completedMainIds.some(
+    (id) => state.catalog.find((h) => h.id === id)?.timeWindow === 'morning'
+  );
+  const hasEveningDone = completedMainIds.some(
+    (id) => state.catalog.find((h) => h.id === id)?.timeWindow === 'evening'
+  );
+  const bothSacredBookends = Boolean(
+    (state.today.sacredMorningDone ?? hasMorningDone) &&
+      (state.today.sacredEveningDone ?? hasEveningDone)
+  );
+
+  const hasMicroSuckCompleted =
+    Boolean(state.today.microSuckDone) ||
+    completedMainIds.some((id) => Boolean(state.catalog.find((h) => h.id === id)?.isMicroSuck));
+
+  // Starting baseline excludes any slip deltas already applied directly to state.elo/state.honor today
+  // so we don't double-count slip penalties during rollover.
+  const todaySlips = (state.slipLogs ?? []).filter((s) => s.date === closedDate);
+  const slipEloAlreadyApplied = todaySlips.reduce((sum, s) => sum + s.eloDelta, 0);
+  const slipHonorAlreadyApplied = todaySlips.reduce((sum, s) => sum + s.honorDelta, 0);
+  const eloBeforeTodayHabits = Math.max(ELO_FLOOR_V2, getTodayStartElo(state) - slipEloAlreadyApplied);
+  const honorBeforeTodaySlips = clamp(
+    state.honor - slipHonorAlreadyApplied,
+    MIN_HONOR_V2,
+    MAX_HONOR_V2
+  );
+
+  const result = calculateDailyScoreV2({
+    date: closedDate,
+    prevElo: eloBeforeTodayHabits,
+    prevHonor: honorBeforeTodaySlips,
+    prevStreak: state.streak,
+    prevLongestStreak: state.longestStreak,
+    prevFreezes: state.freezes,
+    activeHabitCount: state.assignedHabitIds.length,
+    completedHabitCount: completedMainIds.length,
+    dailyTarget: state.dailyTargetOverride,
+    challengeElo: options?.challengeElo,
+    focusMinutes,
+    urgesSurfed,
+    urgesTotal,
+    bothSacredBookends,
+    microSuckDone: hasMicroSuckCompleted,
+    honestSlipsWithCargo: state.today.honestSlipsWithCargo ?? 0,
+    honestSlipsNoCargo: state.today.honestSlipsNoCargo ?? 0,
+    lockBypasses: state.today.lockBypasses ?? 0,
+    innMode: state.innMode,
+    rng: options?.rng,
+    surgeSeed: options?.surgeSeed,
+  });
+
+  const entry: DayHistoryEntry = {
+    date: closedDate,
+    outcome: result.outcome,
+    eloStart: eloBeforeTodayHabits,
+    eloEnd: result.eloAfter,
+    eloDelta: result.totalEloDelta,
+    honorEnd: result.nextHonor,
+    streakEnd: result.nextStreak,
+    freezesEnd: result.nextFreezes,
+    kFactorUsed: result.kFactor,
+    completedHabitIds: completedMainIds,
+    randomChallengeCompletedId: state.today.randomChallengeCompleted
+      ? state.today.randomChallengeHabitId
+      : null,
+    freezeAwarded: result.freezeAwarded,
+    compositeScore: result.compositeScore,
+    flowSurgeTriggered: result.flowSurgeTriggered,
+    surgeBonus: result.surgeBonus,
+    microSuckBonus: result.microSuckBonus,
+    innProtected: result.innProtected,
+  };
+
+  return {
+    ...state,
+    isWarmupDay: false,
+    simulatedHour: null,
+    elo: result.eloAfter,
+    honor: result.nextHonor,
+    streak: result.nextStreak,
+    longestStreak: result.nextLongestStreak,
+    freezes: result.nextFreezes,
+    daysElapsed: state.daysElapsed + 1,
+    history: [...state.history, entry],
+    eloSeries: [...state.eloSeries, { date: closedDate, elo: result.eloAfter }],
+    lastActiveDate: targetNextDate,
+    today: {
+      date: targetNextDate,
+      completedDeltas: {},
+      randomChallengeHabitId: null,
+      randomChallengeBonusDelta: null,
+      randomChallengeCompleted: false,
+    },
   };
 }

@@ -1,0 +1,595 @@
+/* ============================================================================
+   EloHabit v2 — Compositor-Only GPU Micro-Animations
+   Zero layout animations, zero blur filters, strict prefers-reduced-motion.
+   ============================================================================ */
+
+/* Tactile 3D Tilt-Press & Soft Glint */
+.tilt-card {
+  position: relative;
+  transform: perspective(900px) rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, background-color 180ms ease;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tilt-card[data-tilting='true'] {
+  transform: perspective(900px) rotateX(var(--tilt-rx, 0deg)) rotateY(var(--tilt-ry, 0deg)) scale3d(0.98, 0.98, 1);
+  transition: transform 70ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, background-color 180ms ease;
+  will-change: transform;
+}
+
+.tilt-glint {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  background-image: radial-gradient(
+    200px circle at var(--glint-x, 50%) var(--glint-y, 50%),
+    var(--glint-color),
+    transparent 70%
+  );
+  transition: opacity 120ms ease;
+}
+
+.tilt-card[data-tilting='true'] .tilt-glint {
+  opacity: 1;
+}
+
+/* 3D Layered Honor Water Ring */
+.honor-ring-3d {
+  position: relative;
+  transform-style: preserve-3d;
+  transform: perspective(900px) rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+
+.honor-ring-3d[data-tilting='true'] {
+  transform: perspective(900px) rotateX(var(--tilt-rx, 0deg)) rotateY(var(--tilt-ry, 0deg)) scale3d(0.985, 0.985, 1);
+  transition: transform 70ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+/* 3D Point Reveal Pill (Grid-Overlap) */
+.flip-stage {
+  perspective: 900px;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.flip-inner {
+  display: inline-grid;
+  min-width: 50px;
+  height: 30px;
+  transform-style: preserve-3d;
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+@media (min-width: 640px) {
+  .flip-inner {
+    min-width: 64px;
+    height: 32px;
+  }
+}
+
+.flip-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.flip-face {
+  grid-area: 1 / 1;
+  border-radius: 9999px;
+  padding: 0 8px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  overflow: hidden;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  position: relative;
+}
+
+.flip-front {
+  background-color: var(--elevated);
+  border: 1px solid var(--border);
+  color: var(--ink-secondary);
+  transform: rotateY(0deg) translateZ(0.5px);
+}
+
+.flip-back {
+  background-color: var(--sage-soft);
+  border: 1px solid var(--sage-border);
+  color: var(--sage);
+  transform: rotateY(180deg) translateZ(0.5px);
+}
+
+.flip-back.is-zero {
+  background-color: var(--elevated);
+  border-color: var(--border);
+  color: var(--ink-secondary);
+}
+
+.flip-back::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.35) 50%,
+    transparent 80%
+  );
+  transform: translate3d(-130%, 0, 0);
+  pointer-events: none;
+}
+
+@keyframes pillSheenSweep {
+  from {
+    transform: translate3d(-130%, 0, 0);
+  }
+  to {
+    transform: translate3d(150%, 0, 0);
+  }
+}
+
+.flip-inner.is-flipped.just-completed .flip-back::after {
+  animation: pillSheenSweep 380ms cubic-bezier(0.22, 1, 0.36, 1) 200ms both;
+}
+
+/* 3D Dual-Face Checkbox Token & Calm Particles */
+.check-stage {
+  perspective: 400px;
+  width: 24px;
+  height: 24px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.check-cube {
+  width: 24px;
+  height: 24px;
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.check-cube.is-checked {
+  transform: rotateY(180deg);
+}
+
+.check-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+.check-face-front {
+  background-color: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  transform: rotateY(0deg) translateZ(0.5px);
+}
+
+.check-face-back {
+  background-color: var(--sage);
+  border: 1.5px solid var(--sage);
+  color: var(--ink-on-accent);
+  transform: rotateY(180deg) translateZ(0.5px);
+}
+
+@keyframes checkStrokeDraw {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.check-svg-path {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 0;
+}
+
+.check-cube.is-checked.just-completed .check-svg-path {
+  animation: checkStrokeDraw 240ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
+}
+
+@keyframes particleBurstOut {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(0.4);
+  }
+  20% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(-50% + var(--px)), calc(-50% + var(--py)), 0) scale(0.9);
+  }
+}
+
+.check-particle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-radius: 9999px;
+  pointer-events: none;
+  animation: particleBurstOut 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 3D Mechanical Digit Roll & First-Habit Pulse */
+.digit-stage {
+  perspective: 500px;
+  display: inline-grid;
+  vertical-align: baseline;
+  line-height: 1;
+}
+
+.digit-slot {
+  grid-area: 1 / 1;
+  display: inline-block;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  will-change: transform;
+}
+
+@keyframes digitOutUp {
+  from { opacity: 1; transform: rotateX(0deg); }
+  to { opacity: 0; transform: rotateX(82deg); }
+}
+
+@keyframes digitInUp {
+  from { opacity: 0; transform: rotateX(-82deg); }
+  to { opacity: 1; transform: rotateX(0deg); }
+}
+
+@keyframes digitOutDown {
+  from { opacity: 1; transform: rotateX(0deg); }
+  to { opacity: 0; transform: rotateX(-82deg); }
+}
+
+@keyframes digitInDown {
+  from { opacity: 0; transform: rotateX(82deg); }
+  to { opacity: 1; transform: rotateX(0deg); }
+}
+
+.digit-out-up { animation: digitOutUp 360ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.digit-in-up { animation: digitInUp 360ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.digit-out-down { animation: digitOutDown 360ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.digit-in-down { animation: digitInDown 360ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+@keyframes firstHabitBorderPulse {
+  0% { opacity: 0; }
+  30% { opacity: 0.75; }
+  100% { opacity: 0; }
+}
+
+.first-habit-pulse-overlay {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1.5px solid var(--sage);
+  pointer-events: none;
+  opacity: 0;
+  z-index: 2;
+}
+
+.first-habit-pulse-overlay.is-pulsing {
+  animation: firstHabitBorderPulse 550ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Two-Sided 3D Save Shield Tokens */
+.shield-wave-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@keyframes shieldWaveSpin {
+  from { transform: perspective(420px) rotateY(0deg); }
+  to { transform: perspective(420px) rotateY(360deg); }
+}
+
+@keyframes shieldEarnPop {
+  0% { transform: scale3d(1, 1, 1); }
+  45% { transform: scale3d(1.18, 1.18, 1); }
+  100% { transform: scale3d(1, 1, 1); }
+}
+
+@keyframes shieldEmptyNudge {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  28% { transform: translate3d(-2px, 0, 0); }
+  64% { transform: translate3d(2px, 0, 0); }
+}
+
+.shield-wave-wrap[data-wave='true'] {
+  animation: shieldWaveSpin 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.shield-wave-wrap[data-earning='true'] {
+  animation: shieldEarnPop 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.shield-row-nudge[data-nudging='true'] {
+  animation: shieldEmptyNudge 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.shield-stage {
+  perspective: 420px;
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+
+.shield-inner {
+  position: relative;
+  display: block;
+  width: 20px;
+  height: 20px;
+  transform-style: preserve-3d;
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.shield-inner.is-spent {
+  transform: rotateY(180deg);
+}
+
+.shield-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+.shield-face-active { transform: rotateY(0deg) translateZ(0.5px); }
+.shield-face-spent { transform: rotateY(180deg) translateZ(0.5px); }
+
+/* 3D Hinge Unfold & Surprise Deal */
+.hinge-grid {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hinge-grid[data-open='true'] {
+  grid-template-rows: 1fr;
+}
+
+.hinge-clip {
+  overflow: hidden;
+}
+
+.hinge-inner {
+  transform-origin: top center;
+  transform: perspective(700px) rotateX(-16deg);
+  opacity: 0;
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
+}
+
+.hinge-grid[data-open='true'] .hinge-inner {
+  transform: perspective(700px) rotateX(0deg);
+  opacity: 1;
+}
+
+.surprise-deal-slot {
+  transform-origin: center center;
+  transition: transform 190ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
+}
+
+.surprise-deal-slot[data-phase='out'] {
+  transform: perspective(700px) rotateX(90deg);
+  opacity: 0;
+}
+
+.surprise-deal-slot[data-phase='in-prep'] {
+  transform: perspective(700px) rotateX(-90deg);
+  opacity: 0;
+  transition: none;
+}
+
+.surprise-deal-slot[data-phase='land'] {
+  transform: perspective(700px) rotateX(0deg) scale3d(1.03, 1.03, 1);
+  opacity: 1;
+}
+
+.surprise-deal-slot[data-phase='idle'] {
+  transform: perspective(700px) rotateX(0deg) scale3d(1, 1, 1);
+  opacity: 1;
+}
+
+/* Panel, Toast, Wave, Breathing & Onboarding Animations */
+@keyframes gpuFadeInUp {
+  from { opacity: 0; transform: translate3d(0, 6px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes toast3dSwingIn {
+  from { opacity: 0; transform: translate3d(-50%, -10px, 0) perspective(600px) rotateX(-22deg); }
+  to { opacity: 1; transform: translate3d(-50%, 0, 0) perspective(600px) rotateX(0deg); }
+}
+
+@keyframes gpuSubpageIn {
+  from { opacity: 0; transform: translate3d(18px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes honorWaveFront {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-220px, 0, 0); }
+}
+
+@keyframes honorWaveBack {
+  from { transform: translate3d(-220px, 0, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes onboardingPop {
+  0% { opacity: 0; transform: scale(0.75); }
+  55% { opacity: 1; transform: scale(1.14); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes onboardingSlideUpFade {
+  from { opacity: 0; transform: translate3d(0, 10px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes onboardingStepInForward {
+  from { opacity: 0; transform: translate3d(28px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes onboardingStepInBack {
+  from { opacity: 0; transform: translate3d(-28px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes onboardingStepOutForward {
+  from { opacity: 1; transform: translate3d(0, 0, 0); }
+  to { opacity: 0; transform: translate3d(-28px, 0, 0); }
+}
+
+@keyframes onboardingStepOutBack {
+  from { opacity: 1; transform: translate3d(0, 0, 0); }
+  to { opacity: 0; transform: translate3d(28px, 0, 0); }
+}
+
+@keyframes onboardingChipShake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  22% { transform: translate3d(-5px, 0, 0); }
+  44% { transform: translate3d(5px, 0, 0); }
+  66% { transform: translate3d(-3px, 0, 0); }
+  84% { transform: translate3d(3px, 0, 0); }
+}
+
+@keyframes onboardingRingPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+.animate-panel-in { animation: gpuFadeInUp 165ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.animate-subpage-in { animation: gpuSubpageIn 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.animate-toast-3d { animation: toast3dSwingIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-ob-pop { animation: onboardingPop 340ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-ob-up { animation: onboardingSlideUpFade 260ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-ob-in-forward { animation: onboardingStepInForward 220ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-ob-in-back { animation: onboardingStepInBack 220ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-ob-out-forward { animation: onboardingStepOutForward 180ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-ob-out-back { animation: onboardingStepOutBack 180ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-ob-shake { animation: onboardingChipShake 250ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-ob-ring-pulse { animation: onboardingRingPulse 1.1s ease-in-out infinite; }
+
+.ob-expand-grid {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+}
+
+.ob-expand-grid[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.ob-expand-inner {
+  overflow: hidden;
+}
+
+.honor-wave-front {
+  animation: honorWaveFront 5s linear infinite;
+  will-change: transform;
+}
+
+.honor-wave-back {
+  animation: honorWaveBack 7.5s linear infinite;
+  will-change: transform;
+}
+
+/* Reduced motion: disable spatial transforms & continuous wave motion */
+@media (prefers-reduced-motion: reduce) {
+  .tilt-card,
+  .tilt-card[data-tilting='true'],
+  .honor-ring-3d,
+  .honor-ring-3d[data-tilting='true'] {
+    transform: none !important;
+    transition: opacity 120ms ease !important;
+  }
+
+  .flip-inner,
+  .check-cube,
+  .shield-inner,
+  .hinge-inner,
+  .surprise-deal-slot {
+    transition: opacity 120ms ease !important;
+  }
+
+  .hinge-grid {
+    transition: none !important;
+  }
+
+  .hinge-inner,
+  .surprise-deal-slot[data-phase='out'],
+  .surprise-deal-slot[data-phase='in-prep'],
+  .surprise-deal-slot[data-phase='land'],
+  .surprise-deal-slot[data-phase='idle'] {
+    transform: none !important;
+  }
+
+  .honor-wave-front,
+  .honor-wave-back,
+  .animate-ob-ring-pulse,
+  .check-particle,
+  .first-habit-pulse-overlay.is-pulsing,
+  .flip-inner.is-flipped.just-completed .flip-back::after,
+  .shield-wave-wrap[data-wave='true'],
+  .shield-wave-wrap[data-earning='true'],
+  .shield-row-nudge[data-nudging='true'] {
+    animation: none !important;
+  }
+
+  .check-particle {
+    display: none !important;
+  }
+
+  .digit-out-up,
+  .digit-in-up,
+  .digit-out-down,
+  .digit-in-down,
+  .animate-toast-3d,
+  .animate-panel-in,
+  .animate-subpage-in,
+  .animate-ob-pop,
+  .animate-ob-up,
+  .animate-ob-in-forward,
+  .animate-ob-in-back,
+  .animate-ob-out-forward,
+  .animate-ob-out-back,
+  .animate-ob-shake {
+    animation-duration: 120ms !important;
+    transform: none !important;
+  }
+}

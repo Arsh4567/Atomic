@@ -383,8 +383,8 @@ export function GoogleDriveSync({
     <section className="obsidian-card rounded-2xl p-4 sm:p-5 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
         <div>
-          <h2 className="text-[14px] font-semibold text-[#FAFAFA]">Google Drive</h2>
-          <p className="text-[13px] text-[#A1A1AA] mt-0.5 leading-snug">
+          <h2 className="text-[14px] font-semibold text-[var(--ink)]">Google Drive</h2>
+          <p className="text-[13px] text-[var(--ink-secondary)] mt-0.5 leading-snug">
             Create a Drive folder for EloHabit backups, habit catalogs, or an app code snapshot.
           </p>
         </div>
@@ -393,7 +393,7 @@ export function GoogleDriveSync({
           <button
             type="button"
             onClick={() => void handleSignOut()}
-            className="self-start min-h-[36px] px-3 py-1.5 rounded-xl border border-white/[0.1] bg-[#17171C] hover:bg-[#1C1C22] text-[12px] font-medium text-[#A1A1AA] hover:text-[#FAFAFA] inline-flex items-center gap-1.5 transition-ui cursor-pointer whitespace-nowrap"
+            className="self-start min-h-[36px] px-3 py-1.5 rounded-xl calm-btn-secondary text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <LogOut className="w-3.5 h-3.5" />
             Sign out
@@ -404,20 +404,20 @@ export function GoogleDriveSync({
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-[#F43F5E]/25 bg-[#F43F5E]/10 px-3.5 py-2.5 text-[12px] text-[#FB7185]"
+          className="rounded-xl border border-[var(--terracotta-border)] bg-[var(--terracotta-soft)] px-3.5 py-2.5 text-[12px] text-[var(--terracotta)]"
         >
           {error}
         </div>
       )}
 
       {isCheckingAuth ? (
-        <div className="flex items-center gap-2 text-[13px] text-[#71717A] py-2">
+        <div className="flex items-center gap-2 text-[13px] text-[var(--ink-muted)] py-2">
           <Loader2 className="w-4 h-4 animate-spin" />
           Checking Google connection...
         </div>
       ) : needsAuth ? (
-        <div className="rounded-xl border border-white/[0.07] bg-[#17171C] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <p className="text-[12px] text-[#A1A1AA] leading-relaxed">
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--elevated)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <p className="text-[12px] text-[var(--ink-secondary)] leading-relaxed">
             Connect Google Drive to create folders, save and restore backups, or save a snapshot of the app source files. Access happens only with your permission and resets when you sign out.
           </p>
           <div className="shrink-0">
@@ -430,16 +430,16 @@ export function GoogleDriveSync({
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#A1A1AA]">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--ink-secondary)]">
             <span>
-              Signed in as <span className="text-[#FAFAFA] font-medium">{user?.email || user?.displayName}</span>
+              Signed in as <span className="text-[var(--ink)] font-medium">{user?.email || user?.displayName}</span>
             </span>
             {activeFolder?.webViewLink && (
               <a
                 href={activeFolder.webViewLink}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-[#38BDF8] hover:text-[#7DD3FC] font-medium"
+                className="inline-flex items-center gap-1 text-[var(--slate)] hover:underline font-medium"
               >
                 Open folder in Drive
                 <ExternalLink className="w-3 h-3" />
@@ -447,7 +447,6 @@ export function GoogleDriveSync({
             )}
           </div>
 
-          {/* Folder selector / creator */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -461,17 +460,17 @@ export function GoogleDriveSync({
               onChange={(e) => setFolderNameInput(e.target.value)}
               placeholder="Folder name (e.g. EloHabit)"
               aria-label="Google Drive folder name"
-              className="flex-1 min-h-[42px] rounded-xl border border-white/[0.08] bg-[#17171C] px-3.5 text-[13px] text-[#FAFAFA] placeholder-[#71717A] focus:outline-none focus:border-white/[0.24]"
+              className="calm-input flex-1 min-h-[42px] rounded-xl px-3.5 text-[13px]"
             />
             <button
               type="submit"
               disabled={isLoadingFiles || !token}
-              className="min-h-[42px] px-4 py-2 rounded-xl border border-white/[0.1] bg-[#17171C] hover:bg-[#1C1C22] text-[13px] font-medium text-[#FAFAFA] inline-flex items-center justify-center gap-2 transition-ui cursor-pointer whitespace-nowrap disabled:opacity-60"
+              className="min-h-[42px] px-4 py-2 rounded-xl calm-btn-secondary text-[13px] font-medium inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-60"
             >
               {isLoadingFiles ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
-                <RefreshCw className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                <RefreshCw className="w-3.5 h-3.5 text-[var(--ink-secondary)]" />
               )}
               {activeFolder ? 'Open / Refresh' : 'Create / Open Folder'}
             </button>
@@ -479,13 +478,12 @@ export function GoogleDriveSync({
 
           {activeFolder && (
             <>
-              {/* Action Buttons */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <button
                   type="button"
                   disabled={busyAction !== null}
                   onClick={handleSaveBackupClick}
-                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FAFAFA] hover:bg-[#E4E4E7] disabled:opacity-60 active:scale-[0.97] text-[#09090B] text-[13px] font-semibold inline-flex items-center justify-center gap-2 transition-ui cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl calm-btn-primary disabled:opacity-60 text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
                 >
                   {busyAction === 'backup' ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -499,12 +497,12 @@ export function GoogleDriveSync({
                   type="button"
                   disabled={busyAction !== null}
                   onClick={handleSaveCatalogClick}
-                  className="min-h-[44px] px-3.5 py-2 rounded-xl border border-white/[0.1] bg-[#17171C] hover:bg-[#1C1C22] disabled:opacity-60 active:scale-[0.97] text-[#FAFAFA] text-[13px] font-medium inline-flex items-center justify-center gap-2 transition-ui cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl calm-btn-secondary disabled:opacity-60 text-[13px] font-medium inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
                 >
                   {busyAction === 'catalog' ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
-                    <FileJson className="w-4 h-4 text-[#A1A1AA]" />
+                    <FileJson className="w-4 h-4 text-[var(--ink-secondary)]" />
                   )}
                   Upload Catalog
                 </button>
@@ -513,19 +511,19 @@ export function GoogleDriveSync({
                   type="button"
                   disabled={busyAction !== null}
                   onClick={() => void handleExportCodeFolder()}
-                  className="min-h-[44px] px-3.5 py-2 rounded-xl border border-white/[0.1] bg-[#17171C] hover:bg-[#1C1C22] disabled:opacity-60 active:scale-[0.97] text-[#FAFAFA] text-[13px] font-medium inline-flex items-center justify-center gap-2 transition-ui cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl calm-btn-secondary disabled:opacity-60 text-[13px] font-medium inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
                 >
                   {busyAction === 'code' ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
-                    <FolderCode className="w-4 h-4 text-[#38BDF8]" />
+                    <FolderCode className="w-4 h-4 text-[var(--slate)]" />
                   )}
                   Save Code Folder
                 </button>
               </div>
 
               {codeProgress && (
-                <div className="rounded-xl border border-[#38BDF8]/20 bg-[#38BDF8]/10 px-3.5 py-2 text-[12px] text-[#7DD3FC] flex items-center justify-between gap-2">
+                <div className="rounded-xl border border-[var(--slate-border)] bg-[var(--slate-soft)] px-3.5 py-2 text-[12px] text-[var(--slate)] flex items-center justify-between gap-2">
                   <span className="truncate">Uploading {codeProgress.file}...</span>
                   <span className="num font-semibold shrink-0">
                     {codeProgress.done}/{codeProgress.total}
@@ -533,28 +531,27 @@ export function GoogleDriveSync({
                 </div>
               )}
 
-              {/* Files List */}
-              <div className="rounded-xl border border-white/[0.07] bg-[#0D0D10] overflow-hidden">
-                <div className="px-3.5 py-2.5 border-b border-white/[0.06] flex items-center justify-between gap-2 text-[12px]">
-                  <span className="font-medium text-[#FAFAFA] flex items-center gap-1.5 truncate">
-                    <Folder className="w-3.5 h-3.5 text-[#F59E0B] shrink-0" />
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--inset-well)] overflow-hidden">
+                <div className="px-3.5 py-2.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2 text-[12px]">
+                  <span className="font-medium text-[var(--ink)] flex items-center gap-1.5 truncate">
+                    <Folder className="w-3.5 h-3.5 text-[var(--amber)] shrink-0" />
                     {activeFolder.name}
                   </span>
-                  <span className="num text-[#71717A] shrink-0">{files.length} items</span>
+                  <span className="num text-[var(--ink-muted)] shrink-0">{files.length} items</span>
                 </div>
 
                 {isLoadingFiles ? (
                   <div className="p-4 space-y-2.5">
                     {[1, 2].map((n) => (
-                      <div key={n} className="h-10 rounded-lg bg-[#17171C] animate-pulse" />
+                      <div key={n} className="h-10 rounded-lg bg-[var(--elevated)] animate-pulse" />
                     ))}
                   </div>
                 ) : files.length === 0 ? (
-                  <p className="p-6 text-center text-[12px] text-[#71717A]">
+                  <p className="p-6 text-center text-[12px] text-[var(--ink-muted)]">
                     This folder is empty. Save a backup, upload your catalog, or create a code snapshot folder above.
                   </p>
                 ) : (
-                  <ul className="divide-y divide-white/[0.06]">
+                  <ul className="divide-y divide-[var(--border-subtle)]">
                     {files.map((file) => {
                       const isFolder = file.mimeType === 'application/vnd.google-apps.folder';
                       const isJson =
@@ -571,13 +568,13 @@ export function GoogleDriveSync({
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
                             {isFolder ? (
-                              <Folder className="w-4 h-4 text-[#38BDF8] shrink-0" />
+                              <Folder className="w-4 h-4 text-[var(--slate)] shrink-0" />
                             ) : (
-                              <FileJson className="w-4 h-4 text-[#A1A1AA] shrink-0" />
+                              <FileJson className="w-4 h-4 text-[var(--ink-secondary)] shrink-0" />
                             )}
                             <div className="min-w-0">
-                              <p className="font-medium text-[#FAFAFA] truncate">{file.name}</p>
-                              {meta && <p className="num text-[11px] text-[#71717A]">{meta}</p>}
+                              <p className="font-medium text-[var(--ink)] truncate">{file.name}</p>
+                              {meta && <p className="num text-[11px] text-[var(--ink-muted)]">{meta}</p>}
                             </div>
                           </div>
 
@@ -588,7 +585,7 @@ export function GoogleDriveSync({
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 aria-label={`Open ${file.name} in Google Drive`}
-                                className="min-h-[34px] min-w-[34px] rounded-lg border border-white/[0.08] bg-[#17171C] hover:bg-[#1C1C22] flex items-center justify-center text-[#A1A1AA] hover:text-[#FAFAFA]"
+                                className="min-h-[34px] min-w-[34px] rounded-lg calm-btn-secondary flex items-center justify-center"
                               >
                                 <ExternalLink className="w-3.5 h-3.5" />
                               </a>
@@ -599,7 +596,7 @@ export function GoogleDriveSync({
                                 type="button"
                                 disabled={busyAction !== null}
                                 onClick={() => setConfirmAction({ kind: 'restore-file', file })}
-                                className="min-h-[34px] px-2.5 py-1 rounded-lg border border-white/[0.1] bg-[#17171C] hover:bg-[#1C1C22] text-[11px] font-medium text-[#FAFAFA] cursor-pointer whitespace-nowrap disabled:opacity-50"
+                                className="min-h-[34px] px-2.5 py-1 rounded-lg calm-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap disabled:opacity-50"
                               >
                                 Restore
                               </button>
@@ -610,7 +607,7 @@ export function GoogleDriveSync({
                               disabled={busyAction !== null}
                               onClick={() => setConfirmAction({ kind: 'delete-file', file })}
                               aria-label={`Delete ${file.name}`}
-                              className="min-h-[34px] min-w-[34px] rounded-lg border border-white/[0.08] bg-[#17171C] hover:border-[#F43F5E]/40 text-[#71717A] hover:text-[#FB7185] flex items-center justify-center cursor-pointer disabled:opacity-50"
+                              className="min-h-[34px] min-w-[34px] rounded-lg calm-btn-secondary hover:border-[var(--terracotta-border)] text-[var(--ink-muted)] hover:text-[var(--terracotta)] flex items-center justify-center cursor-pointer disabled:opacity-50"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -626,24 +623,23 @@ export function GoogleDriveSync({
         </div>
       )}
 
-      {/* Explicit Confirmation Modal for Overwrite, Restore, and Delete */}
       {confirmAction && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="drive-confirm-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 md:backdrop-blur-md p-4 overscroll-contain-sheet"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--backdrop-scrim)] md:backdrop-blur-md p-4 overscroll-contain-sheet"
         >
           <div className="w-full max-w-md obsidian-card rounded-2xl p-5 space-y-4 animate-panel-in">
             <div className="space-y-1.5">
-              <h3 id="drive-confirm-title" className="text-[15px] font-semibold text-[#FAFAFA]">
+              <h3 id="drive-confirm-title" className="text-[15px] font-semibold text-[var(--ink)]">
                 {confirmAction.kind === 'delete-file'
                   ? 'Delete file from Google Drive?'
                   : confirmAction.kind === 'restore-file'
                   ? 'Restore from Google Drive?'
                   : 'Overwrite existing Drive file?'}
               </h3>
-              <p className="text-[13px] text-[#A1A1AA] leading-relaxed">
+              <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
                 {confirmAction.kind === 'delete-file'
                   ? `This will permanently delete "${confirmAction.file.name}" from your Google Drive folder.`
                   : confirmAction.kind === 'restore-file'
@@ -661,7 +657,7 @@ export function GoogleDriveSync({
               <button
                 type="button"
                 onClick={() => setConfirmAction(null)}
-                className="min-h-[42px] px-4 py-2 rounded-xl border border-white/[0.1] bg-[#17171C] hover:bg-[#1C1C22] text-[13px] font-medium text-[#FAFAFA] cursor-pointer"
+                className="min-h-[42px] px-4 py-2 rounded-xl calm-btn-secondary text-[13px] font-medium cursor-pointer"
               >
                 Cancel
               </button>
@@ -670,8 +666,8 @@ export function GoogleDriveSync({
                 onClick={() => void handleConfirmAction()}
                 className={`min-h-[42px] px-4 py-2 rounded-xl text-[13px] font-semibold cursor-pointer ${
                   confirmAction.kind === 'delete-file'
-                    ? 'bg-[#F43F5E] hover:bg-[#E11D48] text-white'
-                    : 'bg-[#FAFAFA] hover:bg-[#E4E4E7] text-[#09090B]'
+                    ? 'bg-[var(--terracotta)] text-[var(--ink-on-accent)]'
+                    : 'calm-btn-primary'
                 }`}
               >
                 {confirmAction.kind === 'delete-file'

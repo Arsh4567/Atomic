@@ -1,17 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FocusView } from './components/FocusView';
 import { HonorScoreView } from './components/HonorScoreView';
+import { InterceptView } from './components/InterceptView';
 import { Navigation, type AppTab } from './components/Navigation';
 import { OnboardingView } from './components/OnboardingView';
 import { ProfileView } from './components/ProfileView';
 import { ProgressView } from './components/ProgressView';
 import { SettingsView } from './components/SettingsView';
 import { TodayView } from './components/TodayView';
+import { UrgeSosView } from './components/UrgeSosView';
+import { VoiceJournalView } from './components/VoiceJournalView';
 import { DEFAULT_HABITS_CATALOG } from './data/habitsCatalog';
 import {
   addAssignedHabit,
   createAutostartDemoState,
   createFreshState,
   formatDateKey,
+  isHabitLockedForToday,
   processDayRollover,
   removeAssignedHabit,
   rollRandomChallenge,
@@ -21,8 +26,65 @@ import {
   toggleMainHabit,
   toggleRandomChallenge,
 } from './engine/eloEngine';
+import { useCircadianTheme } from './hooks/useCircadianTheme';
 import { clearUserState, loadUserState, saveUserState } from './services/storage';
-import type { Habit, OnboardingAnswers, OnboardingResult, UserState } from './types';
+import { clearAllVoiceBlobs } from './services/voiceDb';
+import type {
+  CircadianPreferences,
+  FocusSessionRecord,
+  Habit,
+  OnboardingAnswers,
+  OnboardingResult,
+  UrgeLogEntry,
+  UserState,
+  VoiceNoteMeta,
+} from './types';
+import { hapticAllCleared, hapticHabitToggle } from './utils/haptics';
+
+interface ResolvedRoute {
+  tab: AppTab;
+  isHonor: boolean;
+  isIntercept: boolean;
+}
+
+const VALID_TABS: ReadonlySet<string> = new Set([
+  'today',
+  'focus',
+  'sos',
+  'voice',
+  'progress',
+  'profile',
+  'settings',
+]);
+
+function resolveRouteFromLocation(): ResolvedRoute {
+  if (typeof window === 'undefined') {
+    return { tab: 'today', isHonor: false, isIntercept: false };
+  }
+  const hashClean = window.location.hash.replace(/^#\/?/, '').split('?')[0].toLowerCase();
+  const pathClean = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/')[0].toLowerCase();
+  const segment = hashClean || pathClean;
+
+  if (segment === 'intercept') {
+    return { tab: 'sos', isHonor: false, isIntercept: true };
+  }
+  if (segment === 'honor') {
+    return { tab: 'profile', isHonor: true, isIntercept: false };
+  }
+  if (segment === 'urge' || segment === 'urge-sos') {
+    return { tab: 'sos', isHonor: false, isIntercept: false };
+  }
+  if (VALID_TABS.has(segment)) {
+    return { tab: segment as AppTab, isHonor: false, isIntercept: false };
+  }
+  return { tab: 'today', isHonor: false, isIntercept: false };
+}
+
+function getPathForRoute(route: ResolvedRoute): string {
+  if (route.isIntercept) return '/intercept';
+  if (route.isHonor) return '/honor';
+  return route.tab === 'today' ? '/' : `/${route.tab}`;
+}
 
 function getInitialState(): UserState {
   const today = formatDateKey();
@@ -38,12 +100,48 @@ function getInitialState(): UserState {
 
 export default function App() {
   const [state, setState] = useState<UserState>(getInitialState);
-  const [activeTab, setActiveTab] = useState<AppTab>('today');
-  const [isHonorPageOpen, setIsHonorPageOpen] = useState(false);
+  const [route, setRoute] = useState<ResolvedRoute>(resolveRouteFromLocation);
+  const [sosInitialTrigger, setSosInitialTrigger] = useState<string>('');
   const [previewHonor, setPreviewHonor] = useState<number | null>(null);
   const [isRecalibrating, setIsRecalibrating] = useState(false);
-  const [toast, setToast] = useState<{ value: number; key: number } | null>(null);
+  const [habitTapSeqs, setHabitTapSeqs] = useState<Record<string, number>>({});
+  const [challengeTapSeq, setChallengeTapSeq] = useState(0);
+  const [scoreActionSeq, setScoreActionSeq] = useState(0);
+  const [firstHabitPulseSeq, setFirstHabitPulseSeq] = useState(0);
+  const [allClearedToast, setAllClearedToast] = useState<{ key: number } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const stateRef = useRef<UserState>(state);
+  stateRef.current = state;
+
+  const phaseInfo = useCircadianTheme(state.circadian, state.simulatedHour);
+  const isMonkActive = phaseInfo.resolvedTheme === 'monk';
+
+  const navigate = useCallback((next: ResolvedRoute, replace = false) => {
+    setRoute(next);
+    if (typeof window === 'undefined') return;
+    const targetPath = getPathForRoute(next);
+    const currentPath = window.location.pathname;
+    const nextUrl = `${targetPath}${window.location.search}`;
+    if (currentPath !== targetPath || window.location.hash) {
+      if (replace) {
+        window.history.replaceState(null, '', nextUrl);
+      } else {
+        window.history.pushState(null, '', nextUrl);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const onLocationChange = () => {
+      setRoute(resolveRouteFromLocation());
+    };
+    window.addEventListener('popstate', onLocationChange);
+    window.addEventListener('hashchange', onLocationChange);
+    return () => {
+      window.removeEventListener('popstate', onLocationChange);
+      window.removeEventListener('hashchange', onLocationChange);
+    };
+  }, []);
 
   // Memoized O(1) lookup map so habit rows never scan the catalog array inside .map() loops
   const habitMap = useMemo(() => {
@@ -67,87 +165,219 @@ export default function App() {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [activeTab, isHonorPageOpen]);
+  }, [route.tab, route.isHonor, route.isIntercept]);
 
-  const handleSelectTab = useCallback((tab: AppTab) => {
-    setIsHonorPageOpen(false);
-    setActiveTab(tab);
+  const handleSelectTab = useCallback(
+    (tab: AppTab) => {
+      if (tab !== 'sos') setSosInitialTrigger('');
+      navigate({ tab, isHonor: false, isIntercept: false });
+    },
+    [navigate]
+  );
+
+  const handleOpenSosFromIntercept = useCallback(
+    (trigger: string) => {
+      setSosInitialTrigger(trigger);
+      navigate({ tab: 'sos', isHonor: false, isIntercept: false });
+    },
+    [navigate]
+  );
+
+  const handleUpdateCircadian = useCallback((patch: Partial<CircadianPreferences>) => {
+    setState((prev) => ({
+      ...prev,
+      circadian: {
+        ...prev.circadian,
+        ...patch,
+      },
+    }));
   }, []);
 
-  const triggerToast = useCallback((delta: number) => {
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    setToast({ value: delta, key: Date.now() });
+  const handleToggleMonkMode = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      circadian: {
+        ...prev.circadian,
+        monkModeActive: !prev.circadian.monkModeActive,
+      },
+    }));
+  }, []);
+
+  const handleCompleteFocusSession = useCallback((record: FocusSessionRecord) => {
+    setState((prev) => ({
+      ...prev,
+      focusSessions: [record, ...prev.focusSessions].slice(0, 200),
+    }));
+  }, []);
+
+  const handleLogUrge = useCallback((entry: UrgeLogEntry) => {
+    setState((prev) => ({
+      ...prev,
+      urgeLogs: [entry, ...prev.urgeLogs].slice(0, 200),
+    }));
+  }, []);
+
+  const handleAddVoiceNote = useCallback((note: VoiceNoteMeta) => {
+    setState((prev) => ({
+      ...prev,
+      voiceNotes: [note, ...prev.voiceNotes].slice(0, 200),
+    }));
+  }, []);
+
+  const handleDeleteVoiceNote = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      voiceNotes: prev.voiceNotes.filter((n) => n.id !== id),
+    }));
+  }, []);
+
+  const triggerAllClearedToast = useCallback(() => {
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    setAllClearedToast({ key: Date.now() });
     toastTimerRef.current = window.setTimeout(() => {
-      setToast(null);
-    }, 1700);
+      setAllClearedToast(null);
+      toastTimerRef.current = null;
+    }, 2600);
+  }, []);
+
+  const resetInteractionSignals = useCallback(() => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setAllClearedToast(null);
+    setHabitTapSeqs({});
+    setChallengeTapSeq(0);
+    setScoreActionSeq(0);
+    setFirstHabitPulseSeq(0);
   }, []);
 
   const handleOnboardingComplete = useCallback(
     (result: OnboardingResult, answers: OnboardingAnswers) => {
       const today = formatDateKey();
-      setState((prev) => ({
-        ...prev,
-        onboarded: true,
-        isWarmupDay: true,
-        simulatedHour: null,
-        primaryBottleneck: result.primaryBottleneck,
-        onboardingSource: result.source,
-        onboardingAnswers: answers,
-        elo: result.startingElo,
-        startingElo: result.startingElo,
-        honor: STARTING_HONOR,
-        streak: 0,
-        longestStreak: 0,
-        freezes: STARTING_FREEZES,
-        daysElapsed: 0,
-        assignedHabitIds: result.selectedHabitIds,
-        today: {
-          date: today,
-          completedDeltas: {},
-          randomChallengeHabitId: null,
-          randomChallengeBonusDelta: null,
-          randomChallengeCompleted: false,
-        },
-        history: [],
-        eloSeries: [{ date: today, elo: result.startingElo, label: 'Start' }],
-        lastActiveDate: today,
-      }));
+      setState((prev) => {
+        // Re-running setup from Settings preserves Streak, Honor, Saves, Rating, History, and v2 records
+        if (prev.onboarded) {
+          return {
+            ...prev,
+            primaryBottleneck: result.primaryBottleneck,
+            onboardingSource: result.source,
+            onboardingAnswers: answers,
+            assignedHabitIds: result.selectedHabitIds,
+          };
+        }
+
+        // First-time onboarding sets up a fresh profile while preserving v2 preferences
+        return {
+          ...prev,
+          version: 2,
+          schemaVersion: 2,
+          onboarded: true,
+          isWarmupDay: true,
+          simulatedHour: null,
+          primaryBottleneck: result.primaryBottleneck,
+          onboardingSource: result.source,
+          onboardingAnswers: answers,
+          elo: result.startingElo,
+          startingElo: result.startingElo,
+          honor: STARTING_HONOR,
+          streak: 0,
+          longestStreak: 0,
+          freezes: STARTING_FREEZES,
+          daysElapsed: 0,
+          assignedHabitIds: result.selectedHabitIds,
+          today: {
+            date: today,
+            completedDeltas: {},
+            randomChallengeHabitId: null,
+            randomChallengeBonusDelta: null,
+            randomChallengeCompleted: false,
+          },
+          history: [],
+          eloSeries: [{ date: today, elo: result.startingElo, label: 'Start' }],
+          lastActiveDate: today,
+        };
+      });
       setIsRecalibrating(false);
-      setActiveTab('today');
+      navigate({ tab: 'today', isHonor: false, isIntercept: false });
     },
-    []
+    [navigate]
   );
 
   const handleToggleHabit = useCallback(
     (habitId: string) => {
-      setState((prev) => {
-        const next = toggleMainHabit(prev, habitId);
-        if (next !== prev) {
-          triggerToast(next.elo - prev.elo);
+      const prev = stateRef.current;
+      const next = toggleMainHabit(prev, habitId);
+      if (next === prev) return;
+
+      const countActiveAndDone = (s: UserState) => {
+        let activeCount = 0;
+        let doneCount = 0;
+        for (const id of s.assignedHabitIds) {
+          const habit = habitMap.get(id);
+          if (!habit) continue;
+          const isDone = Object.prototype.hasOwnProperty.call(
+            s.today.completedDeltas,
+            habit.id
+          );
+          if (!isDone && isHabitLockedForToday(s, habit)) continue;
+          activeCount++;
+          if (isDone) doneCount++;
         }
-        return next;
-      });
+        return { activeCount, doneCount };
+      };
+
+      const prevCounts = countActiveAndDone(prev);
+      const nextCounts = countActiveAndDone(next);
+      const justCompletedHabit = nextCounts.doneCount > prevCounts.doneCount;
+      const justHitFirst = prevCounts.doneCount === 0 && nextCounts.doneCount === 1;
+      const justClearedAll =
+        nextCounts.activeCount > 0 &&
+        prevCounts.doneCount < prevCounts.activeCount &&
+        nextCounts.doneCount === nextCounts.activeCount;
+
+      stateRef.current = next;
+      setState(next);
+      setHabitTapSeqs((cur) => ({
+        ...cur,
+        [habitId]: (cur[habitId] ?? 0) + 1,
+      }));
+      setScoreActionSeq((s) => s + 1);
+
+      if (justHitFirst) {
+        setFirstHabitPulseSeq((s) => s + 1);
+      }
+
+      if (justClearedAll && justCompletedHabit) {
+        triggerAllClearedToast();
+        hapticAllCleared();
+      } else {
+        hapticHabitToggle();
+      }
     },
-    [triggerToast]
+    [habitMap, triggerAllClearedToast]
   );
 
   const handleRollChallenge = useCallback(() => {
     setState((prev) => rollRandomChallenge(prev));
+    setChallengeTapSeq(0);
   }, []);
 
   const handleToggleChallenge = useCallback(() => {
-    setState((prev) => {
-      const next = toggleRandomChallenge(prev);
-      if (next !== prev) {
-        triggerToast(next.elo - prev.elo);
-      }
-      return next;
-    });
-  }, [triggerToast]);
+    const prev = stateRef.current;
+    const next = toggleRandomChallenge(prev);
+    if (next === prev) return;
+
+    stateRef.current = next;
+    setState(next);
+    setChallengeTapSeq((s) => s + 1);
+    setScoreActionSeq((s) => s + 1);
+    hapticHabitToggle();
+  }, []);
 
   const handleOpenManageHabits = useCallback(() => {
-    setActiveTab('progress');
-  }, []);
+    handleSelectTab('progress');
+  }, [handleSelectTab]);
 
   const handleSwapHabit = useCallback((oldId: string, newId: string) => {
     setState((prev) => swapAssignedHabit(prev, oldId, newId));
@@ -195,31 +425,39 @@ export default function App() {
     });
   }, []);
 
-  const handleSimulateRollover = useCallback((days: number = 1) => {
-    setState((prev) => {
-      let next = prev;
-      for (let i = 0; i < days; i++) {
-        next = processDayRollover(next);
-      }
-      return next;
-    });
-  }, []);
+  const handleSimulateRollover = useCallback(
+    (days: number = 1) => {
+      resetInteractionSignals();
+      setState((prev) => {
+        let next = prev;
+        for (let i = 0; i < days; i++) {
+          next = processDayRollover(next);
+        }
+        return next;
+      });
+    },
+    [resetInteractionSignals]
+  );
 
   const handleResetAll = useCallback(() => {
     clearUserState();
+    void clearAllVoiceBlobs();
     const fresh = createFreshState(DEFAULT_HABITS_CATALOG, formatDateKey());
+    resetInteractionSignals();
     setState(fresh);
-    setToast(null);
     setPreviewHonor(null);
-    setIsHonorPageOpen(false);
     setIsRecalibrating(false);
-    setActiveTab('today');
-  }, []);
+    navigate({ tab: 'today', isHonor: false, isIntercept: false }, true);
+  }, [navigate, resetInteractionSignals]);
 
-  const handleImportState = useCallback((next: UserState) => {
-    setState(next);
-    setActiveTab('today');
-  }, []);
+  const handleImportState = useCallback(
+    (next: UserState) => {
+      resetInteractionSignals();
+      setState(next);
+      navigate({ tab: 'today', isHonor: false, isIntercept: false });
+    },
+    [navigate, resetInteractionSignals]
+  );
 
   const handleRerunOnboarding = useCallback(() => {
     setIsRecalibrating(true);
@@ -229,63 +467,124 @@ export default function App() {
     setIsRecalibrating(false);
   }, []);
 
+  // Direct `/intercept` deep-link stays accessible even before onboarding finishes
+  if (route.isIntercept) {
+    return (
+      <div className={`min-h-[100dvh] obsidian-canvas text-[var(--ink)] ${isMonkActive ? 'monk-desaturate' : ''}`}>
+        <div className="obsidian-grain" aria-hidden="true" />
+        <InterceptView
+          onOpenSos={handleOpenSosFromIntercept}
+          onOpenFocus={() => handleSelectTab('focus')}
+          onReturnToday={() => handleSelectTab('today')}
+        />
+      </div>
+    );
+  }
+
   if (!state.onboarded || isRecalibrating) {
     return (
-      <OnboardingView
-        catalog={state.catalog}
-        initialAnswers={state.onboardingAnswers}
-        canCancel={state.onboarded}
-        onCancel={handleCancelOnboarding}
-        onComplete={handleOnboardingComplete}
-      />
+      <div className={isMonkActive ? 'monk-desaturate' : ''}>
+        <OnboardingView
+          catalog={state.catalog}
+          initialAnswers={state.onboardingAnswers}
+          isRerun={state.onboarded}
+          existingRating={state.elo}
+          simulatedHour={state.simulatedHour}
+          canCancel={state.onboarded}
+          onCancel={handleCancelOnboarding}
+          onComplete={handleOnboardingComplete}
+        />
+      </div>
     );
   }
 
   const displayedHonor = previewHonor ?? state.honor;
+  const localHour = state.simulatedHour ?? new Date().getHours();
 
-  if (isHonorPageOpen) {
+  let activeHabitCount = 0;
+  let doneHabitCount = 0;
+  for (const id of state.assignedHabitIds) {
+    const habit = habitMap.get(id);
+    if (!habit) continue;
+    const isDone = Object.prototype.hasOwnProperty.call(
+      state.today.completedDeltas,
+      habit.id
+    );
+    if (!isDone && isHabitLockedForToday(state, habit)) continue;
+    activeHabitCount++;
+    if (isDone) doneHabitCount++;
+  }
+  const ambientMode =
+    activeHabitCount > 0 && doneHabitCount >= activeHabitCount
+      ? 'complete'
+      : localHour < 12
+      ? 'morning'
+      : localHour < 18
+      ? 'midday'
+      : 'evening';
+
+  if (route.isHonor) {
     return (
-      <HonorScoreView
-        score={displayedHonor}
-        isPreviewing={previewHonor !== null}
-        onBack={() => setIsHonorPageOpen(false)}
-        onResetPreview={() => setPreviewHonor(null)}
-      />
+      <div
+        data-ambient={ambientMode}
+        className={`obsidian-canvas min-h-[100dvh] ${isMonkActive ? 'monk-desaturate' : ''}`}
+      >
+        <div className="obsidian-grain" aria-hidden="true" />
+        <HonorScoreView
+          score={displayedHonor}
+          isPreviewing={previewHonor !== null}
+          onBack={() => handleSelectTab('profile')}
+          onResetPreview={() => setPreviewHonor(null)}
+        />
+      </div>
     );
   }
 
   return (
-    <div className="min-h-[100dvh] obsidian-canvas text-[#FAFAFA] flex flex-col">
+    <div
+      data-ambient={ambientMode}
+      className="min-h-[100dvh] obsidian-canvas text-[var(--ink)] flex flex-col md:pl-[224px]"
+    >
+      <div className="obsidian-grain" aria-hidden="true" />
+
       <Navigation
-        activeTab={activeTab}
+        activeTab={route.tab}
         activeDate={state.today.date}
-        elo={state.elo}
-        streak={state.streak}
-        daysElapsed={state.daysElapsed}
+        localHour={localHour}
+        phaseInfo={phaseInfo}
+        monkModeActive={isMonkActive}
         onSelectTab={handleSelectTab}
+        onToggleMonkMode={handleToggleMonkMode}
       />
 
-      {/* Lightweight single-slot GPU toast notification near top HUD */}
-      {toast && (
+      {/* Single reusable All-Tasks-Cleared 3D swing-down toast */}
+      {allClearedToast && (
         <div
-          key={toast.key}
+          key={allClearedToast.key}
           role="status"
           aria-live="polite"
-          className={`fixed left-1/2 top-14 md:top-16 z-50 pointer-events-none animate-toast-in num px-3.5 py-1.5 rounded-full border text-[13px] font-semibold shadow-[0_8px_24px_rgba(0,0,0,0.45)] whitespace-nowrap ${
-            toast.value >= 0
-              ? 'border-[#10B981]/35 bg-[#111114] text-[#34D399]'
-              : 'border-white/[0.12] bg-[#111114] text-[#A1A1AA]'
-          }`}
+          data-testid="all-cleared-toast"
+          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 64px)' }}
+          className="fixed left-1/2 md:left-[calc(50%+112px)] z-40 pointer-events-none animate-toast-3d px-4 py-2 rounded-full border border-[var(--sage-border)] bg-[var(--surface)] text-[var(--sage)] text-[13px] font-semibold shadow-[var(--shadow-card)] whitespace-nowrap"
         >
-          {toast.value >= 0 ? `+${toast.value}` : `${toast.value}`}
+          Goal met — live offline.
         </div>
       )}
 
-      <main className="flex-1 mx-auto w-full max-w-5xl px-4 sm:px-6 pt-4 pb-28 md:py-7">
-        {activeTab === 'today' && (
+      <main
+        className={`relative z-[1] isolate flex-1 mx-auto w-full max-w-4xl px-4 sm:px-6 pt-4 pb-28 md:py-7 ${
+          isMonkActive ? 'monk-desaturate' : ''
+        }`}
+      >
+        {route.tab === 'today' && (
           <TodayView
             state={state}
             habitMap={habitMap}
+            localHour={localHour}
+            habitTapSeqs={habitTapSeqs}
+            challengeTapSeq={challengeTapSeq}
+            scoreActionSeq={scoreActionSeq}
+            firstHabitPulseSeq={firstHabitPulseSeq}
             onToggleHabit={handleToggleHabit}
             onRollChallenge={handleRollChallenge}
             onToggleChallenge={handleToggleChallenge}
@@ -293,7 +592,31 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'progress' && (
+        {route.tab === 'focus' && (
+          <FocusView
+            sessions={state.focusSessions}
+            onCompleteSession={handleCompleteFocusSession}
+          />
+        )}
+
+        {route.tab === 'sos' && (
+          <UrgeSosView
+            logs={state.urgeLogs}
+            initialTrigger={sosInitialTrigger}
+            onLogUrge={handleLogUrge}
+            onGoToFocus={() => handleSelectTab('focus')}
+          />
+        )}
+
+        {route.tab === 'voice' && (
+          <VoiceJournalView
+            notes={state.voiceNotes}
+            onAddNote={handleAddVoiceNote}
+            onDeleteNote={handleDeleteVoiceNote}
+          />
+        )}
+
+        {route.tab === 'progress' && (
           <ProgressView
             state={state}
             habitMap={habitMap}
@@ -303,21 +626,25 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'profile' && (
+        {route.tab === 'profile' && (
           <ProfileView
             state={state}
             displayedHonor={displayedHonor}
             isPreviewingHonor={previewHonor !== null}
-            onOpenHonorPage={() => setIsHonorPageOpen(true)}
+            phaseInfo={phaseInfo}
+            onOpenHonorPage={() => navigate({ tab: 'profile', isHonor: true, isIntercept: false })}
             onEditPlan={handleOpenManageHabits}
           />
         )}
 
-        {activeTab === 'settings' && (
+        {route.tab === 'settings' && (
           <SettingsView
             state={state}
+            phaseInfo={phaseInfo}
             previewHonor={previewHonor}
             onChangePreviewHonor={setPreviewHonor}
+            onUpdateCircadian={handleUpdateCircadian}
+            onToggleMonkMode={handleToggleMonkMode}
             onRerunOnboarding={handleRerunOnboarding}
             onReplaceCatalog={handleReplaceCatalog}
             onImportState={handleImportState}

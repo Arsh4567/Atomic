@@ -1,4 +1,5 @@
 import { memo, useEffect, useId, useState } from 'react';
+import { useTiltPress } from '../hooks/useTiltPress';
 
 export interface HonorBandMeta {
   label: string;
@@ -16,43 +17,43 @@ export function getHonorBand(score: number): HonorBandMeta {
     return {
       label: 'Boost active',
       description: 'Your rating gains are getting a small boost.',
-      startColor: '#10B981',
-      endColor: '#38BDF8',
-      backColor: 'rgba(16, 185, 129, 0.42)',
-      trackGlow: '#10B981',
-      pillClasses: 'border-[#10B981]/30 bg-[#10B981]/12 text-[#34D399]',
+      startColor: 'var(--sage)',
+      endColor: 'var(--slate)',
+      backColor: 'var(--sage-border)',
+      trackGlow: 'var(--sage)',
+      pillClasses: 'border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage)]',
     };
   }
   if (s >= 80) {
     return {
       label: 'Normal pace',
       description: 'Your rating is moving at normal speed.',
-      startColor: '#38BDF8',
-      endColor: '#0EA5E9',
-      backColor: 'rgba(56, 189, 248, 0.4)',
-      trackGlow: '#38BDF8',
-      pillClasses: 'border-[#38BDF8]/30 bg-[#38BDF8]/12 text-[#7DD3FC]',
+      startColor: 'var(--slate)',
+      endColor: 'var(--sage)',
+      backColor: 'var(--slate-border)',
+      trackGlow: 'var(--slate)',
+      pillClasses: 'border-[var(--slate-border)] bg-[var(--slate-soft)] text-[var(--slate)]',
     };
   }
   if (s >= 60) {
     return {
       label: 'Slowed pace',
       description: 'Your rating is climbing a bit slower until you rebuild.',
-      startColor: '#F59E0B',
-      endColor: '#D97706',
-      backColor: 'rgba(245, 158, 11, 0.38)',
-      trackGlow: '#F59E0B',
-      pillClasses: 'border-[#F59E0B]/30 bg-[#F59E0B]/12 text-[#FBBF24]',
+      startColor: 'var(--amber)',
+      endColor: 'var(--terracotta)',
+      backColor: 'var(--amber-border)',
+      trackGlow: 'var(--amber)',
+      pillClasses: 'border-[var(--amber-border)] bg-[var(--amber-soft)] text-[var(--amber)]',
     };
   }
   return {
     label: 'Rebuilding',
     description: 'Your progress is slowed. Show up daily to recover.',
-    startColor: '#F43F5E',
-    endColor: '#E11D48',
-    backColor: 'rgba(244, 63, 94, 0.38)',
-    trackGlow: '#F43F5E',
-    pillClasses: 'border-[#F43F5E]/30 bg-[#F43F5E]/12 text-[#FB7185]',
+    startColor: 'var(--terracotta)',
+    endColor: 'var(--terracotta-strong)',
+    backColor: 'var(--terracotta-border)',
+    trackGlow: 'var(--terracotta)',
+    pillClasses: 'border-[var(--terracotta-border)] bg-[var(--terracotta-soft)] text-[var(--terracotta)]',
   };
 }
 
@@ -77,10 +78,15 @@ export const MiniHonorRing = memo(function MiniHonorRing({
   const circumference = 2 * Math.PI * outerR;
   const dashOffset = circumference * (1 - clamped / 100);
 
-  // Inner circle vertical range: y goes from cy-innerR (7.5 = 100%) to cy+innerR (40.5 = 0%)
   const vesselTop = cy - innerR;
   const vesselHeight = innerR * 2;
-  const translateY = vesselTop + vesselHeight * (1 - clamped / 100);
+  const effectiveFillPct = clamped >= 100 ? 78 : clamped <= 0 ? -6 : clamped * 0.88;
+  const translateY = vesselTop + vesselHeight * (1 - effectiveFillPct / 100);
+
+  const waveFrontD =
+    'M 0 0 Q 27.5 -18, 55 0 T 110 0 T 165 0 T 220 0 T 275 0 T 330 0 T 385 0 T 440 0 T 495 0 T 550 0 T 605 0 T 660 0 L 660 320 L 0 320 Z';
+  const waveBackD =
+    'M 0 4 Q 27.5 22, 55 4 T 110 4 T 165 4 T 220 4 T 275 4 T 330 4 T 385 4 T 440 4 T 495 4 T 550 4 T 605 4 T 660 4 L 660 320 L 0 320 Z';
 
   return (
     <svg
@@ -90,26 +96,25 @@ export const MiniHonorRing = memo(function MiniHonorRing({
       fill="none"
       aria-hidden="true"
       className="shrink-0"
+      data-testid="mini-honor-wave-ring"
     >
       <defs>
         <clipPath id={`miniClip_${uid}`}>
           <circle cx={cx} cy={cy} r={innerR} />
         </clipPath>
         <linearGradient id={`miniGrad_${uid}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={band.endColor} stopOpacity="0.95" />
+          <stop offset="0%" stopColor={band.endColor} stopOpacity="0.92" />
           <stop offset="100%" stopColor={band.startColor} stopOpacity="0.88" />
         </linearGradient>
       </defs>
 
-      {/* Outer precision track */}
       <circle
         cx={cx}
         cy={cy}
         r={outerR}
-        stroke="rgba(255,255,255,0.09)"
+        stroke="var(--ring-track)"
         strokeWidth="2.4"
       />
-      {/* Outer progress arc */}
       <circle
         cx={cx}
         cy={cy}
@@ -125,10 +130,8 @@ export const MiniHonorRing = memo(function MiniHonorRing({
         }}
       />
 
-      {/* Inner glass cavity */}
-      <circle cx={cx} cy={cy} r={innerR} fill="#09090B" />
+      <circle cx={cx} cy={cy} r={innerR} fill="var(--elevated)" />
 
-      {/* Liquid fill */}
       <g clipPath={`url(#miniClip_${uid})`}>
         <g
           style={{
@@ -136,21 +139,22 @@ export const MiniHonorRing = memo(function MiniHonorRing({
             transition: 'transform 500ms cubic-bezier(0.22, 1, 0.36, 1)',
           }}
         >
-          {clamped > 0 && (
-            <path
-              d="M -2 0 Q 10 -2.6, 22 0 T 46 0 T 70 0 L 70 46 L -2 46 Z"
-              fill={`url(#miniGrad_${uid})`}
-            />
-          )}
+          <g transform="scale(0.18)">
+            <g className="honor-wave-back">
+              <path d={waveBackD} fill={band.backColor} />
+            </g>
+            <g className="honor-wave-front">
+              <path d={waveFrontD} fill={`url(#miniGrad_${uid})`} />
+            </g>
+          </g>
         </g>
       </g>
 
-      {/* Subtle glass rim */}
       <circle
         cx={cx}
         cy={cy}
         r={innerR}
-        stroke="rgba(255,255,255,0.14)"
+        stroke="var(--border-strong)"
         strokeWidth="1"
       />
     </svg>
@@ -158,9 +162,8 @@ export const MiniHonorRing = memo(function MiniHonorRing({
 });
 
 /**
- * Full centerpiece 60fps SVG animated water ring for the dedicated Honor Score page.
- * Vertical level maps accurately from 0 (empty bottom) to 100 (full top) via GPU translateY.
- * Dual wave layers animate continuously horizontally using pure CSS @keyframes (zero JS rAF).
+ * Full centerpiece SVG animated water ring for the dedicated Honor Score page.
+ * Theme-aware across Daylight Calm, Phase-3 Dusk, and Monk Mode Grayscale.
  */
 export const HonorWaterRing = memo(function HonorWaterRing({
   score,
@@ -171,7 +174,6 @@ export const HonorWaterRing = memo(function HonorWaterRing({
   const target = Math.max(0, Math.min(100, Math.round(score)));
   const band = getHonorBand(target);
 
-  // Gentle rise-in on mount from slightly below target for tactile entry feel
   const [displayedScore, setDisplayedScore] = useState<number>(() =>
     target > 16 ? target - 16 : 0
   );
@@ -191,23 +193,28 @@ export const HonorWaterRing = memo(function HonorWaterRing({
   const circumference = 2 * Math.PI * outerR;
   const dashOffset = circumference * (1 - displayedScore / 100);
 
-  // Exact mapping from 0 (empty bottom of vessel) to 100 (full top of vessel)
   const vesselTop = cy - innerR;
   const vesselHeight = innerR * 2;
-  // Slightly overshoot top by 4px at 100 so wave crests cover the entire vessel cleanly
   const effectiveFillPct =
     displayedScore >= 100 ? 104 : displayedScore <= 0 ? -3 : displayedScore;
   const waterY = vesselTop + vesselHeight * (1 - effectiveFillPct / 100);
 
-  // Wide looping wave path (3 full 220px periods = 660px, shifted -220px for seamless infinite loop)
   const waveFrontD =
     'M 0 0 Q 27.5 -6, 55 0 T 110 0 T 165 0 T 220 0 T 275 0 T 330 0 T 385 0 T 440 0 T 495 0 T 550 0 T 605 0 T 660 0 L 660 240 L 0 240 Z';
   const waveBackD =
     'M 0 2 Q 27.5 8, 55 2 T 110 2 T 165 2 T 220 2 T 275 2 T 330 2 T 385 2 T 440 2 T 495 2 T 550 2 T 605 2 T 660 2 L 660 240 L 0 240 Z';
 
+  const tilt = useTiltPress<HTMLDivElement>(4, 4);
+  const vesselPx = (innerR * 2) / size;
+
+  // Keep numeral legible whether submerged in liquid (high score) or sitting on empty vessel (low score)
+  const submerged = target >= 55;
+
   return (
     <div
-      className="relative flex items-center justify-center select-none"
+      {...tilt.tiltProps}
+      data-testid="honor-ring-3d"
+      className="honor-ring-3d w-[238px] h-[238px] sm:w-[258px] sm:h-[258px] select-none"
       role="img"
       aria-label={`Honor Score ${target} out of 100, ${band.label}`}
     >
@@ -216,29 +223,15 @@ export const HonorWaterRing = memo(function HonorWaterRing({
         height={size}
         viewBox={`0 0 ${size} ${size}`}
         fill="none"
-        className="w-[238px] h-[238px] sm:w-[258px] sm:h-[258px] block"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 w-full h-full block"
+        style={{ transform: 'translateZ(0px)' }}
       >
         <defs>
-          <clipPath id={`vesselClip_${uid}`}>
-            <circle cx={cx} cy={cy} r={innerR} />
-          </clipPath>
-
           <linearGradient id={`ringGrad_${uid}`} x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stopColor={band.startColor} />
             <stop offset="100%" stopColor={band.endColor} />
           </linearGradient>
-
-          <linearGradient id={`liquidFront_${uid}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={band.endColor} stopOpacity="0.92" />
-            <stop offset="55%" stopColor={band.startColor} stopOpacity="0.88" />
-            <stop offset="100%" stopColor={band.startColor} stopOpacity="0.96" />
-          </linearGradient>
-
-          <radialGradient id={`glassDepth_${uid}`} cx="50%" cy="22%" r="72%">
-            <stop offset="0%" stopColor="rgba(255,255,255,0.09)" />
-            <stop offset="55%" stopColor="rgba(255,255,255,0.01)" />
-            <stop offset="100%" stopColor="rgba(0,0,0,0.45)" />
-          </radialGradient>
 
           <radialGradient id={`subtleBgGlow_${uid}`} cx="50%" cy="55%" r="52%">
             <stop offset="0%" stopColor={band.trackGlow} stopOpacity="0.16" />
@@ -246,19 +239,16 @@ export const HonorWaterRing = memo(function HonorWaterRing({
           </radialGradient>
         </defs>
 
-        {/* Subtle ambient backing glow (pure SVG radial gradient, zero filter blur) */}
         <circle cx={cx} cy={cy} r={124} fill={`url(#subtleBgGlow_${uid})`} />
 
-        {/* Outer precision track ring */}
         <circle
           cx={cx}
           cy={cy}
           r={outerR}
-          stroke="rgba(255,255,255,0.08)"
+          stroke="var(--ring-track)"
           strokeWidth="5"
         />
 
-        {/* Outer Honor percentage arc */}
         <circle
           cx={cx}
           cy={cy}
@@ -273,62 +263,70 @@ export const HonorWaterRing = memo(function HonorWaterRing({
             transition: 'stroke-dashoffset 650ms cubic-bezier(0.22, 1, 0.36, 1)',
           }}
         />
+      </svg>
 
-        {/* Inner dark glass vessel base */}
-        <circle cx={cx} cy={cy} r={innerR} fill="#0B0B0E" />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute left-1/2 top-1/2 rounded-full overflow-hidden bg-[var(--elevated)]"
+        style={{
+          width: `${(vesselPx * 100).toFixed(2)}%`,
+          height: `${(vesselPx * 100).toFixed(2)}%`,
+          transform: 'translate(-50%, -50%) translateZ(10px)',
+        }}
+      >
+        <svg
+          viewBox={`${cx - innerR} ${cy - innerR} ${innerR * 2} ${innerR * 2}`}
+          fill="none"
+          className="w-full h-full block"
+        >
+          <defs>
+            <linearGradient id={`liquidFront_${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={band.endColor} stopOpacity="0.92" />
+              <stop offset="55%" stopColor={band.startColor} stopOpacity="0.88" />
+              <stop offset="100%" stopColor={band.startColor} stopOpacity="0.96" />
+            </linearGradient>
+          </defs>
 
-        {/* Clipped animated liquid wave layers */}
-        <g clipPath={`url(#vesselClip_${uid})`}>
           <g
             style={{
               transform: `translate3d(0px, ${waterY.toFixed(2)}px, 0px)`,
               transition: 'transform 650ms cubic-bezier(0.22, 1, 0.36, 1)',
             }}
           >
-            {/* Back wave drifting left-to-right */}
             <g className="honor-wave-back">
               <path d={waveBackD} fill={band.backColor} transform="translate(0, -1)" />
             </g>
-
-            {/* Front wave drifting right-to-left */}
             <g className="honor-wave-front">
               <path d={waveFrontD} fill={`url(#liquidFront_${uid})`} />
             </g>
           </g>
 
-          {/* Glass curvature depth overlay */}
-          <circle cx={cx} cy={cy} r={innerR} fill={`url(#glassDepth_${uid})`} />
-        </g>
+          <circle
+            cx={cx}
+            cy={cy}
+            r={innerR - 0.8}
+            stroke="var(--border-strong)"
+            strokeWidth="1.25"
+          />
+        </svg>
+      </div>
 
-        {/* Precision inner glass edge sheen ring */}
-        <circle
-          cx={cx}
-          cy={cy}
-          r={innerR}
-          stroke="rgba(255,255,255,0.14)"
-          strokeWidth="1.25"
-        />
-        {/* Crisp subtle top specular arc */}
-        <path
-          d={`M ${cx - 64} ${cy - 68} A ${innerR - 4} ${innerR - 4} 0 0 1 ${cx + 52} ${cy - 76}`}
-          stroke="rgba(255,255,255,0.2)"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-        />
-      </svg>
-
-      {/* Centered high-contrast Honor numeric readout */}
-      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+      <div
+        className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center"
+        style={{ transform: 'translateZ(20px)' }}
+      >
         <span
           data-testid="honor-page-score"
-          className="num text-[58px] sm:text-[64px] font-semibold tracking-[-0.04em] text-[#FAFAFA] leading-none"
-          style={{ textShadow: '0 2px 14px rgba(0, 0, 0, 0.55)' }}
+          className={`num text-[58px] sm:text-[64px] font-semibold tracking-[-0.04em] leading-none ${
+            submerged ? 'text-[var(--ink-on-accent)]' : 'text-[var(--ink)]'
+          }`}
         >
           {target}
         </span>
         <span
-          className="num text-[13px] font-medium text-white/75 mt-1.5"
-          style={{ textShadow: '0 1px 8px rgba(0, 0, 0, 0.6)' }}
+          className={`num text-[13px] font-medium mt-1.5 ${
+            submerged ? 'text-[var(--ink-on-accent)] opacity-85' : 'text-[var(--ink-secondary)]'
+          }`}
         >
           / 100
         </span>

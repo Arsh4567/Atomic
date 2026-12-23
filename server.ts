@@ -26,6 +26,7 @@ interface CatalogHabitSummary {
   name: string;
   fixesProblem: string;
   timeNeeded: string;
+  timeWindow?: string;
 }
 
 const ONBOARDING_SCHEMA = {
@@ -33,16 +34,16 @@ const ONBOARDING_SCHEMA = {
   properties: {
     startingElo: {
       type: 'integer',
-      description: 'Realistic starting Elo rating strictly between 500 and 1300.',
+      description: 'Realistic starting score strictly between 500 and 1300 based on daily rhythm, consistency, strengths, and friction (NOT max pushups alone).',
     },
     primaryBottleneck: {
       type: 'string',
-      description: 'One direct, blunt sentence summarizing the primary bottleneck with zero sugarcoating.',
+      description: 'Short, warm, human 1-line focus summary strictly under 9 words (no "inconsistent execution", "baseline", or corporate jargon). Example: "Build steady mornings and protect your focus."',
     },
     selectedHabitIds: {
       type: 'array',
       items: { type: 'string' },
-      description: '3 to 5 exact habit IDs chosen strictly from the provided catalog.',
+      description: '4 exact habit IDs spanning at least 3 distinct pillars. At least 2 MUST have timeWindow "anytime" (or "evening" if localHour >= 12).',
     },
   },
   required: ['startingElo', 'primaryBottleneck', 'selectedHabitIds'],
@@ -62,14 +63,20 @@ async function startServer() {
           strengths?: string;
           weaknesses?: string;
         };
+        localHour?: number;
         catalog?: CatalogHabitSummary[];
       };
 
-      const answers = body?.answers;
+      const answers = body?.answers ?? {};
       const catalog = Array.isArray(body?.catalog) ? body.catalog : [];
+      const localHour =
+        typeof body?.localHour === 'number' && Number.isFinite(body.localHour)
+          ? body.localHour
+          : new Date().getHours();
+      const isAfterNoon = localHour >= 12;
 
-      if (!answers || !answers.selfDescription?.trim() || catalog.length < 3) {
-        res.status(400).json({ error: 'Missing required onboarding answers or habit catalog.' });
+      if (catalog.length < 3) {
+        res.status(400).json({ error: 'Missing required habit catalog.' });
         return;
       }
 
@@ -89,19 +96,23 @@ async function startServer() {
         name: String(h.name),
         fixesProblem: String(h.fixesProblem || ''),
         timeNeeded: String(h.timeNeeded || ''),
+        timeWindow:
+          h.timeWindow === 'morning' || h.timeWindow === 'evening' ? h.timeWindow : 'anytime',
       }));
 
+      const catalogById = new Map(compactCatalog.map((h) => [h.id, h]));
       const validIds = new Set(compactCatalog.map((h) => h.id));
 
       const prompt = [
-        'Evaluate this user and calibrate their starting Elo Habit profile.',
+        'Evaluate this user and pick their starting habit plan.',
         '',
-        'USER PROFILE:',
-        `Self-description: ${answers.selfDescription.trim()}`,
-        `Max strict pushups in one set: ${Number(answers.maxPushups || 0)}`,
-        `Current hobbies or skills: ${(answers.hobbiesOrSkills || '').trim() || 'None listed'}`,
-        `Strengths: ${(answers.strengths || '').trim() || 'None listed'}`,
-        `Weaknesses / daily problems: ${(answers.weaknesses || '').trim() || 'None listed'}`,
+        'USER ANSWERS (empty fields mean the user skipped that question):',
+        `Daily rhythm: ${(answers.selfDescription || '').trim() || 'Not specified'}`,
+        `Max pushups in one set (physical tasks ONLY): ${Number(answers.maxPushups || 0)}`,
+        `Current focus areas: ${(answers.hobbiesOrSkills || '').trim() || 'Skipped'}`,
+        `Strengths: ${(answers.strengths || '').trim() || 'Skipped'}`,
+        `Main obstacles: ${(answers.weaknesses || '').trim() || 'Skipped'}`,
+        `Local hour (0-23): ${localHour} (${isAfterNoon ? 'AFTER NOON - prefer anytime/evening so user has doable tasks tonight' : 'MORNING'})`,
         '',
         'AVAILABLE HABIT CATALOG (select ONLY exact IDs from this list):',
         JSON.stringify(compactCatalog),
@@ -111,10 +122,12 @@ async function startServer() {
         model: 'gemini-helium',
         input: prompt,
         system_instruction:
-          'You are a blunt, precise calibration analyst for a personal Elo habit system. ' +
-          '1) Estimate a realistic startingElo strictly between 500 and 1300 based on discipline, consistency, and physical baseline. ' +
-          '2) Summarize their primaryBottleneck in 1 direct sentence (zero sugarcoating, no motivational fluff). ' +
-          '3) Select 3 to 5 priority habit IDs strictly from the provided catalog that target their weaknesses and match their current Elo level. Never invent IDs outside the catalog.',
+          'You are a friendly, direct coach building a personal habit plan. ' +
+          'Follow these strict rules: ' +
+          '1) Set startingElo between 500 and 1300 based on daily rhythm, consistency, strengths, and obstacles. Max pushups must ONLY tune Body & Energy (fitness/physical) habit selection and tier — do NOT let pushups inflate or crash the overall mental/focus starting score. ' +
+          '2) Write primaryBottleneck as one short, human sentence STRICTLY under 9 words. Never use robotic words like "inconsistent execution", "baseline", "fragmented", or "optimization". Good example: "Build steady mornings and protect your focus." ' +
+          '3) Select 4 priority habit IDs strictly from the catalog spanning at least 3 distinct pillars (do not pick 3 Body habits out of 4). At least 2 selected habits MUST have timeWindow "anytime" (or "evening" if localHour >= 12) so late-night users always have doable tasks tonight. ' +
+          '4) Handle skipped/empty fields gracefully without complaining or mentioning they were skipped.',
         store: false,
         response_format: {
           type: 'text',
@@ -153,10 +166,41 @@ async function startServer() {
         return;
       }
 
-      const primaryBottleneck =
+      // Guarantee at least 2 doable habits (anytime, or anytime/evening after noon)
+      const isDoable = (id: string) => {
+        const w = catalogById.get(id)?.timeWindow ?? 'anytime';
+        return isAfterNoon ? w === 'anytime' || w === 'evening' : w === 'anytime';
+      };
+      let doableCount = uniqueValidIds.filter(isDoable).length;
+      if (doableCount < 2) {
+        for (let i = uniqueValidIds.length - 1; i >= 0 && doableCount < 2; i--) {
+          if (isDoable(uniqueValidIds[i])) continue;
+          const current = catalogById.get(uniqueValidIds[i]);
+          const replacement =
+            compactCatalog.find(
+              (c) =>
+                !uniqueValidIds.includes(c.id) &&
+                c.pillar === current?.pillar &&
+                isDoable(c.id)
+            ) ||
+            compactCatalog.find((c) => !uniqueValidIds.includes(c.id) && isDoable(c.id));
+          if (replacement) {
+            uniqueValidIds[i] = replacement.id;
+            doableCount++;
+          }
+        }
+      }
+
+      const rawSummary =
         typeof parsed.primaryBottleneck === 'string' && parsed.primaryBottleneck.trim()
-          ? parsed.primaryBottleneck.trim()
-          : 'Inconsistent daily execution across priority pillars.';
+          ? parsed.primaryBottleneck.trim().replace(/\s+/g, ' ')
+          : '';
+      const wordCount = rawSummary ? rawSummary.split(' ').length : 0;
+      const hasStiffWords = /inconsistent execution|baseline|fragmented|willpower battles/i.test(rawSummary);
+      const primaryBottleneck =
+        rawSummary && wordCount < 9 && !hasStiffWords
+          ? rawSummary
+          : 'Build steady mornings and protect your focus.';
 
       res.json({
         startingElo,

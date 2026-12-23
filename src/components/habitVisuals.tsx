@@ -30,37 +30,37 @@ export const PILLAR_STYLES: Record<
 > = {
   'Body & Energy': {
     icon: Activity,
-    iconColor: 'text-[#10B981]',
-    bgClass: 'bg-[#10B981]/12',
-    borderClass: 'border-[#10B981]/20',
+    iconColor: 'text-[var(--sage)]',
+    bgClass: 'bg-[var(--sage-soft)]',
+    borderClass: 'border-[var(--sage-border)]',
     shortLabel: 'Body',
   },
   'Focus & Mind': {
     icon: Brain,
-    iconColor: 'text-[#38BDF8]',
-    bgClass: 'bg-[#38BDF8]/12',
-    borderClass: 'border-[#38BDF8]/20',
+    iconColor: 'text-[var(--slate)]',
+    bgClass: 'bg-[var(--slate-soft)]',
+    borderClass: 'border-[var(--slate-border)]',
     shortLabel: 'Focus',
   },
   'Discipline & Order': {
     icon: Layers,
-    iconColor: 'text-[#F59E0B]',
-    bgClass: 'bg-[#F59E0B]/12',
-    borderClass: 'border-[#F59E0B]/20',
+    iconColor: 'text-[var(--amber)]',
+    bgClass: 'bg-[var(--amber-soft)]',
+    borderClass: 'border-[var(--amber-border)]',
     shortLabel: 'Order',
   },
   'Social & Voice': {
     icon: MessageSquare,
-    iconColor: 'text-[#A78BFA]',
-    bgClass: 'bg-[#A78BFA]/12',
-    borderClass: 'border-[#A78BFA]/20',
+    iconColor: 'text-[var(--terracotta)]',
+    bgClass: 'bg-[var(--terracotta-soft)]',
+    borderClass: 'border-[var(--terracotta-border)]',
     shortLabel: 'Social',
   },
   'Skill & Growth': {
     icon: TrendingUp,
-    iconColor: 'text-[#2DD4BF]',
-    bgClass: 'bg-[#2DD4BF]/12',
-    borderClass: 'border-[#2DD4BF]/20',
+    iconColor: 'text-[var(--sage)]',
+    bgClass: 'bg-[var(--sage-soft)]',
+    borderClass: 'border-[var(--sage-border)]',
     shortLabel: 'Skill',
   },
 };
@@ -89,6 +89,12 @@ export function formatShortDate(dateKey: string): string {
   });
 }
 
+export function getTimeGreeting(hour: number): string {
+  if (hour < 12) return 'Good morning';
+  if (hour < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
 export const PillarBadge = memo(function PillarBadge({
   pillar,
   size = 'md',
@@ -98,7 +104,7 @@ export const PillarBadge = memo(function PillarBadge({
 }) {
   const style = PILLAR_STYLES[pillar];
   const Icon = style.icon;
-  const dims = size === 'sm' ? 'w-8 h-8 rounded-lg' : 'w-9 h-9 rounded-xl';
+  const dims = size === 'sm' ? 'w-8 h-8 rounded-[10px]' : 'w-9 h-9 rounded-xl';
   const iconDims = size === 'sm' ? 'w-4 h-4' : 'w-[18px] h-[18px]';
   return (
     <span
@@ -117,28 +123,14 @@ export const WindowBadge = memo(function WindowBadge({
 }) {
   const config =
     timeWindow === 'morning'
-      ? {
-          icon: Sun,
-          label: 'Morning',
-          classes: 'bg-[#F59E0B]/12 text-[#FBBF24] border-[#F59E0B]/20',
-        }
+      ? { icon: Sun, label: 'Morning' }
       : timeWindow === 'evening'
-      ? {
-          icon: Moon,
-          label: 'Evening',
-          classes: 'bg-[#38BDF8]/12 text-[#7DD3FC] border-[#38BDF8]/20',
-        }
-      : {
-          icon: Clock,
-          label: 'Anytime',
-          classes: 'bg-white/[0.04] text-[#A1A1AA] border-white/[0.07]',
-        };
+      ? { icon: Moon, label: 'Evening' }
+      : { icon: Clock, label: 'Anytime' };
   const Icon = config.icon;
   return (
-    <span
-      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium leading-none whitespace-nowrap ${config.classes}`}
-    >
-      <Icon className="w-3 h-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--ink-muted)] leading-none whitespace-nowrap">
+      <Icon className="w-3 h-3 shrink-0 opacity-80" strokeWidth={1.9} aria-hidden="true" />
       {config.label}
     </span>
   );
@@ -154,15 +146,15 @@ export const BrandMark = memo(function BrandMark({ size = 24 }: { size?: number 
       aria-hidden="true"
       className="shrink-0"
     >
-      <rect width="28" height="28" rx="8" fill="#FAFAFA" />
+      <rect width="28" height="28" rx="8" fill="var(--ink)" />
       <path
         d="M7 18.5L11.5 13.5L15 16L21 9.5"
-        stroke="#09090B"
+        stroke="var(--canvas)"
         strokeWidth="2.4"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <circle cx="21" cy="9.5" r="2" fill="#10B981" />
+      <circle cx="21" cy="9.5" r="2" fill="var(--sage)" />
     </svg>
   );
 });

@@ -1,16 +1,27 @@
 import React, { useRef, useState } from 'react';
-import { Download, FastForward, RotateCcw, Upload, X } from 'lucide-react';
+import { Download, EyeOff, FastForward, RotateCcw, SunMedium, Upload, X } from 'lucide-react';
 import { DEFAULT_HABITS_CATALOG, validateHabitsCatalogJson } from '../data/habitsCatalog';
 import { isProvisional, isTodayConsistent } from '../engine/eloEngine';
+import type { CircadianPhaseInfo } from '../hooks/useCircadianTheme';
 import { exportUserStateJson, importUserStateJson } from '../services/storage';
-import type { Habit, UserState } from '../types';
+import type { CircadianPreferences, Habit, ThemePreference, UserState } from '../types';
 import { GoogleDriveSync } from './GoogleDriveSync';
 import { getHonorBand, MiniHonorRing } from './HonorWaterRing';
+import { SaveShieldRow } from './SaveShieldRow';
+import {
+  isHapticsEnabled,
+  setHapticsEnabled,
+  supportsHaptics,
+  triggerHaptic,
+} from '../utils/haptics';
 
 interface SettingsViewProps {
   state: UserState;
+  phaseInfo: CircadianPhaseInfo;
   previewHonor: number | null;
   onChangePreviewHonor: (value: number | null) => void;
+  onUpdateCircadian: (patch: Partial<CircadianPreferences>) => void;
+  onToggleMonkMode: () => void;
   onRerunOnboarding: () => void;
   onReplaceCatalog: (habits: Habit[]) => void;
   onImportState: (nextState: UserState) => void;
@@ -18,6 +29,13 @@ interface SettingsViewProps {
   onToggleLateNightSignup: () => void;
   onResetAll: () => void;
 }
+
+const THEME_OPTIONS: { id: ThemePreference; label: string }[] = [
+  { id: 'auto', label: 'Auto' },
+  { id: 'daylight', label: 'Daylight' },
+  { id: 'dusk', label: 'Dusk' },
+  { id: 'monk', label: 'Monk' },
+];
 
 function SwitchControl({
   checked,
@@ -37,13 +55,15 @@ function SwitchControl({
       onClick={onToggle}
       className={`h-7 w-12 rounded-full border p-0.5 transition-colors duration-150 cursor-pointer shrink-0 flex items-center active:scale-[0.96] ${
         checked
-          ? 'bg-[#10B981] border-[#10B981]'
-          : 'bg-[#17171C] border-white/[0.14]'
+          ? 'bg-[var(--sage)] border-[var(--sage)]'
+          : 'bg-[var(--elevated)] border-[var(--border-strong)]'
       }`}
     >
       <span
-        className={`w-5 h-5 rounded-full bg-white shadow-sm block transition-transform duration-150 ease-out ${
-          checked ? 'translate-x-5' : 'translate-x-0'
+        className={`w-5 h-5 rounded-full shadow-sm block transition-transform duration-150 ease-out ${
+          checked
+            ? 'translate-x-5 bg-[var(--ink-on-accent)]'
+            : 'translate-x-0 bg-[var(--ink-secondary)]'
         }`}
       />
     </button>
@@ -52,8 +72,11 @@ function SwitchControl({
 
 export function SettingsView({
   state,
+  phaseInfo,
   previewHonor,
   onChangePreviewHonor,
+  onUpdateCircadian,
+  onToggleMonkMode,
   onRerunOnboarding,
   onReplaceCatalog,
   onImportState,
@@ -67,7 +90,11 @@ export function SettingsView({
   const [lastImportCount, setLastImportCount] = useState<number | null>(null);
   const [saveImportError, setSaveImportError] = useState<string | null>(null);
   const [devOpen, setDevOpen] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [previewSaves, setPreviewSaves] = useState<number>(5);
+  const [hapticsSupported] = useState<boolean>(() => supportsHaptics);
+  const [hapticsOn, setHapticsOn] = useState<boolean>(() => isHapticsEnabled());
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
 
@@ -134,48 +161,177 @@ export function SettingsView({
   return (
     <div className="space-y-5 max-w-3xl animate-panel-in">
       <div className="flex items-center justify-between gap-3 px-0.5">
-        <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.02em] text-[#FAFAFA]">
+        <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
           Settings
         </h1>
         {feedback && (
           <span
             role="status"
-            className="inline-flex items-center px-3 py-1 rounded-full border border-[#10B981]/25 bg-[#10B981]/12 text-[12px] font-medium text-[#34D399]"
+            className="inline-flex items-center px-3 py-1 rounded-full border border-[var(--sage-border)] bg-[var(--sage-soft)] text-[12px] font-medium text-[var(--sage)]"
           >
             {feedback}
           </span>
         )}
       </div>
 
-      {/* Onboarding & Catalog */}
-      <section className="obsidian-card rounded-2xl divide-y divide-white/[0.06] overflow-hidden">
-        <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+      {/* Circadian & Theme System */}
+      <section className="obsidian-card rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-[14px] font-semibold text-[#FAFAFA]">Rating calibration</h2>
-            <p className="text-[13px] text-[#A1A1AA] mt-0.5">
-              Re-run the 5-question onboarding to recalibrate starting rating and priority habits.
+            <h2 className="text-[14px] font-semibold text-[var(--ink)] flex items-center gap-2">
+              <SunMedium className="w-4 h-4 text-[var(--amber)]" strokeWidth={1.9} aria-hidden="true" />
+              Circadian &amp; Theme
+            </h2>
+            <p className="text-[13px] text-[var(--ink-secondary)] mt-0.5">
+              {phaseInfo.label} · {phaseInfo.hoursSinceWake}h since wake
             </p>
           </div>
+
           <button
             type="button"
-            onClick={onRerunOnboarding}
-            className="min-h-[44px] px-4 py-2 rounded-xl border border-white/[0.1] bg-[#17171C] hover:bg-[#1C1C22] active:scale-[0.97] text-[13px] font-medium text-[#FAFAFA] flex items-center justify-center gap-2 transition-ui cursor-pointer whitespace-nowrap shrink-0"
+            onClick={onToggleMonkMode}
+            aria-pressed={state.circadian.monkModeActive}
+            data-testid="settings-monk-toggle"
+            className={`min-h-[38px] px-3 rounded-xl border text-[12px] font-medium inline-flex items-center gap-1.5 transition-ui cursor-pointer whitespace-nowrap ${
+              state.circadian.monkModeActive
+                ? 'calm-btn-primary border-transparent font-semibold'
+                : 'calm-btn-secondary'
+            }`}
           >
-            <RotateCcw className="w-4 h-4 text-[#A1A1AA]" />
-            Re-run onboarding
+            <EyeOff className="w-3.5 h-3.5" strokeWidth={1.9} />
+            {state.circadian.monkModeActive ? 'Monk on' : 'Monk mode'}
           </button>
+        </div>
+
+        {/* Theme selector */}
+        <div className="grid grid-cols-4 gap-1.5 p-1 rounded-xl bg-[var(--elevated)] border border-[var(--border)]">
+          {THEME_OPTIONS.map((opt) => {
+            const active =
+              !state.circadian.monkModeActive && state.circadian.themePreference === opt.id
+                ? true
+                : state.circadian.monkModeActive && opt.id === 'monk';
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                data-testid={`theme-btn-${opt.id}`}
+                onClick={() => {
+                  if (opt.id === 'monk') {
+                    onUpdateCircadian({ themePreference: 'monk', monkModeActive: true });
+                  } else {
+                    onUpdateCircadian({ themePreference: opt.id, monkModeActive: false });
+                  }
+                }}
+                aria-pressed={active}
+                className={`min-h-[36px] px-2 rounded-lg text-[12px] font-medium transition-colors duration-150 cursor-pointer whitespace-nowrap ${
+                  active
+                    ? 'calm-btn-primary font-semibold'
+                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Wake & Bed times */}
+        <div className="grid grid-cols-2 gap-3">
+          <label className="space-y-1.5 block">
+            <span className="text-[12px] font-medium text-[var(--ink-secondary)]">Wake time</span>
+            <input
+              type="time"
+              value={state.circadian.wakeTime}
+              onChange={(e) => onUpdateCircadian({ wakeTime: e.target.value })}
+              className="calm-input num w-full min-h-[42px] rounded-xl px-3 text-[13px]"
+            />
+          </label>
+          <label className="space-y-1.5 block">
+            <span className="text-[12px] font-medium text-[var(--ink-secondary)]">Bedtime</span>
+            <input
+              type="time"
+              value={state.circadian.bedTime}
+              onChange={(e) => onUpdateCircadian({ bedTime: e.target.value })}
+              className="calm-input num w-full min-h-[42px] rounded-xl px-3 text-[13px]"
+            />
+          </label>
+        </div>
+
+        <div className="flex items-center justify-between gap-4 pt-1 border-t border-[var(--border-subtle)]">
+          <div>
+            <p className="text-[13px] font-medium text-[var(--ink)]">Auto-shift to Dusk</p>
+            <p className="text-[12px] text-[var(--ink-muted)] mt-0.5">
+              Transitions Daylight Calm to warm Dusk 2 hours before bedtime.
+            </p>
+          </div>
+          <SwitchControl
+            checked={state.circadian.autoCircadian}
+            label="Toggle automatic Dusk shift before bedtime"
+            onToggle={() => onUpdateCircadian({ autoCircadian: !state.circadian.autoCircadian })}
+          />
+        </div>
+      </section>
+
+      {/* Onboarding & Catalog */}
+      <section className="obsidian-card rounded-2xl divide-y divide-[var(--border-subtle)] overflow-hidden">
+        <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+          <div>
+            <h2 className="text-[14px] font-semibold text-[var(--ink)]">Habit plan setup</h2>
+            <p className="text-[13px] text-[var(--ink-secondary)] mt-0.5">
+              Update your focus summary and priority habits. Keeps your streak, Honor, Saves, and history.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onRerunOnboarding}
+              className="min-h-[44px] px-4 py-2 rounded-xl calm-btn-secondary text-[13px] font-medium flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+            >
+              <RotateCcw className="w-4 h-4 text-[var(--ink-secondary)]" />
+              Re-run setup
+            </button>
+            {!confirmResetOpen ? (
+              <button
+                type="button"
+                onClick={() => setConfirmResetOpen(true)}
+                className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[var(--terracotta-border)] bg-[var(--terracotta-soft)] text-[13px] font-medium text-[var(--terracotta)] transition-ui cursor-pointer whitespace-nowrap"
+              >
+                Reset all data
+              </button>
+            ) : (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmResetOpen(false);
+                    onResetAll();
+                  }}
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--terracotta)] text-[13px] font-semibold text-[var(--ink-on-accent)] transition-ui cursor-pointer whitespace-nowrap"
+                >
+                  Confirm reset
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmResetOpen(false)}
+                  className="min-h-[44px] px-3 py-2 rounded-xl calm-btn-secondary text-[13px] font-medium cursor-pointer whitespace-nowrap"
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
           <div>
-            <h2 className="text-[14px] font-semibold text-[#FAFAFA]">
+            <h2 className="text-[14px] font-semibold text-[var(--ink)]">
               Habit catalog (<span className="num">{state.catalog.length}</span> habits)
             </h2>
-            <p className="text-[13px] text-[#A1A1AA] mt-0.5">
+            <p className="text-[13px] text-[var(--ink-secondary)] mt-0.5">
               Paste your JSON catalog. Missing timeWindow fields safely default to anytime.
             </p>
             {lastImportCount !== null && (
-              <p className="text-[12px] font-medium text-[#10B981] mt-1.5">
+              <p className="text-[12px] font-medium text-[var(--sage)] mt-1.5">
                 Loaded {lastImportCount} daily habits
               </p>
             )}
@@ -187,7 +343,7 @@ export function SettingsView({
                 setCatalogError(null);
                 setCatalogModalOpen(true);
               }}
-              className="flex-1 sm:flex-initial min-h-[44px] px-4 py-2 rounded-xl bg-[#FAFAFA] hover:bg-[#E4E4E7] active:scale-[0.97] text-[13px] font-semibold text-[#09090B] transition-ui cursor-pointer whitespace-nowrap"
+              className="flex-1 sm:flex-initial min-h-[44px] px-4 py-2 rounded-xl calm-btn-primary text-[13px] font-semibold cursor-pointer whitespace-nowrap"
             >
               Import Habit JSON
             </button>
@@ -199,7 +355,7 @@ export function SettingsView({
                   setLastImportCount(null);
                   showNotice(`Loaded ${DEFAULT_HABITS_CATALOG.length} daily habits`);
                 }}
-                className="min-h-[44px] px-3.5 py-2 rounded-xl border border-white/[0.1] bg-[#17171C] hover:bg-[#1C1C22] active:scale-[0.97] text-[12px] font-medium text-[#FAFAFA] transition-ui cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl calm-btn-secondary text-[12px] font-medium cursor-pointer whitespace-nowrap"
               >
                 Restore {DEFAULT_HABITS_CATALOG.length}
               </button>
@@ -220,8 +376,8 @@ export function SettingsView({
       <section className="obsidian-card rounded-2xl p-4 sm:p-5 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
           <div>
-            <h2 className="text-[14px] font-semibold text-[#FAFAFA]">Save data backup</h2>
-            <p className="text-[13px] text-[#A1A1AA] mt-0.5">
+            <h2 className="text-[14px] font-semibold text-[var(--ink)]">Save data backup</h2>
+            <p className="text-[13px] text-[var(--ink-secondary)] mt-0.5">
               Catalog is stored separately so daily habit taps save instantly. Export full JSON backups anytime.
             </p>
           </div>
@@ -229,17 +385,17 @@ export function SettingsView({
             <button
               type="button"
               onClick={handleExportSave}
-              className="min-h-[44px] px-3.5 py-2 rounded-xl border border-white/[0.1] bg-[#17171C] hover:bg-[#1C1C22] active:scale-[0.97] text-[13px] font-medium text-[#FAFAFA] flex items-center justify-center gap-1.5 transition-ui cursor-pointer whitespace-nowrap"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl calm-btn-secondary text-[13px] font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <Download className="w-4 h-4 text-[#A1A1AA]" />
+              <Download className="w-4 h-4 text-[var(--ink-secondary)]" />
               Export JSON
             </button>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="min-h-[44px] px-3.5 py-2 rounded-xl border border-white/[0.1] bg-[#17171C] hover:bg-[#1C1C22] active:scale-[0.97] text-[13px] font-medium text-[#FAFAFA] flex items-center justify-center gap-1.5 transition-ui cursor-pointer whitespace-nowrap"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl calm-btn-secondary text-[13px] font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <Upload className="w-4 h-4 text-[#A1A1AA]" />
+              <Upload className="w-4 h-4 text-[var(--ink-secondary)]" />
               Import JSON
             </button>
             <input
@@ -254,9 +410,40 @@ export function SettingsView({
           </div>
         </div>
         {saveImportError && (
-          <p role="alert" className="text-[12px] font-medium text-[#FB7185]">
+          <p role="alert" className="text-[12px] font-medium text-[var(--terracotta)]">
             {saveImportError}
           </p>
+        )}
+      </section>
+
+      {/* Haptic Feedback Preference */}
+      <section className="obsidian-card rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-4">
+        <div>
+          <h2 className="text-[14px] font-semibold text-[var(--ink)]">Haptic feedback</h2>
+          <p className="text-[13px] text-[var(--ink-secondary)] mt-0.5">
+            {hapticsSupported
+              ? 'Light vibration on habit taps, Save shield waves, and clearing the day.'
+              : 'Not supported on this device'}
+          </p>
+        </div>
+        {hapticsSupported ? (
+          <SwitchControl
+            checked={hapticsOn}
+            label="Toggle haptic feedback"
+            onToggle={() => {
+              const next = !hapticsOn;
+              setHapticsOn(next);
+              setHapticsEnabled(next);
+              if (next) triggerHaptic(10);
+            }}
+          />
+        ) : (
+          <span
+            aria-disabled="true"
+            className="inline-flex items-center px-3 py-1.5 rounded-full border border-[var(--border)] bg-[var(--elevated)] text-[11px] font-medium text-[var(--ink-muted)] whitespace-nowrap shrink-0"
+          >
+            Unavailable
+          </span>
         )}
       </section>
 
@@ -264,9 +451,9 @@ export function SettingsView({
       <section className="obsidian-card rounded-2xl overflow-hidden">
         <div className="p-4 sm:p-5 flex items-center justify-between gap-4">
           <div>
-            <h2 className="text-[14px] font-semibold text-[#FAFAFA]">Developer Test Controls</h2>
-            <p className="text-[13px] text-[#A1A1AA] mt-0.5">
-              Simulate Day 0 late-night warmup, midnight rollovers, Saves, and Honor water levels.
+            <h2 className="text-[14px] font-semibold text-[var(--ink)]">Developer Test Controls</h2>
+            <p className="text-[13px] text-[var(--ink-secondary)] mt-0.5">
+              Simulate late-night setup, midnight rollovers, Saves, and Honor water levels.
             </p>
           </div>
           <SwitchControl
@@ -277,35 +464,35 @@ export function SettingsView({
         </div>
 
         {devOpen && (
-          <div className="p-4 sm:p-5 pt-4 border-t border-white/[0.06] bg-[#0D0D10] space-y-4 animate-panel-in">
+          <div className="p-4 sm:p-5 pt-4 border-t border-[var(--border-subtle)] bg-[var(--inset-well)] space-y-4 animate-panel-in">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-[12px]">
-              <div className="rounded-xl border border-white/[0.07] bg-[#17171C] p-3">
-                <div className="text-[#71717A]">Active date</div>
-                <div className="num text-[#FAFAFA] font-medium mt-0.5">{state.today.date}</div>
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+                <div className="text-[var(--ink-muted)]">Active date</div>
+                <div className="num text-[var(--ink)] font-medium mt-0.5">{state.today.date}</div>
               </div>
-              <div className="rounded-xl border border-white/[0.07] bg-[#17171C] p-3">
-                <div className="text-[#71717A]">Mode</div>
-                <div className="num text-[#FAFAFA] font-medium mt-0.5">
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+                <div className="text-[var(--ink-muted)]">Mode</div>
+                <div className="num text-[var(--ink)] font-medium mt-0.5">
                   {state.isWarmupDay
-                    ? 'Day 0 Warmup'
+                    ? 'First day'
                     : `${state.daysElapsed}d (${provisional ? 'Prov.' : 'Est.'})`}
                 </div>
               </div>
-              <div className="rounded-xl border border-white/[0.07] bg-[#17171C] p-3">
-                <div className="text-[#71717A]">Rating pace</div>
-                <div className="text-[#FAFAFA] font-medium mt-0.5 truncate">
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+                <div className="text-[var(--ink-muted)]">Rating pace</div>
+                <div className="text-[var(--ink)] font-medium mt-0.5 truncate">
                   {provisional ? 'Calibrating' : honorBand.label}
                 </div>
               </div>
-              <div className="rounded-xl border border-white/[0.07] bg-[#17171C] p-3">
-                <div className="text-[#71717A]">Today status</div>
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+                <div className="text-[var(--ink-muted)]">Today status</div>
                 <div
                   className={`font-medium mt-0.5 ${
                     consistent
-                      ? 'text-[#10B981]'
+                      ? 'text-[var(--sage)]'
                       : state.isWarmupDay
-                      ? 'text-[#38BDF8]'
-                      : 'text-[#F59E0B]'
+                      ? 'text-[var(--slate)]'
+                      : 'text-[var(--amber)]'
                   }`}
                 >
                   {consistent
@@ -317,14 +504,14 @@ export function SettingsView({
               </div>
             </div>
 
-            <div className="rounded-xl border border-white/[0.07] bg-[#17171C] p-4 space-y-3">
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   <MiniHonorRing score={displayedHonor} size={44} />
                   <div className="min-w-0">
                     <label
                       htmlFor="preview-honor-slider"
-                      className="block text-[13px] font-semibold text-[#FAFAFA] leading-snug"
+                      className="block text-[13px] font-semibold text-[var(--ink)] leading-snug"
                     >
                       Preview Honor Water Level
                     </label>
@@ -334,7 +521,7 @@ export function SettingsView({
                       >
                         {honorBand.label}
                       </span>
-                      <span className="num text-[12px] font-semibold text-[#FAFAFA]">
+                      <span className="num text-[12px] font-semibold text-[var(--ink)]">
                         {displayedHonor} / 100
                       </span>
                     </div>
@@ -350,11 +537,11 @@ export function SettingsView({
                 step={1}
                 value={displayedHonor}
                 onChange={(e) => onChangePreviewHonor(Number(e.target.value))}
-                className="w-full h-2 rounded-lg appearance-none bg-white/[0.12] accent-[#FAFAFA] cursor-pointer"
+                className="w-full h-2 rounded-lg appearance-none bg-[var(--elevated)] accent-[var(--sage)] cursor-pointer"
               />
 
               <div className="flex items-center justify-between gap-3">
-                <p className="text-[11px] text-[#71717A] leading-snug">
+                <p className="text-[11px] text-[var(--ink-muted)] leading-snug">
                   UI-only preview. Saved Honor stays {state.honor}.
                 </p>
                 {previewHonor !== null && (
@@ -364,7 +551,7 @@ export function SettingsView({
                       onChangePreviewHonor(null);
                       showNotice('Honor preview reset to real score.');
                     }}
-                    className="min-h-[34px] px-3 py-1 rounded-lg border border-white/[0.1] bg-[#111114] hover:bg-[#1C1C22] active:scale-[0.97] text-[11px] font-medium text-[#FAFAFA] transition-ui cursor-pointer whitespace-nowrap shrink-0"
+                    className="min-h-[34px] px-3 py-1 rounded-lg calm-btn-secondary text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0"
                   >
                     Reset to real score
                   </button>
@@ -372,13 +559,68 @@ export function SettingsView({
               </div>
             </div>
 
-            <div className="rounded-xl border border-white/[0.07] bg-[#17171C] px-4 py-3 flex items-center justify-between gap-3">
+            <div
+              className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3"
+              data-testid="save-shield-preview"
+            >
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div>
+                  <h3 className="text-[13px] font-semibold text-[var(--ink)]">
+                    Save Shield Preview
+                  </h3>
+                  <p className="text-[11px] text-[var(--ink-muted)] mt-0.5">
+                    Test spend, earn, and wave animations. Saved count stays {state.freezes}.
+                  </p>
+                </div>
+                <span
+                  data-testid="save-shield-preview-count"
+                  className="num text-[13px] font-semibold text-[var(--ink)]"
+                >
+                  {previewSaves} / 5
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 flex-wrap pt-0.5">
+                <SaveShieldRow saves={previewSaves} max={5} interactive />
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={previewSaves <= 0}
+                    onClick={() => setPreviewSaves((s) => Math.max(0, s - 1))}
+                    data-testid="preview-save-spend"
+                    className="min-h-[38px] px-3 py-1.5 rounded-lg calm-btn-secondary disabled:opacity-40 disabled:cursor-not-allowed text-[12px] font-medium cursor-pointer whitespace-nowrap"
+                  >
+                    Spend 1
+                  </button>
+                  <button
+                    type="button"
+                    disabled={previewSaves >= 5}
+                    onClick={() => setPreviewSaves((s) => Math.min(5, s + 1))}
+                    data-testid="preview-save-earn"
+                    className="min-h-[38px] px-3 py-1.5 rounded-lg border border-[var(--slate-border)] bg-[var(--slate-soft)] disabled:opacity-40 disabled:cursor-not-allowed text-[12px] font-medium text-[var(--slate)] cursor-pointer whitespace-nowrap"
+                  >
+                    Earn 1
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewSaves(5)}
+                    data-testid="preview-save-reset"
+                    className="min-h-[38px] px-3 py-1.5 rounded-lg calm-btn-secondary text-[12px] font-medium cursor-pointer whitespace-nowrap"
+                  >
+                    Reset
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-[var(--surface)] border border-[var(--border)] px-4 py-3 flex items-center justify-between gap-3">
               <div>
-                <p className="text-[13px] font-semibold text-[#FAFAFA]">
+                <p className="text-[13px] font-semibold text-[var(--ink)]">
                   Simulate Late-Night Sign-Up (10:00 PM)
                 </p>
-                <p className="text-[12px] text-[#A1A1AA] mt-0.5">
-                  Enables Day 0 Warmup at 22:00 so morning habits move to tomorrow.
+                <p className="text-[12px] text-[var(--ink-secondary)] mt-0.5">
+                  Moves morning tasks to tomorrow and triggers Phase-3 Dusk.
                 </p>
               </div>
               <SwitchControl
@@ -389,7 +631,7 @@ export function SettingsView({
                   showNotice(
                     lateNightActive
                       ? 'Late-night simulation turned off.'
-                      : 'Day 0 Warmup active at 10:00 PM.'
+                      : 'Moves morning tasks to tomorrow at 10:00 PM.'
                   );
                 }}
               />
@@ -402,10 +644,10 @@ export function SettingsView({
                   onSimulateRollover(1);
                   showNotice('Simulated midnight rollover (+1 day).');
                 }}
-                className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] active:scale-[0.97] text-[#09090B] text-[13px] font-semibold flex items-center justify-center gap-2 transition-ui cursor-pointer whitespace-nowrap"
+                className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-[var(--amber-soft)] border border-[var(--amber-border)] active:scale-[0.97] text-[var(--amber)] text-[13px] font-semibold flex items-center justify-center gap-2 transition-ui cursor-pointer whitespace-nowrap"
               >
                 <FastForward className="w-4 h-4" />
-                Simulate End of Day (Midnight Rollover)
+                Simulate End of Day
               </button>
 
               <button
@@ -414,7 +656,7 @@ export function SettingsView({
                   onSimulateRollover(3);
                   showNotice('Simulated 3 consecutive day rollovers.');
                 }}
-                className="min-h-[44px] px-4 py-2 rounded-xl border border-white/[0.1] bg-[#17171C] hover:bg-[#1C1C22] active:scale-[0.97] text-[#FAFAFA] text-[13px] font-medium transition-ui cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-4 py-2 rounded-xl calm-btn-secondary text-[13px] font-medium cursor-pointer whitespace-nowrap"
               >
                 Skip +3 Days
               </button>
@@ -425,7 +667,7 @@ export function SettingsView({
                   onResetAll();
                   showNotice('Local state reset.');
                 }}
-                className="min-h-[44px] px-4 py-2 rounded-xl border border-[#F43F5E]/35 bg-[#F43F5E]/10 hover:bg-[#F43F5E]/18 active:scale-[0.97] text-[#FB7185] text-[13px] font-medium transition-ui cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-[var(--terracotta-border)] bg-[var(--terracotta-soft)] active:scale-[0.97] text-[var(--terracotta)] text-[13px] font-medium transition-ui cursor-pointer whitespace-nowrap"
               >
                 Wipe Save
               </button>
@@ -440,29 +682,29 @@ export function SettingsView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="import-catalog-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 md:backdrop-blur-md p-4 overscroll-contain-sheet"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--backdrop-scrim)] md:backdrop-blur-md p-4 overscroll-contain-sheet"
         >
           <div className="w-full max-w-xl obsidian-card rounded-2xl overflow-hidden animate-panel-in max-h-[90dvh] flex flex-col">
-            <div className="px-5 py-4 border-b border-white/[0.06] flex items-center justify-between gap-4 shrink-0">
-              <h2 id="import-catalog-title" className="text-[15px] font-semibold text-[#FAFAFA]">
+            <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-4 shrink-0">
+              <h2 id="import-catalog-title" className="text-[15px] font-semibold text-[var(--ink)]">
                 Import Custom Habit JSON
               </h2>
               <button
                 type="button"
                 onClick={() => setCatalogModalOpen(false)}
                 aria-label="Close modal"
-                className="min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#17171C] cursor-pointer"
+                className="min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <form onSubmit={handleImportCatalogSubmit} className="p-5 space-y-3.5 overflow-y-auto overscroll-contain-sheet">
-              <p className="text-[12px] text-[#A1A1AA] leading-relaxed">
+              <p className="text-[12px] text-[var(--ink-secondary)] leading-relaxed">
                 Paste a JSON array of habits (min 3). Required keys per item:{' '}
-                <span className="num text-[#FAFAFA]">id, pillar, tier (1 to 4), name, actionSpec</span>.
-                Optional: <span className="num text-[#FAFAFA]">timeNeeded, timeWindow, coreBenefit, fixesProblem, contextTag</span>.
-                Omitted <span className="num text-[#FAFAFA]">timeWindow</span> defaults to <span className="num text-[#FAFAFA]">anytime</span>.
+                <span className="num text-[var(--ink)]">id, pillar, tier (1 to 4), name, actionSpec</span>.
+                Optional: <span className="num text-[var(--ink)]">timeNeeded, timeWindow, coreBenefit, fixesProblem, contextTag</span>.
+                Omitted <span className="num text-[var(--ink)]">timeWindow</span> defaults to <span className="num text-[var(--ink)]">anytime</span>.
               </p>
 
               <textarea
@@ -470,11 +712,11 @@ export function SettingsView({
                 value={catalogJson}
                 onChange={(e) => setCatalogJson(e.target.value)}
                 placeholder={`[\n  {\n    "id": "H001",\n    "pillar": "Body & Energy",\n    "tier": 1,\n    "name": "Morning Water Glass",\n    "actionSpec": "Drink one glass of water on wake.",\n    "timeNeeded": "1 min",\n    "timeWindow": "morning"\n  }\n]`}
-                className="num w-full rounded-xl border border-white/[0.08] bg-[#17171C] p-3.5 text-[12px] text-[#FAFAFA] placeholder-[#71717A] focus:outline-none focus:border-white/[0.24] resize-none"
+                className="calm-input num w-full rounded-xl p-3.5 text-[12px] resize-none"
               />
 
               {catalogError && (
-                <p role="alert" className="text-[12px] font-medium text-[#FB7185]">
+                <p role="alert" className="text-[12px] font-medium text-[var(--terracotta)]">
                   {catalogError}
                 </p>
               )}
@@ -483,15 +725,15 @@ export function SettingsView({
                 <button
                   type="button"
                   onClick={() => setCatalogModalOpen(false)}
-                  className="min-h-[44px] px-4 py-2 rounded-xl border border-white/[0.1] bg-[#17171C] text-[13px] font-medium text-[#FAFAFA] hover:bg-[#1C1C22] active:scale-[0.97] cursor-pointer"
+                  className="min-h-[44px] px-4 py-2 rounded-xl calm-btn-secondary text-[13px] font-medium cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#FAFAFA] hover:bg-[#E4E4E7] active:scale-[0.97] text-[13px] font-semibold text-[#09090B] cursor-pointer"
+                  className="min-h-[44px] px-4 py-2 rounded-xl calm-btn-primary text-[13px] font-semibold cursor-pointer"
                 >
-                  Validate & Replace Catalog
+                  Validate &amp; Replace Catalog
                 </button>
               </div>
             </form>

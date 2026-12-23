@@ -1,11 +1,10 @@
-import { memo, useMemo } from 'react';
-import { Flame, Shield } from 'lucide-react';
-import {
-  formatEloDisplay,
-  isProvisional,
-  MAX_FREEZES,
-} from '../engine/eloEngine';
-import type { EloHistoryPoint } from '../types';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Flame, Shield } from 'lucide-react';
+import { addDays, isProvisional, MAX_FREEZES } from '../engine/eloEngine';
+import { useTiltPress } from '../hooks/useTiltPress';
+import type { DayHistoryEntry } from '../types';
+import { RollingScore } from './RollingScore';
+import { SaveShieldRow } from './SaveShieldRow';
 
 interface TelemetryHeroProps {
   elo: number;
@@ -14,87 +13,227 @@ interface TelemetryHeroProps {
   freezes: number;
   daysElapsed: number;
   isWarmupDay: boolean;
-  eloSeries: EloHistoryPoint[];
+  activeCount: number;
+  doneCount: number;
+  todayDate: string;
+  history: DayHistoryEntry[];
+  /** Increments strictly when a direct user tap modifies the score (suppresses roll on load/import). */
+  scoreActionSeq: number;
+  /** Increments strictly when a direct user tap raises completed main habits today 0 -> 1. */
+  firstHabitPulseSeq: number;
 }
 
-const MicroSparkline = memo(function MicroSparkline({
-  points,
-  currentElo,
+const SegmentedDailyRing = memo(function SegmentedDailyRing({
+  done,
+  total,
 }: {
-  points: EloHistoryPoint[];
-  currentElo: number;
+  done: number;
+  total: number;
 }) {
-  const pathData = useMemo(() => {
-    const vals = points.slice(-11).map((p) => p.elo);
-    const last = vals[vals.length - 1];
-    if (last === undefined || last !== currentElo) {
-      vals.push(currentElo);
-    }
-    if (vals.length === 1) {
-      vals.push(vals[0]);
-    }
+  const safeTotal = Math.max(1, total);
+  const clampedDone = Math.max(0, Math.min(safeTotal, done));
+  const allDone = total > 0 && clampedDone >= safeTotal;
 
-    const w = 132;
-    const h = 42;
-    const pad = 4;
-    const minV = Math.min(...vals);
-    const maxV = Math.max(...vals);
-    const range = Math.max(10, maxV - minV);
-
-    const coords = vals.map((v, idx) => {
-      const x = pad + (idx / (vals.length - 1)) * (w - pad * 2);
-      const y = pad + (h - pad * 2) - ((v - minV) / range) * (h - pad * 2);
-      return { x, y };
-    });
-
-    let line = `M ${coords[0].x.toFixed(1)} ${coords[0].y.toFixed(1)}`;
-    for (let i = 1; i < coords.length; i++) {
-      const prev = coords[i - 1];
-      const curr = coords[i];
-      const cx = (prev.x + curr.x) / 2;
-      line += ` C ${cx.toFixed(1)} ${prev.y.toFixed(1)}, ${cx.toFixed(1)} ${curr.y.toFixed(1)}, ${curr.x.toFixed(1)} ${curr.y.toFixed(1)}`;
-    }
-    const lastPt = coords[coords.length - 1];
-    const firstPt = coords[0];
-    const area = `${line} L ${lastPt.x.toFixed(1)} ${h} L ${firstPt.x.toFixed(1)} ${h} Z`;
-    const trendUp = vals[vals.length - 1] >= vals[0];
-    return { line, area, lastPt, trendUp, w, h };
-  }, [points, currentElo]);
-
-  const strokeColor = pathData.trendUp ? '#10B981' : '#F43F5E';
+  const size = 116;
+  const cx = size / 2;
+  const cy = size / 2;
+  const r = 46;
+  const circumference = 2 * Math.PI * r;
+  const gap = safeTotal === 1 ? 0 : safeTotal >= 5 ? 11 : 13;
+  const segLen = Math.max(4, (circumference - gap * safeTotal) / safeTotal);
 
   return (
-    <svg
-      width={pathData.w}
-      height={pathData.h}
-      viewBox={`0 0 ${pathData.w} ${pathData.h}`}
-      fill="none"
-      aria-hidden="true"
-      className="shrink-0 overflow-visible"
+    <div
+      data-testid="daily-progress-ring"
+      className="relative w-[96px] h-[96px] sm:w-[116px] sm:h-[116px] shrink-0 select-none"
+      role="img"
+      aria-label={`${clampedDone} of ${safeTotal} tasks done today`}
     >
-      <defs>
-        <linearGradient id="eloSparkFill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={strokeColor} stopOpacity="0.24" />
-          <stop offset="100%" stopColor={strokeColor} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={pathData.area} fill="url(#eloSparkFill)" />
-      <path
-        d={pathData.line}
-        stroke={strokeColor}
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <circle
-        cx={pathData.lastPt.x}
-        cy={pathData.lastPt.y}
-        r="3"
-        fill={strokeColor}
-        stroke="#111114"
-        strokeWidth="1.5"
-      />
-    </svg>
+      <svg
+        viewBox={`0 0 ${size} ${size}`}
+        fill="none"
+        className="w-full h-full block"
+        aria-hidden="true"
+      >
+        {Array.from({ length: safeTotal }).map((_, idx) => {
+          const filled = idx < clampedDone;
+          const angle = -90 + (idx * 360) / safeTotal;
+          return (
+            <g key={idx} transform={`rotate(${angle.toFixed(2)} ${cx} ${cy})`}>
+              <circle
+                cx={cx}
+                cy={cy}
+                r={r}
+                stroke="var(--ring-track)"
+                strokeWidth="7"
+                strokeLinecap="round"
+                strokeDasharray={`${segLen.toFixed(2)} ${circumference.toFixed(2)}`}
+                strokeDashoffset="0"
+              />
+              <circle
+                cx={cx}
+                cy={cy}
+                r={r}
+                stroke="var(--sage)"
+                strokeWidth="7"
+                strokeLinecap="round"
+                strokeDasharray={`${segLen.toFixed(2)} ${circumference.toFixed(2)}`}
+                strokeDashoffset={filled ? '0' : segLen.toFixed(2)}
+                strokeOpacity={filled ? 1 : 0}
+                style={{
+                  transition:
+                    'stroke-dashoffset 460ms cubic-bezier(0.22, 1, 0.36, 1), stroke-opacity 220ms ease',
+                }}
+              />
+            </g>
+          );
+        })}
+      </svg>
+
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+        {allDone ? (
+          <Check
+            className="w-7 h-7 sm:w-8 sm:h-8 text-[var(--sage)]"
+            strokeWidth={2.5}
+            aria-hidden="true"
+          />
+        ) : (
+          <span
+            data-testid="daily-ring-count"
+            className="num text-[20px] sm:text-[24px] font-semibold tracking-[-0.03em] text-[var(--ink)] leading-none"
+          >
+            {clampedDone}/{safeTotal}
+          </span>
+        )}
+        <span className="text-[9px] sm:text-[10px] font-semibold tracking-[0.12em] uppercase text-[var(--ink-muted)] mt-1 leading-none">
+          Today
+        </span>
+      </div>
+    </div>
+  );
+});
+
+const SevenDayRhythmStrip = memo(function SevenDayRhythmStrip({
+  todayDate,
+  history,
+  isTodayConsistent,
+}: {
+  todayDate: string;
+  history: DayHistoryEntry[];
+  isTodayConsistent: boolean;
+}) {
+  const days = useMemo(() => {
+    const byDate = new Map<string, DayHistoryEntry>();
+    for (const h of history) {
+      byDate.set(h.date, h);
+    }
+
+    const list: {
+      date: string;
+      letter: string;
+      isToday: boolean;
+      status: 'consistent' | 'save' | 'warmup' | 'inn' | 'missed' | 'pending' | 'empty';
+      label: string;
+    }[] = [];
+
+    for (let i = 6; i >= 0; i--) {
+      const date = addDays(todayDate, -i);
+      const parts = date.split('-').map(Number);
+      const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+      const letter = dt.toLocaleDateString('en-US', { weekday: 'narrow' });
+      const isToday = i === 0;
+
+      if (isToday) {
+        list.push({
+          date,
+          letter,
+          isToday: true,
+          status: isTodayConsistent ? 'consistent' : 'pending',
+          label: isTodayConsistent ? `${date}: Done today` : `${date}: Today pending`,
+        });
+      } else {
+        const entry = byDate.get(date);
+        const status =
+          entry?.outcome === 'consistent'
+            ? 'consistent'
+            : entry?.outcome === 'freeze'
+            ? 'save'
+            : entry?.outcome === 'inn'
+            ? 'inn'
+            : entry?.outcome === 'warmup'
+            ? 'warmup'
+            : entry?.outcome === 'missed'
+            ? 'missed'
+            : 'empty';
+        const label =
+          status === 'consistent'
+            ? `${date}: Consistent`
+            : status === 'save'
+            ? `${date}: Save used`
+            : status === 'inn'
+            ? `${date}: Rest day`
+            : status === 'warmup'
+            ? `${date}: First day`
+            : status === 'missed'
+            ? `${date}: Missed`
+            : `${date}: No entry`;
+        list.push({ date, letter, isToday: false, status, label });
+      }
+    }
+    return list;
+  }, [todayDate, history, isTodayConsistent]);
+
+  return (
+    <div
+      data-testid="rhythm-strip-7d"
+      aria-label="Last 7 days rhythm"
+      className="obsidian-card rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3 flex items-center justify-between gap-2"
+    >
+      <span className="text-[11px] font-medium tracking-[0.06em] uppercase text-[var(--ink-muted)] whitespace-nowrap shrink-0">
+        7-day rhythm
+      </span>
+
+      <div className="flex items-center gap-2 sm:gap-3">
+        {days.map((d) => {
+          const dotClass =
+            d.status === 'consistent'
+              ? 'bg-[var(--sage)] border-[var(--sage)]'
+              : d.status === 'save'
+              ? 'bg-[var(--slate)] border-[var(--slate)]'
+              : d.status === 'inn'
+              ? 'bg-[var(--amber-soft)] border-[var(--amber-border)]'
+              : d.status === 'warmup'
+              ? 'bg-[var(--slate-soft)] border-[var(--slate-border)]'
+              : d.status === 'missed'
+              ? 'bg-[var(--terracotta)] border-[var(--terracotta)]'
+              : d.status === 'pending'
+              ? 'bg-[var(--sage-soft)] border-[var(--ink-secondary)]'
+              : 'bg-[var(--elevated)] border-[var(--border)]';
+
+          return (
+            <div
+              key={d.date}
+              title={d.label}
+              aria-label={d.label}
+              data-today={d.isToday ? 'true' : undefined}
+              data-status={d.status}
+              className="flex flex-col items-center gap-1"
+            >
+              <span
+                className={`w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full border transition-colors duration-200 ${dotClass}`}
+              />
+              <span
+                className={`num text-[10px] leading-none ${
+                  d.isToday ? 'text-[var(--ink)] font-semibold' : 'text-[var(--ink-muted)]'
+                }`}
+              >
+                {d.letter}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 });
 
@@ -105,160 +244,190 @@ export const TelemetryHero = memo(function TelemetryHero({
   freezes,
   daysElapsed,
   isWarmupDay,
-  eloSeries,
+  activeCount,
+  doneCount,
+  todayDate,
+  history,
+  scoreActionSeq,
+  firstHabitPulseSeq,
 }: TelemetryHeroProps) {
   const provisional = isProvisional(daysElapsed);
-  const eloText = formatEloDisplay(elo, daysElapsed);
-  const calibrationDay = Math.min(7, daysElapsed + 1);
+  const leftCount = Math.max(0, activeCount - doneCount);
+  const allDone = activeCount > 0 && doneCount >= activeCount;
+
+  const statusLine = allDone
+    ? 'Goal met — close this tab and live offline.'
+    : doneCount >= 1
+    ? `Today is secured. ${leftCount} left to finish.`
+    : 'Complete 1 task to keep today moving.';
+
+  const heroTilt = useTiltPress<HTMLDivElement>(1.8, 2);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [pulsing, setPulsing] = useState(false);
+  const prevPulseSeqRef = useRef(firstHabitPulseSeq);
+  const pulseTimerRef = useRef<number | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pulseTimerRef.current !== null) window.clearTimeout(pulseTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (firstHabitPulseSeq === prevPulseSeqRef.current || firstHabitPulseSeq === 0) return;
+    prevPulseSeqRef.current = firstHabitPulseSeq;
+    setPulsing(true);
+    if (pulseTimerRef.current !== null) window.clearTimeout(pulseTimerRef.current);
+    pulseTimerRef.current = window.setTimeout(() => {
+      setPulsing(false);
+      pulseTimerRef.current = null;
+    }, 580);
+  }, [firstHabitPulseSeq]);
+
+  useEffect(() => {
+    if (!infoOpen) return;
+    const onOutside = (e: PointerEvent) => {
+      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
+        setInfoOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onOutside);
+    return () => document.removeEventListener('pointerdown', onOutside);
+  }, [infoOpen]);
 
   return (
-    <section
-      aria-label="Current rating telemetry"
-      className="grid grid-cols-1 lg:grid-cols-12 gap-3"
-    >
-      {/* Primary Rating Card (ultra-clean: no Honor, no K= jargon) */}
-      <div className="lg:col-span-7 obsidian-hero-glow rounded-2xl p-5 flex flex-col justify-between gap-4 min-h-[144px]">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[12px] font-medium text-[#A1A1AA]">
-              Rating
-            </span>
-            {isWarmupDay ? (
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-[#38BDF8]/25 bg-[#38BDF8]/12 text-[11px] font-medium text-[#7DD3FC]">
-                Warmup
-              </span>
-            ) : provisional ? (
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-[#F59E0B]/25 bg-[#F59E0B]/12 text-[11px] font-medium text-[#FBBF24]">
-                Calibrating
-              </span>
-            ) : null}
-          </div>
+    <section aria-label="Today summary" className="space-y-2.5">
+      {/* Unified Calm Hero Card */}
+      <div
+        {...heroTilt.tiltProps}
+        className="obsidian-hero-glow tilt-card rounded-[20px] p-3.5 sm:p-6 space-y-3 sm:space-y-5"
+      >
+        <div className="tilt-glint" aria-hidden="true" />
+        <div
+          aria-hidden="true"
+          data-testid="first-habit-pulse"
+          className={`first-habit-pulse-overlay ${pulsing ? 'is-pulsing' : ''}`}
+        />
 
-          {todayDelta !== 0 && (
-            <span
-              className={`num inline-flex items-center px-2.5 py-0.5 rounded-full border text-[12px] font-semibold whitespace-nowrap ${
-                todayDelta > 0
-                  ? 'border-[#10B981]/25 bg-[#10B981]/12 text-[#34D399]'
-                  : 'border-[#F43F5E]/25 bg-[#F43F5E]/12 text-[#FB7185]'
+        {/* Top Row: Score + Inline Coaching (Left) | Segmented Daily Ring (Right) */}
+        <div className="relative z-[1] flex items-center justify-between gap-4">
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[12px] font-medium text-[var(--ink-secondary)]">Rating</span>
+
+              {isWarmupDay ? (
+                <span className="text-[11px] font-medium text-[var(--slate)]">
+                  · First day
+                </span>
+              ) : provisional ? (
+                <span className="text-[11px] font-medium text-[var(--amber)]">
+                  · Adjusting
+                </span>
+              ) : null}
+
+              {todayDelta !== 0 && (
+                <span
+                  className={`num inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${
+                    todayDelta > 0
+                      ? 'bg-[var(--sage-soft)] text-[var(--sage)]'
+                      : 'bg-[var(--terracotta-soft)] text-[var(--terracotta)]'
+                  }`}
+                >
+                  {todayDelta > 0 ? `+${todayDelta}` : todayDelta}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-start gap-2" data-testid="hud-elo">
+              <RollingScore
+                rating={elo}
+                allowRoll={scoreActionSeq > 0}
+                className="text-[44px] sm:text-[54px] font-semibold tracking-[-0.04em] text-[var(--ink)] leading-none"
+              />
+              {provisional && (
+                <div ref={popoverRef} className="relative self-start mt-1">
+                  <button
+                    type="button"
+                    aria-label="What does the question mark mean?"
+                    aria-expanded={infoOpen}
+                    data-testid="rating-info-btn"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={() => setInfoOpen((prev) => !prev)}
+                    className="w-6 h-6 rounded-full border border-[var(--border-strong)] bg-[var(--elevated)] hover:bg-[var(--surface-hover)] text-[12px] font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink)] flex items-center justify-center transition-colors duration-150 cursor-pointer"
+                  >
+                    ?
+                  </button>
+                  {infoOpen && (
+                    <div
+                      role="note"
+                      data-testid="rating-info-popover"
+                      className="absolute top-8 left-0 z-30 w-[224px] max-w-[min(240px,calc(100vw-48px))] rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-3 text-[12px] text-[var(--ink-secondary)] leading-snug shadow-[var(--shadow-modal)]"
+                    >
+                      Still adjusting during your first week so your rating settles fast.
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <p
+              data-testid="hero-coaching-line"
+              className={`text-[13px] leading-snug max-w-[38ch] ${
+                allDone ? 'text-[var(--sage)] font-medium' : 'text-[var(--ink-secondary)]'
               }`}
             >
-              {todayDelta > 0 ? `+${todayDelta}` : todayDelta} today
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <div
-              data-testid="hud-elo"
-              className="num text-[44px] sm:text-[54px] font-semibold tracking-[-0.03em] text-[#FAFAFA] leading-none"
-            >
-              {eloText}
-            </div>
-
-            {provisional ? (
-              <div className="flex items-center gap-2 mt-3">
-                <div
-                  className="flex items-center gap-1"
-                  aria-label={`Calibration day ${calibrationDay} of 7`}
-                >
-                  {Array.from({ length: 7 }).map((_, idx) => {
-                    const filled = idx < daysElapsed;
-                    const current = idx === daysElapsed && !isWarmupDay;
-                    return (
-                      <span
-                        key={idx}
-                        className={`h-1.5 rounded-full transition-colors ${
-                          filled
-                            ? 'w-3 bg-[#10B981]'
-                            : current
-                            ? 'w-3 bg-[#F59E0B]'
-                            : 'w-1.5 bg-white/[0.14]'
-                        }`}
-                      />
-                    );
-                  })}
-                </div>
-                <span className="num text-[11px] text-[#71717A]">
-                  {isWarmupDay ? 'Day 0 of 7' : `Day ${calibrationDay} of 7`}
-                </span>
-              </div>
-            ) : (
-              <p className="text-[12px] text-[#71717A] mt-2.5">
-                Active rating
-              </p>
-            )}
-          </div>
-
-          <div className="pb-1">
-            <MicroSparkline points={eloSeries} currentElo={elo} />
-          </div>
-        </div>
-      </div>
-
-      {/* 2 Clean Stat Tiles: Streak & Saves */}
-      <div className="lg:col-span-5 grid grid-cols-2 gap-3">
-        {/* Streak Tile */}
-        <div className="obsidian-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[12px] font-medium text-[#A1A1AA]">
-              Streak
-            </span>
-            <span className="w-7 h-7 rounded-lg bg-[#F59E0B]/12 border border-[#F59E0B]/20 flex items-center justify-center shrink-0">
-              <Flame className="w-3.5 h-3.5 text-[#F59E0B]" strokeWidth={2.1} aria-hidden="true" />
-            </span>
-          </div>
-
-          <div>
-            <div
-              data-testid="hud-streak"
-              className="num text-[28px] sm:text-[32px] font-semibold tracking-[-0.03em] text-[#FAFAFA] leading-none"
-            >
-              {streak}d
-            </div>
-            <p className="text-[11px] text-[#71717A] mt-2 leading-none">
-              {streak >= 7 ? 'Bonus save active' : `${7 - (streak % 7)}d to +1 save`}
+              {statusLine}
             </p>
           </div>
+
+          <SegmentedDailyRing done={doneCount} total={activeCount} />
         </div>
 
-        {/* Saves Tile (5 crisp Ice Sky pips) */}
-        <div className="obsidian-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[12px] font-medium text-[#A1A1AA]">
-              Saves
+        {/* Integrated Compact Bottom Telemetry Strip (Streak Left | 5 Save Shields Right) */}
+        <div className="relative z-[1] pt-3 sm:pt-3.5 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-8 h-8 rounded-lg bg-[var(--amber-soft)] flex items-center justify-center shrink-0">
+              <Flame className="w-4 h-4 text-[var(--amber)]" strokeWidth={2.1} aria-hidden="true" />
             </span>
-            <span className="w-7 h-7 rounded-lg bg-[#38BDF8]/12 border border-[#38BDF8]/20 flex items-center justify-center shrink-0">
-              <Shield className="w-3.5 h-3.5 text-[#38BDF8]" strokeWidth={2} aria-hidden="true" />
-            </span>
+            <div className="min-w-0">
+              <div
+                data-testid="hud-streak"
+                className="num text-[14px] sm:text-[15px] font-semibold text-[var(--ink)] leading-tight whitespace-nowrap"
+              >
+                {streak}d streak
+              </div>
+              <div className="text-[11px] text-[var(--ink-muted)] leading-tight mt-0.5 whitespace-nowrap">
+                {streak >= 7 ? 'Bonus save active' : `${7 - (streak % 7)}d to +1 save`}
+              </div>
+            </div>
           </div>
 
-          <div className="space-y-3">
-            <div
-              data-testid="hud-freezes"
-              className="num text-[28px] sm:text-[32px] font-semibold tracking-[-0.03em] text-[#FAFAFA] leading-none"
-            >
-              {freezes}/{MAX_FREEZES}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="hidden sm:flex items-center gap-1.5 text-[11px] font-medium text-[var(--ink-secondary)] whitespace-nowrap">
+              <Shield className="w-3.5 h-3.5 text-[var(--slate)]" strokeWidth={2} aria-hidden="true" />
+              <span>Saves</span>
+              <span data-testid="hud-freezes" className="num font-semibold text-[var(--ink)]">
+                {freezes}/{MAX_FREEZES}
+              </span>
             </div>
-            <div
-              className="grid grid-cols-5 gap-1.5"
-              aria-label={`${freezes} of ${MAX_FREEZES} saves remaining`}
-            >
-              {Array.from({ length: MAX_FREEZES }).map((_, idx) => {
-                const available = idx < freezes;
-                return (
-                  <span
-                    key={idx}
-                    className={`h-1.5 rounded-full transition-colors duration-150 ${
-                      available ? 'bg-[#38BDF8]' : 'bg-[#1C1C22]'
-                    }`}
-                  />
-                );
-              })}
+
+            <div className="flex items-center gap-2">
+              <SaveShieldRow saves={freezes} max={MAX_FREEZES} interactive />
+              <span className="sm:hidden num text-[12px] font-semibold text-[var(--ink-secondary)] whitespace-nowrap">
+                {freezes}/{MAX_FREEZES}
+              </span>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Slim 7-Day Rhythm Strip */}
+      <SevenDayRhythmStrip
+        todayDate={todayDate}
+        history={history}
+        isTodayConsistent={doneCount >= 1}
+      />
     </section>
   );
 });

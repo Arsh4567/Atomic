@@ -1,0 +1,184 @@
+/* ============================================================================
+   EloHabit v2 — Circadian Calm Technology Design Tokens
+   WCAG 2.1 AA/AAA semantic palette for 3 themes:
+     - daylight: Daylight Calm (warm paper canvas, high-contrast ink)
+     - dusk:     Phase-3 Dusk (melatonin-safe low-blue dark)
+     - monk:     Monk Mode (zero-dopamine grayscale)
+   ============================================================================ */
+
+:root,
+html[data-theme='daylight'] {
+  color-scheme: light;
+
+  /* Core surfaces */
+  --canvas: #F6F4EF;
+  --surface: #FFFFFF;
+  --elevated: #ECE8DF;
+  --surface-hover: #E3DED3;
+  --surface-glass: #F6F4EF;
+  --dock-surface: #FFFFFF;
+  --inset-well: #EFECE5;
+
+  /* Ink & typography */
+  --ink: #1C1B18;
+  --ink-secondary: #545149;
+  --ink-muted: #66625A;
+  --ink-on-accent: #FAF9F6;
+  --ink-on-primary: #F6F4EF;
+
+  /* Borders & dividers */
+  --border: rgba(28, 27, 24, 0.10);
+  --border-strong: rgba(28, 27, 24, 0.18);
+  --border-subtle: rgba(28, 27, 24, 0.06);
+  --rail-line: rgba(28, 27, 24, 0.12);
+
+  /* Semantic accents (AA/AAA verified on --canvas and --surface) */
+  --sage: #2E5E4E;
+  --sage-strong: #23493C;
+  --sage-soft: rgba(46, 94, 78, 0.11);
+  --sage-border: rgba(46, 94, 78, 0.28);
+
+  --amber: #9A5B13;
+  --amber-soft: rgba(154, 91, 19, 0.11);
+  --amber-border: rgba(154, 91, 19, 0.28);
+
+  --slate: #3B526B;
+  --slate-soft: rgba(59, 82, 107, 0.11);
+  --slate-border: rgba(59, 82, 107, 0.26);
+
+  --terracotta: #A13D2D;
+  --terracotta-strong: #873224;
+  --terracotta-soft: rgba(161, 61, 45, 0.10);
+  --terracotta-border: rgba(161, 61, 45, 0.30);
+
+  /* Primary solid action */
+  --btn-primary-bg: #1C1B18;
+  --btn-primary-bg-hover: #2E2C27;
+  --btn-primary-fg: #F6F4EF;
+
+  /* Ambient glow & elevation */
+  --ambient-tint: rgba(46, 94, 78, 0.06);
+  --ambient-complete: rgba(46, 94, 78, 0.09);
+  --shadow-card: 0 1px 2px rgba(28, 27, 24, 0.05), 0 4px 16px rgba(28, 27, 24, 0.04);
+  --shadow-dock: 0 8px 28px rgba(28, 27, 24, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  --shadow-modal: 0 20px 56px rgba(28, 27, 24, 0.18);
+  --backdrop-scrim: rgba(28, 27, 24, 0.42);
+  --ring-track: rgba(28, 27, 24, 0.10);
+  --glint-color: rgba(28, 27, 24, 0.05);
+  --grain-opacity: 0.022;
+}
+
+html[data-theme='dusk'] {
+  color-scheme: dark;
+
+  --canvas: #121311;
+  --surface: #1B1D1A;
+  --elevated: #252823;
+  --surface-hover: #2E322C;
+  --surface-glass: #121311;
+  --dock-surface: #1B1D1A;
+  --inset-well: #151714;
+
+  --ink: #EFECE4;
+  --ink-secondary: #A8A498;
+  --ink-muted: #938F84;
+  --ink-on-accent: #121311;
+  --ink-on-primary: #121311;
+
+  --border: rgba(239, 236, 228, 0.09);
+  --border-strong: rgba(239, 236, 228, 0.16);
+  --border-subtle: rgba(239, 236, 228, 0.05);
+  --rail-line: rgba(239, 236, 228, 0.10);
+
+  --sage: #7DB89E;
+  --sage-strong: #94C9B1;
+  --sage-soft: rgba(125, 184, 158, 0.14);
+  --sage-border: rgba(125, 184, 158, 0.32);
+
+  --amber: #E0A458;
+  --amber-soft: rgba(224, 164, 88, 0.13);
+  --amber-border: rgba(224, 164, 88, 0.30);
+
+  --slate: #89A9C7;
+  --slate-soft: rgba(137, 169, 199, 0.14);
+  --slate-border: rgba(137, 169, 199, 0.30);
+
+  --terracotta: #E07A68;
+  --terracotta-strong: #EC9383;
+  --terracotta-soft: rgba(224, 122, 104, 0.13);
+  --terracotta-border: rgba(224, 122, 104, 0.32);
+
+  --btn-primary-bg: #EFECE4;
+  --btn-primary-bg-hover: #FFFFFF;
+  --btn-primary-fg: #121311;
+
+  --ambient-tint: rgba(224, 164, 88, 0.06);
+  --ambient-complete: rgba(125, 184, 158, 0.09);
+  --shadow-card: inset 0 1px 0 0 rgba(239, 236, 228, 0.06);
+  --shadow-dock: 0 14px 36px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(239, 236, 228, 0.07);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.65);
+  --backdrop-scrim: rgba(0, 0, 0, 0.68);
+  --ring-track: rgba(239, 236, 228, 0.10);
+  --glint-color: rgba(239, 236, 228, 0.07);
+  --grain-opacity: 0.03;
+}
+
+html[data-theme='monk'] {
+  color-scheme: dark;
+
+  --canvas: #141414;
+  --surface: #1F1F1F;
+  --elevated: #2A2A2A;
+  --surface-hover: #333333;
+  --surface-glass: #141414;
+  --dock-surface: #1F1F1F;
+  --inset-well: #181818;
+
+  --ink: #EDEDED;
+  --ink-secondary: #A3A3A3;
+  --ink-muted: #929292;
+  --ink-on-accent: #141414;
+  --ink-on-primary: #141414;
+
+  --border: rgba(237, 237, 237, 0.10);
+  --border-strong: rgba(237, 237, 237, 0.20);
+  --border-subtle: rgba(237, 237, 237, 0.06);
+  --rail-line: rgba(237, 237, 237, 0.12);
+
+  --sage: #D4D4D4;
+  --sage-strong: #EDEDED;
+  --sage-soft: rgba(212, 212, 212, 0.12);
+  --sage-border: rgba(212, 212, 212, 0.30);
+
+  --amber: #BDBDBD;
+  --amber-soft: rgba(189, 189, 189, 0.12);
+  --amber-border: rgba(189, 189, 189, 0.28);
+
+  --slate: #C7C7C7;
+  --slate-soft: rgba(199, 199, 199, 0.12);
+  --slate-border: rgba(199, 199, 199, 0.28);
+
+  --terracotta: #E0E0E0;
+  --terracotta-strong: #FFFFFF;
+  --terracotta-soft: rgba(224, 224, 224, 0.12);
+  --terracotta-border: rgba(224, 224, 224, 0.32);
+
+  --btn-primary-bg: #EDEDED;
+  --btn-primary-bg-hover: #FFFFFF;
+  --btn-primary-fg: #141414;
+
+  --ambient-tint: rgba(255, 255, 255, 0.025);
+  --ambient-complete: rgba(255, 255, 255, 0.05);
+  --shadow-card: inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
+  --shadow-dock: 0 12px 32px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.72);
+  --backdrop-scrim: rgba(0, 0, 0, 0.72);
+  --ring-track: rgba(237, 237, 237, 0.12);
+  --glint-color: rgba(255, 255, 255, 0.06);
+  --grain-opacity: 0.025;
+}
+
+/* Optional pure grayscale desaturation for Monk Mode content (keeps fixed bars stable) */
+html[data-theme='monk'] .monk-desaturate {
+  filter: grayscale(1);
+}
