@@ -1,79 +1,174 @@
-import { useMemo, useState } from 'react';
-import { ArrowLeftRight, Plus, Trash2, X } from 'lucide-react';
+import React, { memo, useDeferredValue, useMemo, useState } from 'react';
+import { ArrowLeftRight, Plus, Search, Trash2, X } from 'lucide-react';
 import { HABIT_PILLARS } from '../data/habitsCatalog';
-import { addDays, calculateHabitEloGain, formatEloDisplay, getKFactor } from '../engine/eloEngine';
-import type { DayHistoryEntry, Habit, HabitPillar, HabitTier, UserState } from '../types';
+import {
+  addDays,
+  calculateHabitEloGain,
+  formatEloDisplay,
+  getKFactor,
+} from '../engine/eloEngine';
+import type {
+  DayHistoryEntry,
+  EloHistoryPoint,
+  Habit,
+  HabitPillar,
+  HabitTier,
+  UserState,
+} from '../types';
+import { formatCompactTime, PillarBadge, WindowBadge } from './habitVisuals';
 
 interface ProgressViewProps {
   state: UserState;
+  habitMap: Map<string, Habit>;
   onSwapHabit: (oldId: string, newId: string) => void;
   onAddHabit: (habitId: string) => void;
   onRemoveHabit: (habitId: string) => void;
 }
 
-function EloLineChart({ points, currentElo }: { points: { date: string; elo: number }[]; currentElo: number }) {
-  const series = useMemo(() => {
-    const combined = [...points];
+const EloChart = memo(function EloChart({
+  points,
+  currentElo,
+}: {
+  points: EloHistoryPoint[];
+  currentElo: number;
+}) {
+  const [activeIdx, setActiveIdx] = useState<number | null>(null);
+
+  const chart = useMemo(() => {
+    const combined: { date: string; elo: number; delta: number }[] = [];
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i];
+      const prevElo = i === 0 ? p.elo : points[i - 1].elo;
+      combined.push({ date: p.date, elo: p.elo, delta: p.elo - prevElo });
+    }
     const last = combined[combined.length - 1];
     if (!last || last.elo !== currentElo) {
-      combined.push({ date: 'Now', elo: currentElo });
+      const prevElo = last ? last.elo : currentElo;
+      combined.push({ date: 'Now', elo: currentElo, delta: currentElo - prevElo });
     }
-    return combined;
+
+    const width = 640;
+    const height = 212;
+    const padLeft = 46;
+    const padRight = 18;
+    const padTop = 22;
+    const padBottom = 30;
+    const innerW = width - padLeft - padRight;
+    const innerH = height - padTop - padBottom;
+
+    const elos = combined.map((p) => p.elo);
+    const rawMin = Math.min(...elos);
+    const rawMax = Math.max(...elos);
+    const span = Math.max(40, rawMax - rawMin);
+    const minVal = Math.floor((rawMin - span * 0.18) / 10) * 10;
+    const maxVal = Math.ceil((rawMax + span * 0.18) / 10) * 10;
+    const range = Math.max(10, maxVal - minVal);
+
+    const coords = combined.map((p, i) => {
+      const x =
+        combined.length <= 1
+          ? padLeft + innerW / 2
+          : padLeft + (i / (combined.length - 1)) * innerW;
+      const y = padTop + innerH - ((p.elo - minVal) / range) * innerH;
+      return { ...p, x, y };
+    });
+
+    let lineD = `M ${coords[0].x.toFixed(1)} ${coords[0].y.toFixed(1)}`;
+    for (let i = 1; i < coords.length; i++) {
+      const prev = coords[i - 1];
+      const curr = coords[i];
+      const cx = (prev.x + curr.x) / 2;
+      lineD += ` C ${cx.toFixed(1)} ${prev.y.toFixed(1)}, ${cx.toFixed(1)} ${curr.y.toFixed(1)}, ${curr.x.toFixed(1)} ${curr.y.toFixed(1)}`;
+    }
+
+    const first = coords[0];
+    const lastPt = coords[coords.length - 1];
+    const areaD = `${lineD} L ${lastPt.x.toFixed(1)} ${(padTop + innerH).toFixed(1)} L ${first.x.toFixed(1)} ${(padTop + innerH).toFixed(1)} Z`;
+
+    const ticks = [maxVal, Math.round((maxVal + minVal) / 2), minVal];
+    return { coords, lineD, areaD, ticks, width, height, padLeft, padRight, padTop, padBottom, innerW, innerH, rawMin, rawMax };
   }, [points, currentElo]);
 
-  const width = 640;
-  const height = 180;
-  const padLeft = 44;
-  const padRight = 16;
-  const padTop = 16;
-  const padBottom = 26;
-  const innerW = width - padLeft - padRight;
-  const innerH = height - padTop - padBottom;
+  function handlePointerMove(e: React.PointerEvent<SVGSVGElement>) {
+    if (chart.coords.length === 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const relX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * chart.width;
+    let closest = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < chart.coords.length; i++) {
+      const dist = Math.abs(chart.coords[i].x - relX);
+      if (dist < bestDist) {
+        bestDist = dist;
+        closest = i;
+      }
+    }
+    setActiveIdx(closest);
+  }
 
-  const elos = series.map((p) => p.elo);
-  const rawMin = Math.min(...elos);
-  const rawMax = Math.max(...elos);
-  const span = Math.max(40, rawMax - rawMin);
-  const minVal = Math.floor((rawMin - span * 0.15) / 10) * 10;
-  const maxVal = Math.ceil((rawMax + span * 0.15) / 10) * 10;
-  const range = Math.max(10, maxVal - minVal);
-
-  const getX = (i: number) =>
-    series.length <= 1 ? padLeft + innerW / 2 : padLeft + (i / (series.length - 1)) * innerW;
-  const getY = (val: number) => padTop + innerH - ((val - minVal) / range) * innerH;
-
-  const pathD = series
-    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${getX(i).toFixed(1)} ${getY(p.elo).toFixed(1)}`)
-    .join(' ');
-
-  const ticks = [maxVal, Math.round((maxVal + minVal) / 2), minVal];
-  const lastPoint = series[series.length - 1];
+  const activePoint =
+    activeIdx !== null && chart.coords[activeIdx] ? chart.coords[activeIdx] : null;
+  const lastCoord = chart.coords[chart.coords.length - 1];
+  const firstCoord = chart.coords[0];
 
   return (
-    <div className="w-full overflow-hidden">
+    <div className="relative w-full">
+      {activePoint && (
+        <div
+          className="pointer-events-none absolute top-0 right-0 z-10 inline-flex items-center gap-2 rounded-full border border-white/[0.1] bg-[#17171C] px-3 py-1 text-[11px] shadow-md"
+          role="status"
+        >
+          <span className="num text-[#A1A1AA]">{activePoint.date}</span>
+          <span className="num font-semibold text-[#FAFAFA]">{activePoint.elo}</span>
+          {activePoint.delta !== 0 && (
+            <span
+              className={`num font-semibold ${
+                activePoint.delta > 0 ? 'text-[#10B981]' : 'text-[#F43F5E]'
+              }`}
+            >
+              {activePoint.delta > 0 ? `+${activePoint.delta}` : activePoint.delta}
+            </span>
+          )}
+        </div>
+      )}
+
       <svg
-        viewBox={`0 0 ${width} ${height}`}
-        className="w-full h-auto block"
+        viewBox={`0 0 ${chart.width} ${chart.height}`}
+        className="w-full h-auto block touch-pan-y select-none"
         role="img"
-        aria-label={`Elo history chart ranging from ${rawMin} to ${rawMax}`}
+        aria-label={`Elo history chart ranging from ${chart.rawMin} to ${chart.rawMax}`}
+        onPointerMove={handlePointerMove}
+        onPointerDown={handlePointerMove}
+        onPointerLeave={() => setActiveIdx(null)}
       >
-        {ticks.map((t) => {
-          const y = getY(t);
+        <defs>
+          <linearGradient id="obsidianAreaFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#10B981" stopOpacity="0.28" />
+            <stop offset="100%" stopColor="#10B981" stopOpacity="0.01" />
+          </linearGradient>
+        </defs>
+
+        {chart.ticks.map((t) => {
+          const y =
+            chart.padTop +
+            chart.innerH -
+            ((t - chart.ticks[2]) / Math.max(10, chart.ticks[0] - chart.ticks[2])) *
+              chart.innerH;
           return (
             <g key={t}>
               <line
-                x1={padLeft}
-                x2={width - padRight}
+                x1={chart.padLeft}
+                x2={chart.width - chart.padRight}
                 y1={y}
                 y2={y}
-                stroke="#1E293B"
+                stroke="rgba(255,255,255,0.06)"
+                strokeDasharray="4 4"
                 strokeWidth="1"
               />
               <text
-                x={padLeft - 8}
+                x={chart.padLeft - 10}
                 y={y + 4}
                 textAnchor="end"
-                fill="#64748B"
+                fill="#A1A1AA"
                 fontSize="11"
                 fontFamily="JetBrains Mono, monospace"
               >
@@ -83,235 +178,451 @@ function EloLineChart({ points, currentElo }: { points: { date: string; elo: num
           );
         })}
 
-        {series.length > 1 && (
-          <path
-            d={pathD}
-            fill="none"
-            stroke="#3B82F6"
-            strokeWidth="2"
-            strokeLinejoin="round"
-            strokeLinecap="round"
+        {chart.coords.length > 1 && (
+          <>
+            <path d={chart.areaD} fill="url(#obsidianAreaFill)" />
+            <path
+              d={chart.lineD}
+              fill="none"
+              stroke="#10B981"
+              strokeWidth="2.25"
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+          </>
+        )}
+
+        {activePoint && (
+          <line
+            x1={activePoint.x}
+            x2={activePoint.x}
+            y1={chart.padTop}
+            y2={chart.padTop + chart.innerH}
+            stroke="rgba(255,255,255,0.16)"
+            strokeWidth="1"
+            strokeDasharray="3 3"
           />
         )}
 
-        {series.map((p, i) => {
-          const isLast = i === series.length - 1;
-          return (
-            <circle
-              key={`${p.date}-${i}`}
-              cx={getX(i)}
-              cy={getY(p.elo)}
-              r={isLast ? 4 : 2.5}
-              fill={isLast ? '#3B82F6' : '#0B0F17'}
-              stroke="#3B82F6"
-              strokeWidth="1.5"
-            />
-          );
-        })}
+        {/* Latest point glow ring (pure SVG translucent halo, zero CSS filter blur) */}
+        <circle
+          cx={lastCoord.x}
+          cy={lastCoord.y}
+          r="9"
+          fill="#10B981"
+          fillOpacity="0.18"
+        />
+        <circle
+          cx={lastCoord.x}
+          cy={lastCoord.y}
+          r="4.2"
+          fill="#10B981"
+          stroke="#111114"
+          strokeWidth="2"
+        />
+
+        {activePoint && (
+          <circle
+            cx={activePoint.x}
+            cy={activePoint.y}
+            r="5"
+            fill="#FAFAFA"
+            stroke="#10B981"
+            strokeWidth="2.5"
+          />
+        )}
 
         <text
-          x={padLeft}
-          y={height - 6}
-          fill="#64748B"
-          fontSize="10"
+          x={chart.padLeft}
+          y={chart.height - 6}
+          fill="#A1A1AA"
+          fontSize="11"
           fontFamily="JetBrains Mono, monospace"
         >
-          {series[0]?.date}
+          {firstCoord?.date}
         </text>
         <text
-          x={width - padRight}
-          y={height - 6}
+          x={chart.width - chart.padRight}
+          y={chart.height - 6}
           textAnchor="end"
-          fill="#64748B"
-          fontSize="10"
+          fill="#A1A1AA"
+          fontSize="11"
           fontFamily="JetBrains Mono, monospace"
         >
-          {lastPoint?.date}
+          {lastCoord?.date}
         </text>
       </svg>
     </div>
   );
+});
+
+const HeatmapGrid = memo(function HeatmapGrid({
+  history,
+  anchorDate,
+}: {
+  history: DayHistoryEntry[];
+  anchorDate: string;
+}) {
+  const [selectedDay, setSelectedDay] = useState<{
+    date: string;
+    label: string;
+  } | null>(null);
+
+  const { days, consistentCount, freezeCount, missedCount } = useMemo(() => {
+    const map = new Map<string, DayHistoryEntry>();
+    for (const entry of history) {
+      map.set(entry.date, entry);
+    }
+    const list: { date: string; entry: DayHistoryEntry | undefined }[] = [];
+    let consistent = 0;
+    let freeze = 0;
+    let missed = 0;
+    for (let i = 29; i >= 0; i--) {
+      const date = addDays(anchorDate, -i);
+      const entry = map.get(date);
+      if (entry?.outcome === 'consistent') consistent++;
+      else if (entry?.outcome === 'freeze') freeze++;
+      else if (entry?.outcome === 'missed') missed++;
+      list.push({ date, entry });
+    }
+    return { days: list, consistentCount: consistent, freezeCount: freeze, missedCount: missed };
+  }, [history, anchorDate]);
+
+  return (
+    <div className="flex flex-col justify-between gap-4 h-full">
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[14px] font-semibold text-[#FAFAFA]">
+            30-day consistency
+          </h2>
+          {selectedDay ? (
+            <span className="num text-[11px] font-medium text-[#FAFAFA] bg-[#17171C] border border-white/[0.08] px-2.5 py-0.5 rounded-full">
+              {selectedDay.label}
+            </span>
+          ) : (
+            <span className="num text-[12px] text-[#71717A]">{history.length} logged</span>
+          )}
+        </div>
+
+        <div
+          className="grid grid-cols-10 gap-1.5"
+          role="list"
+          aria-label="30-day consistency heatmap"
+        >
+          {days.map(({ date, entry }) => {
+            const tileClass =
+              entry?.outcome === 'consistent'
+                ? 'bg-[#10B981] border-[#10B981]'
+                : entry?.outcome === 'freeze'
+                ? 'bg-[#38BDF8] border-[#38BDF8]'
+                : entry?.outcome === 'missed'
+                ? 'bg-[#F43F5E] border-[#F43F5E]'
+                : entry?.outcome === 'warmup'
+                ? 'bg-[#38BDF8]/20 border-[#38BDF8]/45'
+                : 'bg-[#1C1C22] border-white/[0.04]';
+            const statusText = entry
+              ? entry.outcome === 'consistent'
+                ? 'Consistent'
+                : entry.outcome === 'freeze'
+                ? 'Freeze Used'
+                : entry.outcome === 'warmup'
+                ? 'Warmup'
+                : 'Missed'
+              : 'Empty';
+            const label = `${date}: ${statusText}`;
+            const isSelected = selectedDay?.date === date;
+
+            return (
+              <button
+                key={date}
+                type="button"
+                role="listitem"
+                title={label}
+                aria-label={label}
+                onClick={() => setSelectedDay({ date, label })}
+                onMouseEnter={() => setSelectedDay({ date, label })}
+                onMouseLeave={() => setSelectedDay(null)}
+                className={`aspect-square rounded-[6px] border transition-transform duration-150 cursor-pointer active:scale-[0.92] ${tileClass} ${
+                  isSelected ? 'ring-2 ring-white/80 scale-[1.06]' : ''
+                }`}
+              />
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-white/[0.06]">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#10B981]/12 border border-[#10B981]/20 text-[11px] font-medium text-[#34D399]">
+          <span className="w-2 h-2 rounded-full bg-[#10B981]" aria-hidden="true" />
+          Consistent <span className="num font-semibold">{consistentCount}</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#38BDF8]/12 border border-[#38BDF8]/20 text-[11px] font-medium text-[#7DD3FC]">
+          <span className="w-2 h-2 rounded-full bg-[#38BDF8]" aria-hidden="true" />
+          Freeze <span className="num font-semibold">{freezeCount}</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F43F5E]/12 border border-[#F43F5E]/20 text-[11px] font-medium text-[#FB7185]">
+          <span className="w-2 h-2 rounded-full bg-[#F43F5E]" aria-hidden="true" />
+          Missed <span className="num font-semibold">{missedCount}</span>
+        </span>
+      </div>
+    </div>
+  );
+});
+
+interface CatalogCardProps {
+  habit: Habit;
+  predictedGain: number;
+  isSwapping: boolean;
+  canAdd: boolean;
+  onUseSwap: (habitId: string) => void;
+  onAdd: (habitId: string) => void;
 }
 
-export function ProgressView({ state, onSwapHabit, onAddHabit, onRemoveHabit }: ProgressViewProps) {
+const CatalogCard = memo(function CatalogCard({
+  habit,
+  predictedGain,
+  isSwapping,
+  canAdd,
+  onUseSwap,
+  onAdd,
+}: CatalogCardProps) {
+  return (
+    <li className="catalog-row-virtual px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[#17171C]/60 transition-colors duration-150">
+      <div className="flex items-start gap-3 min-w-0 flex-1">
+        <PillarBadge pillar={habit.pillar} size="sm" />
+        <div className="min-w-0 flex-1">
+          <p className="text-[14px] font-semibold text-[#FAFAFA] leading-snug">
+            {habit.name}
+          </p>
+          <p className="text-[12px] text-[#A1A1AA] mt-0.5 leading-snug line-clamp-1">
+            {habit.actionSpec}
+          </p>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1.5 text-[11px] text-[#A1A1AA]">
+            <span className="num">
+              T{habit.tier} {habit.tierLabel}
+            </span>
+            <span aria-hidden="true" className="text-[#3F3F46]">·</span>
+            <span className="num">{formatCompactTime(habit.timeNeeded)}</span>
+            <span aria-hidden="true" className="text-[#3F3F46]">·</span>
+            <span
+              className={`num font-semibold ${
+                predictedGain === 0 ? 'text-[#71717A]' : 'text-[#10B981]'
+              }`}
+            >
+              +{predictedGain} Elo
+            </span>
+            <WindowBadge window={habit.timeWindow} />
+          </div>
+        </div>
+      </div>
+
+      <div className="shrink-0">
+        {isSwapping ? (
+          <button
+            type="button"
+            onClick={() => onUseSwap(habit.id)}
+            className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#FAFAFA] hover:bg-[#E4E4E7] active:scale-[0.97] text-[#09090B] text-[12px] font-semibold transition-ui cursor-pointer whitespace-nowrap"
+          >
+            Use habit
+          </button>
+        ) : canAdd ? (
+          <button
+            type="button"
+            onClick={() => onAdd(habit.id)}
+            className="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-white/[0.1] bg-[#17171C] hover:bg-[#1C1C22] active:scale-[0.97] text-[#FAFAFA] text-[12px] font-medium flex items-center gap-1 transition-ui cursor-pointer whitespace-nowrap"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Add
+          </button>
+        ) : (
+          <span className="text-[12px] text-[#71717A]">Full</span>
+        )}
+      </div>
+    </li>
+  );
+});
+
+export function ProgressView({
+  state,
+  habitMap,
+  onSwapHabit,
+  onAddHabit,
+  onRemoveHabit,
+}: ProgressViewProps) {
   const [swappingHabitId, setSwappingHabitId] = useState<string | null>(null);
   const [pillarFilter, setPillarFilter] = useState<HabitPillar | 'All'>('All');
   const [tierFilter, setTierFilter] = useState<HabitTier | 'All'>('All');
+  const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearch = useDeferredValue(searchQuery);
 
   const kFactor = getKFactor(state.honor, state.daysElapsed);
   const assignedSet = useMemo(() => new Set(state.assignedHabitIds), [state.assignedHabitIds]);
 
-  const assignedHabits = state.assignedHabitIds
-    .map((id) => state.catalog.find((h) => h.id === id))
-    .filter((h): h is Habit => Boolean(h));
+  const assignedHabits = useMemo(
+    () =>
+      state.assignedHabitIds
+        .map((id) => habitMap.get(id))
+        .filter((h): h is Habit => Boolean(h)),
+    [state.assignedHabitIds, habitMap]
+  );
 
-  // Build 30-day calendar window ending on the most recent history day or today
-  const historyByDate = useMemo(() => {
-    const map = new Map<string, DayHistoryEntry>();
-    for (const entry of state.history) {
-      map.set(entry.date, entry);
-    }
-    return map;
-  }, [state.history]);
-
-  const heatmapDays = useMemo(() => {
-    const anchorDate = state.history.length > 0
+  const anchorDate =
+    state.history.length > 0
       ? state.history[state.history.length - 1].date
       : state.today.date;
-    const days: { date: string; entry: DayHistoryEntry | undefined }[] = [];
-    for (let i = 29; i >= 0; i--) {
-      const date = addDays(anchorDate, -i);
-      days.push({ date, entry: historyByDate.get(date) });
-    }
-    return days;
-  }, [state.history, state.today.date, historyByDate]);
-
-  const consistentCount = heatmapDays.filter((d) => d.entry?.outcome === 'consistent').length;
-  const freezeCount = heatmapDays.filter((d) => d.entry?.outcome === 'freeze').length;
-  const missedCount = heatmapDays.filter((d) => d.entry?.outcome === 'missed').length;
 
   const catalogCandidates = useMemo(() => {
+    const q = deferredSearch.trim().toLowerCase();
     return state.catalog.filter((h) => {
       if (assignedSet.has(h.id)) return false;
       if (pillarFilter !== 'All' && h.pillar !== pillarFilter) return false;
       if (tierFilter !== 'All' && h.tier !== tierFilter) return false;
+      if (
+        q &&
+        !h.name.toLowerCase().includes(q) &&
+        !h.actionSpec.toLowerCase().includes(q) &&
+        !h.pillar.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
       return true;
     });
-  }, [state.catalog, assignedSet, pillarFilter, tierFilter]);
+  }, [state.catalog, assignedSet, pillarFilter, tierFilter, deferredSearch]);
 
-  const swappingHabit = swappingHabitId
-    ? state.catalog.find((h) => h.id === swappingHabitId) ?? null
-    : null;
+  const swappingHabit = swappingHabitId ? habitMap.get(swappingHabitId) ?? null : null;
 
-  const recentHistory = [...state.history].reverse().slice(0, 7);
+  const recentHistory = useMemo(() => [...state.history].reverse().slice(0, 8), [state.history]);
+
+  const handleUseSwap = useMemo(
+    () => (newId: string) => {
+      if (!swappingHabitId) return;
+      onSwapHabit(swappingHabitId, newId);
+      setSwappingHabitId(null);
+    },
+    [swappingHabitId, onSwapHabit]
+  );
+
+  const honorTone =
+    state.honor >= 80
+      ? 'text-[#10B981]'
+      : state.honor >= 60
+      ? 'text-[#F59E0B]'
+      : 'text-[#F43F5E]';
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-xl font-bold tracking-tight text-white">Progress & Catalog</h1>
-        <p className="text-xs text-[#94A3B8]">
-          Elo <span className="num text-[#F1F5F9]">{formatEloDisplay(state.elo, state.daysElapsed)}</span>
-          <span aria-hidden="true"> · </span>
-          Best streak <span className="num text-[#F1F5F9]">{state.longestStreak}d</span>
-          <span aria-hidden="true"> · </span>
-          Catalog <span className="num text-[#F1F5F9]">{state.catalog.length}</span> habits
-        </p>
+    <div className="space-y-5 animate-panel-in">
+      <div className="flex items-baseline justify-between gap-2 px-0.5">
+        <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.02em] text-[#FAFAFA]">
+          Progress & Catalog
+        </h1>
+        <span className="num text-[12px] text-[#71717A]">
+          Start {state.startingElo} → Now {Math.round(state.elo)}
+        </span>
+      </div>
+
+      {/* 4 Sleek Mini Metric Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="obsidian-card rounded-2xl p-4">
+          <div className="text-[12px] font-medium text-[#A1A1AA]">Current Elo</div>
+          <div className="num text-[26px] font-semibold tracking-[-0.03em] text-[#FAFAFA] mt-1 leading-none">
+            {formatEloDisplay(state.elo, state.daysElapsed)}
+          </div>
+        </div>
+        <div className="obsidian-card rounded-2xl p-4">
+          <div className="text-[12px] font-medium text-[#A1A1AA]">Best Streak</div>
+          <div className="num text-[26px] font-semibold tracking-[-0.03em] text-[#FAFAFA] mt-1 leading-none">
+            {state.longestStreak}d
+          </div>
+        </div>
+        <div className="obsidian-card rounded-2xl p-4">
+          <div className="text-[12px] font-medium text-[#A1A1AA]">Honor</div>
+          <div className={`num text-[26px] font-semibold tracking-[-0.03em] mt-1 leading-none ${honorTone}`}>
+            {state.honor}
+          </div>
+        </div>
+        <div className="obsidian-card rounded-2xl p-4">
+          <div className="text-[12px] font-medium text-[#A1A1AA]">Catalog Size</div>
+          <div className="num text-[26px] font-semibold tracking-[-0.03em] text-[#FAFAFA] mt-1 leading-none">
+            {state.catalog.length}
+          </div>
+        </div>
       </div>
 
       {/* Charts Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <section className="lg:col-span-7 border border-[#1E293B] rounded-xl bg-[#131A26] p-4 sm:p-5">
-          <div className="flex items-baseline justify-between gap-2 mb-3">
-            <h2 className="text-sm font-semibold text-[#F1F5F9]">Elo history</h2>
-            <span className="num text-xs text-[#94A3B8]">
-              Start {state.startingElo} → Now {Math.round(state.elo)}
-            </span>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <section className="lg:col-span-7 obsidian-card rounded-2xl p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <h2 className="text-[14px] font-semibold text-[#FAFAFA]">Elo history</h2>
+            <span className="text-[11px] text-[#71717A]">Touch or hover to inspect</span>
           </div>
-          <EloLineChart points={state.eloSeries} currentElo={Math.round(state.elo)} />
+          <EloChart points={state.eloSeries} currentElo={Math.round(state.elo)} />
         </section>
 
-        <section className="lg:col-span-5 border border-[#1E293B] rounded-xl bg-[#131A26] p-4 sm:p-5 flex flex-col justify-between gap-4">
-          <div>
-            <div className="flex items-baseline justify-between gap-2 mb-3">
-              <h2 className="text-sm font-semibold text-[#F1F5F9]">30-day consistency</h2>
-              <span className="num text-xs text-[#94A3B8]">{state.history.length} logged</span>
-            </div>
-
-            <div className="grid grid-cols-10 gap-1.5" role="list" aria-label="30-day consistency heatmap">
-              {heatmapDays.map(({ date, entry }) => {
-                const bg =
-                  entry?.outcome === 'consistent'
-                    ? 'bg-[#22C55E] border-[#22C55E]'
-                    : entry?.outcome === 'freeze'
-                    ? 'bg-[#3B82F6] border-[#3B82F6]'
-                    : entry?.outcome === 'missed'
-                    ? 'bg-[#EF4444] border-[#EF4444]'
-                    : entry?.outcome === 'warmup'
-                    ? 'bg-[#1E293B] border-[#3B82F6]/50'
-                    : 'bg-[#0B0F17] border-[#1E293B]';
-                const label = entry
-                  ? `${date}: ${
-                      entry.outcome === 'consistent'
-                        ? 'Consistent'
-                        : entry.outcome === 'freeze'
-                        ? 'Freeze used'
-                        : entry.outcome === 'warmup'
-                        ? 'Day 0 Warmup'
-                        : 'Missed'
-                    }`
-                  : `${date}: No record`;
-                return (
-                  <div
-                    key={date}
-                    role="listitem"
-                    title={label}
-                    aria-label={label}
-                    className={`aspect-square rounded-[4px] border ${bg}`}
-                  />
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#94A3B8] pt-2 border-t border-[#1E293B]">
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-[2px] bg-[#22C55E] inline-block" aria-hidden="true" />
-              Consistent <span className="num text-[#E2E8F0]">{consistentCount}</span>
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-[2px] bg-[#3B82F6] inline-block" aria-hidden="true" />
-              Freeze <span className="num text-[#E2E8F0]">{freezeCount}</span>
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-[2px] bg-[#EF4444] inline-block" aria-hidden="true" />
-              Missed <span className="num text-[#E2E8F0]">{missedCount}</span>
-            </span>
-          </div>
+        <section className="lg:col-span-5 obsidian-card rounded-2xl p-4 sm:p-5">
+          <HeatmapGrid history={state.history} anchorDate={anchorDate} />
         </section>
       </div>
 
-      {/* Recent Rollover Log */}
+      {/* Recent Activity Timeline */}
       {recentHistory.length > 0 && (
-        <section className="border border-[#1E293B] rounded-xl bg-[#131A26] overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#1E293B]">
-            <h2 className="text-sm font-semibold text-[#F1F5F9]">Recent days</h2>
+        <section className="obsidian-card rounded-2xl overflow-hidden">
+          <div className="px-4 sm:px-5 py-3.5 border-b border-white/[0.06]">
+            <h2 className="text-[14px] font-semibold text-[#FAFAFA]">Recent activity</h2>
           </div>
-          <ul className="divide-y divide-[#1E293B]">
+          <ul className="divide-y divide-white/[0.06]">
             {recentHistory.map((h) => {
-              const statusText =
+              const badge =
                 h.outcome === 'consistent'
-                  ? 'Consistent'
+                  ? {
+                      text: 'Consistent',
+                      classes: 'bg-[#10B981]/12 border-[#10B981]/25 text-[#34D399]',
+                    }
                   : h.outcome === 'freeze'
-                  ? 'Freeze Used'
+                  ? {
+                      text: 'Freeze Used',
+                      classes: 'bg-[#38BDF8]/12 border-[#38BDF8]/25 text-[#38BDF8]',
+                    }
                   : h.outcome === 'warmup'
-                  ? 'Day 0 Warmup'
-                  : 'Missed';
-              const statusColor =
-                h.outcome === 'consistent'
-                  ? 'text-[#22C55E]'
-                  : h.outcome === 'freeze'
-                  ? 'text-[#3B82F6]'
-                  : h.outcome === 'warmup'
-                  ? 'text-[#60A5FA]'
-                  : 'text-[#EF4444]';
+                  ? {
+                      text: 'Day 0 Warmup',
+                      classes: 'bg-white/[0.06] border-white/[0.1] text-[#D4D4D8]',
+                    }
+                  : {
+                      text: 'Missed',
+                      classes: 'bg-[#F43F5E]/12 border-[#F43F5E]/25 text-[#FB7185]',
+                    };
               return (
                 <li
                   key={h.date}
-                  className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
+                  className="px-4 sm:px-5 py-3 flex items-center justify-between gap-3 text-[12px]"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="num text-[#94A3B8] shrink-0">{h.date}</span>
-                    <span className={`font-medium shrink-0 ${statusColor}`}>{statusText}</span>
+                  <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                    <span className="num text-[#A1A1AA] shrink-0">{h.date}</span>
+                    <span
+                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold leading-none whitespace-nowrap ${badge.classes}`}
+                    >
+                      {badge.text}
+                    </span>
                     {h.freezeAwarded && (
-                      <span className="text-[#3B82F6] truncate">+1 Freeze earned</span>
+                      <span className="text-[#38BDF8] font-medium whitespace-nowrap">
+                        +1 Freeze earned
+                      </span>
                     )}
                   </div>
                   <div className="num text-right shrink-0 flex items-center gap-3">
-                    <span className={h.eloDelta > 0 ? 'text-[#22C55E]' : 'text-[#64748B]'}>
+                    <span
+                      className={`font-semibold ${
+                        h.eloDelta > 0
+                          ? 'text-[#10B981]'
+                          : h.eloDelta < 0
+                          ? 'text-[#F43F5E]'
+                          : 'text-[#71717A]'
+                      }`}
+                    >
                       {h.eloDelta > 0 ? `+${h.eloDelta}` : h.eloDelta}
                     </span>
-                    <span className="text-[#CBD5E1]">{h.eloEnd}</span>
-                    <span className="text-[#64748B]">H:{h.honorEnd}</span>
+                    <span className="text-[#FAFAFA] font-medium">{h.eloEnd}</span>
+                    <span className="text-[#71717A] hidden sm:inline">H:{h.honorEnd}</span>
                   </div>
                 </li>
               );
@@ -321,51 +632,58 @@ export function ProgressView({ state, onSwapHabit, onAddHabit, onRemoveHabit }: 
       )}
 
       {/* Manage My Habits */}
-      <section className="space-y-4">
-        <div className="flex items-baseline justify-between gap-2">
-          <h2 className="text-sm font-semibold text-[#F1F5F9]">
-            Manage my habits (<span className="num">{assignedHabits.length}</span>/5)
+      <section className="space-y-3.5">
+        <div className="flex items-baseline justify-between gap-2 px-0.5">
+          <h2 className="text-[15px] font-semibold text-[#FAFAFA]">
+            Active plan (<span className="num">{assignedHabits.length}</span>/5)
           </h2>
-          <span className="text-xs text-[#94A3B8]">Min 3, max 5 active</span>
+          <span className="text-[12px] text-[#71717A]">Min 3, max 5 habits</span>
         </div>
 
-        <ul className="divide-y divide-[#1E293B] border border-[#1E293B] rounded-xl bg-[#131A26] overflow-hidden">
+        <ul className="obsidian-card rounded-2xl divide-y divide-white/[0.06] overflow-hidden">
           {assignedHabits.map((h) => {
             const isSwapping = swappingHabitId === h.id;
             const predicted = calculateHabitEloGain(state.elo, h.habitElo, kFactor);
             return (
               <li
                 key={h.id}
-                className={`px-4 py-3 flex items-center justify-between gap-3 ${
-                  isSwapping ? 'bg-[#3B82F6]/10' : ''
+                className={`px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 transition-colors duration-150 ${
+                  isSwapping ? 'bg-[#10B981]/[0.08]' : ''
                 }`}
               >
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-[#F1F5F9] truncate">{h.name}</p>
-                  <p className="text-xs text-[#94A3B8] mt-0.5 truncate">
-                    <span className="num text-[#CBD5E1]">T{h.tier}</span> {h.tierLabel}
-                    <span aria-hidden="true"> · </span>
-                    <span className="num">{h.habitElo}</span>
-                    <span aria-hidden="true"> · </span>
-                    <span className={predicted === 0 ? 'num text-[#64748B]' : 'num text-[#3B82F6]'}>
-                      +{predicted} Elo
-                    </span>
-                    <span aria-hidden="true"> · </span>
-                    <span>{h.pillar}</span>
-                  </p>
+                <div className="flex items-center gap-3 min-w-0">
+                  <PillarBadge pillar={h.pillar} size="sm" />
+                  <div className="min-w-0">
+                    <p className="text-[14px] font-semibold text-[#FAFAFA] leading-snug">
+                      {h.name}
+                    </p>
+                    <p className="text-[12px] text-[#A1A1AA] mt-0.5 flex flex-wrap items-center gap-x-2">
+                      <span className="num">T{h.tier} {h.tierLabel}</span>
+                      <span aria-hidden="true" className="text-[#3F3F46]">·</span>
+                      <span className="num">{formatCompactTime(h.timeNeeded)}</span>
+                      <span aria-hidden="true" className="text-[#3F3F46]">·</span>
+                      <span className={predicted === 0 ? 'num text-[#71717A]' : 'num font-semibold text-[#10B981]'}>
+                        +{predicted} Elo
+                      </span>
+                    </p>
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => setSwappingHabitId(isSwapping ? null : h.id)}
-                    className={`min-h-[40px] px-3 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[40px] px-3.5 py-1.5 rounded-xl border text-[12px] font-medium flex items-center gap-1.5 transition-ui active:scale-[0.97] cursor-pointer whitespace-nowrap ${
                       isSwapping
-                        ? 'border-[#3B82F6] bg-[#3B82F6] text-white'
-                        : 'border-[#1E293B] bg-[#0B0F17] text-[#CBD5E1] hover:bg-[#182130]'
+                        ? 'border-[#FAFAFA] bg-[#FAFAFA] text-[#09090B] font-semibold'
+                        : 'border-white/[0.08] bg-[#17171C] text-[#FAFAFA] hover:bg-[#1C1C22]'
                     }`}
                   >
-                    {isSwapping ? <X className="w-3.5 h-3.5" /> : <ArrowLeftRight className="w-3.5 h-3.5" />}
+                    {isSwapping ? (
+                      <X className="w-3.5 h-3.5" />
+                    ) : (
+                      <ArrowLeftRight className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                    )}
                     {isSwapping ? 'Cancel' : 'Swap'}
                   </button>
 
@@ -377,7 +695,7 @@ export function ProgressView({ state, onSwapHabit, onAddHabit, onRemoveHabit }: 
                         onRemoveHabit(h.id);
                       }}
                       aria-label={`Remove ${h.name}`}
-                      className="min-h-[40px] min-w-[40px] rounded-lg border border-[#1E293B] bg-[#0B0F17] text-[#64748B] hover:text-[#EF4444] hover:border-[#EF4444]/40 flex items-center justify-center transition-colors cursor-pointer"
+                      className="min-h-[40px] min-w-[40px] rounded-xl border border-white/[0.08] bg-[#17171C] text-[#71717A] hover:text-[#F43F5E] hover:border-[#F43F5E]/35 active:scale-[0.97] flex items-center justify-center transition-ui cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -389,48 +707,65 @@ export function ProgressView({ state, onSwapHabit, onAddHabit, onRemoveHabit }: 
         </ul>
 
         {/* Catalog browser / swap target */}
-        <div className="border border-[#1E293B] rounded-xl bg-[#131A26] overflow-hidden">
-          <div className="p-4 border-b border-[#1E293B] space-y-3">
+        <div className="obsidian-card rounded-2xl overflow-hidden">
+          <div className="p-4 sm:p-5 border-b border-white/[0.06] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-[#F1F5F9]">
+              <h3 className="text-[14px] font-semibold text-[#FAFAFA]">
                 {swappingHabit
-                  ? `Select replacement for "${swappingHabit.name}"`
-                  : 'Habit catalog'}
+                  ? `Choose replacement for "${swappingHabit.name}"`
+                  : `Habit catalog (${catalogCandidates.length})`}
               </h3>
               {swappingHabit && (
                 <button
                   type="button"
                   onClick={() => setSwappingHabitId(null)}
-                  className="text-xs text-[#94A3B8] hover:text-white cursor-pointer"
+                  className="text-[12px] font-medium text-[#A1A1AA] hover:text-[#FAFAFA] cursor-pointer"
                 >
                   Cancel swap
                 </button>
               )}
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <div className="relative flex-1">
+                <Search
+                  className="w-4 h-4 text-[#71717A] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search habits..."
+                  aria-label="Search habit catalog"
+                  className="w-full min-h-[42px] rounded-xl border border-white/[0.08] bg-[#17171C] pl-10 pr-4 text-[13px] text-[#FAFAFA] placeholder-[#71717A] focus:outline-none focus:border-white/[0.24] transition-colors duration-150"
+                />
+              </div>
+
               <select
                 aria-label="Filter catalog by pillar"
                 value={pillarFilter}
                 onChange={(e) => setPillarFilter(e.target.value as HabitPillar | 'All')}
-                className="min-h-[40px] rounded-lg border border-[#1E293B] bg-[#0B0F17] px-3 text-xs text-[#E2E8F0] focus:outline-none focus:border-[#3B82F6]"
+                className="min-h-[42px] rounded-xl border border-white/[0.08] bg-[#17171C] px-3.5 text-[13px] text-[#FAFAFA] focus:outline-none focus:border-white/[0.24] cursor-pointer"
               >
                 <option value="All">All pillars</option>
                 {HABIT_PILLARS.map((p) => (
-                  <option key={p} value={p}>{p}</option>
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
                 ))}
               </select>
 
-              <div className="flex items-center gap-1 p-1 rounded-lg bg-[#0B0F17] border border-[#1E293B]">
+              <div className="flex items-center gap-1 p-1 rounded-xl bg-[#17171C] border border-white/[0.08] shrink-0">
                 {(['All', 1, 2, 3, 4] as const).map((t) => (
                   <button
                     key={String(t)}
                     type="button"
                     onClick={() => setTierFilter(t)}
-                    className={`min-h-[30px] px-2.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[32px] px-2.5 rounded-lg text-[12px] font-medium transition-colors duration-150 cursor-pointer whitespace-nowrap active:scale-[0.97] ${
                       tierFilter === t
-                        ? 'bg-[#3B82F6] text-white'
-                        : 'text-[#94A3B8] hover:text-white'
+                        ? 'bg-[#FAFAFA] text-[#09090B] font-semibold'
+                        : 'text-[#A1A1AA] hover:text-[#FAFAFA]'
                     }`}
                   >
                     {t === 'All' ? 'All' : `T${t}`}
@@ -441,61 +776,22 @@ export function ProgressView({ state, onSwapHabit, onAddHabit, onRemoveHabit }: 
           </div>
 
           {catalogCandidates.length === 0 ? (
-            <p className="p-6 text-center text-xs text-[#64748B]">
-              No matching available habits for the current filter.
+            <p className="p-8 text-center text-[13px] text-[#71717A]">
+              No matching available habits for your current filter.
             </p>
           ) : (
-            <ul className="divide-y divide-[#1E293B] max-h-[420px] overflow-y-auto">
-              {catalogCandidates.map((h) => {
-                const predicted = calculateHabitEloGain(state.elo, h.habitElo, kFactor);
-                const canAdd = !swappingHabit && assignedHabits.length < 5;
-                return (
-                  <li key={h.id} className="px-4 py-3 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-[#F1F5F9] truncate">{h.name}</p>
-                      <p className="text-xs text-[#94A3B8] mt-0.5 truncate">
-                        <span className="num text-[#CBD5E1]">T{h.tier}</span> {h.tierLabel}
-                        <span aria-hidden="true"> · </span>
-                        <span className="num">{h.habitElo}</span>
-                        <span aria-hidden="true"> · </span>
-                        <span className={predicted === 0 ? 'num text-[#64748B]' : 'num text-[#3B82F6]'}>
-                          +{predicted} Elo
-                        </span>
-                        <span aria-hidden="true"> · </span>
-                        <span>{h.timeNeeded}</span>
-                        <span aria-hidden="true"> · </span>
-                        <span>{h.pillar}</span>
-                      </p>
-                    </div>
-
-                    <div className="shrink-0">
-                      {swappingHabit ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onSwapHabit(swappingHabit.id, h.id);
-                            setSwappingHabitId(null);
-                          }}
-                          className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#3B82F6] hover:bg-[#2563EB] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                        >
-                          Use habit
-                        </button>
-                      ) : canAdd ? (
-                        <button
-                          type="button"
-                          onClick={() => onAddHabit(h.id)}
-                          className="min-h-[40px] px-3 py-1.5 rounded-lg border border-[#1E293B] bg-[#0B0F17] hover:bg-[#182130] text-[#CBD5E1] text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          Add
-                        </button>
-                      ) : (
-                        <span className="text-xs text-[#64748B]">Full</span>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
+            <ul className="divide-y divide-white/[0.06] max-h-[460px] overflow-y-auto overscroll-contain-sheet">
+              {catalogCandidates.map((h) => (
+                <CatalogCard
+                  key={h.id}
+                  habit={h}
+                  predictedGain={calculateHabitEloGain(state.elo, h.habitElo, kFactor)}
+                  isSwapping={Boolean(swappingHabit)}
+                  canAdd={!swappingHabit && assignedHabits.length < 5}
+                  onUseSwap={handleUseSwap}
+                  onAdd={onAddHabit}
+                />
+              ))}
             </ul>
           )}
         </div>

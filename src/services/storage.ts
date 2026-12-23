@@ -1,27 +1,67 @@
 import { DEFAULT_HABITS_CATALOG, validateHabitsCatalogJson } from '../data/habitsCatalog';
 import { catchUpMissedDays, createFreshState, formatDateKey, MAX_FREEZES, MAX_HONOR, MIN_HONOR } from '../engine/eloEngine';
-import type { UserState } from '../types';
+import type { Habit, UserState } from '../types';
 
 const STORAGE_KEY = 'elohabit.state.v1';
+const CATALOG_STORAGE_KEY = 'elohabit.catalog.v1';
+
+// Module-level reference cache to avoid redundant JSON serialization of the large catalog on every daily tap.
+let lastSavedCatalogRef: Habit[] | null = null;
+let lastSavedStateJson: string | null = null;
+
+function getStorage(): Storage | null {
+  try {
+    return typeof window !== 'undefined' && window.localStorage ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+function loadStoredCatalog(storage: Storage): Habit[] | null {
+  try {
+    const raw = storage.getItem(CATALOG_STORAGE_KEY);
+    if (!raw) return null;
+    const check = validateHabitsCatalogJson(raw);
+    return check.valid && check.habits ? check.habits : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Isolated storage layer designed for clean drop-in replacement with Supabase later.
- * All reads/writes go through this module.
+ * Splits the large static/imported catalog under its own localStorage key so daily
+ * habit taps only serialize the tiny user-state payload (Elo, Honor, logs, streak).
+ * Remains 100% backward compatible with legacy single-key saves containing `catalog`.
  */
 export function loadUserState(todayDate: string = formatDateKey()): UserState {
+  const storage = getStorage();
+  if (!storage) {
+    return createFreshState(DEFAULT_HABITS_CATALOG, todayDate);
+  }
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const separateCatalog = loadStoredCatalog(storage);
+    const raw = storage.getItem(STORAGE_KEY);
     if (!raw) {
-      return createFreshState(DEFAULT_HABITS_CATALOG, todayDate);
+      return createFreshState(separateCatalog ?? DEFAULT_HABITS_CATALOG, todayDate);
     }
     const parsed = JSON.parse(raw) as unknown;
-    const validated = validateUserStateObject(parsed);
+    const hadEmbeddedCatalog = Boolean(
+      parsed && typeof parsed === 'object' && Array.isArray((parsed as Record<string, unknown>).catalog)
+    );
+    const validated = validateUserStateObject(parsed, separateCatalog ?? DEFAULT_HABITS_CATALOG);
     if (!validated.valid || !validated.state) {
-      return createFreshState(DEFAULT_HABITS_CATALOG, todayDate);
+      return createFreshState(separateCatalog ?? DEFAULT_HABITS_CATALOG, todayDate);
+    }
+    // Transparently migrate legacy single-key saves by persisting the catalog separately once
+    if (hadEmbeddedCatalog && !separateCatalog) {
+      saveCatalog(validated.state.catalog);
     }
     const caughtUp = catchUpMissedDays(validated.state, todayDate);
-    if (caughtUp !== validated.state) {
+    if (caughtUp !== validated.state || hadEmbeddedCatalog) {
       saveUserState(caughtUp);
+    } else {
+      lastSavedCatalogRef = caughtUp.catalog;
     }
     return caughtUp;
   } catch {
@@ -29,17 +69,51 @@ export function loadUserState(todayDate: string = formatDateKey()): UserState {
   }
 }
 
-export function saveUserState(state: UserState): void {
+export function saveCatalog(catalog: Habit[]): void {
+  const storage = getStorage();
+  if (!storage) return;
+  if (lastSavedCatalogRef === catalog) return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    if (catalog === DEFAULT_HABITS_CATALOG) {
+      storage.removeItem(CATALOG_STORAGE_KEY);
+    } else {
+      storage.setItem(CATALOG_STORAGE_KEY, JSON.stringify(catalog));
+    }
+    lastSavedCatalogRef = catalog;
+  } catch {
+    // Ignore storage quota errors in constrained environments
+  }
+}
+
+export function saveUserState(state: UserState): void {
+  const storage = getStorage();
+  if (!storage) return;
+  try {
+    // Only touch the catalog key when the catalog array reference actually changes
+    if (lastSavedCatalogRef !== state.catalog) {
+      saveCatalog(state.catalog);
+    }
+
+    // Serialize tiny state payload WITHOUT the large catalog array
+    const { catalog: _catalog, ...compactState } = state;
+    const serialized = JSON.stringify(compactState);
+    if (serialized !== lastSavedStateJson) {
+      storage.setItem(STORAGE_KEY, serialized);
+      lastSavedStateJson = serialized;
+    }
   } catch {
     // Ignore storage quota errors in constrained environments
   }
 }
 
 export function clearUserState(): void {
+  lastSavedCatalogRef = null;
+  lastSavedStateJson = null;
+  const storage = getStorage();
+  if (!storage) return;
   try {
-    window.localStorage.removeItem(STORAGE_KEY);
+    storage.removeItem(STORAGE_KEY);
+    storage.removeItem(CATALOG_STORAGE_KEY);
   } catch {
     // Ignore
   }
@@ -62,10 +136,13 @@ export function importUserStateJson(rawJson: string): ImportSaveResult {
   } catch (err) {
     return { valid: false, error: `Invalid JSON: ${err instanceof Error ? err.message : 'parse error'}` };
   }
-  return validateUserStateObject(parsed);
+  return validateUserStateObject(parsed, DEFAULT_HABITS_CATALOG);
 }
 
-function validateUserStateObject(raw: unknown): ImportSaveResult {
+function validateUserStateObject(
+  raw: unknown,
+  fallbackCatalog: Habit[] = DEFAULT_HABITS_CATALOG
+): ImportSaveResult {
   if (!raw || typeof raw !== 'object') {
     return { valid: false, error: 'Save file must be a JSON object.' };
   }
@@ -89,7 +166,7 @@ function validateUserStateObject(raw: unknown): ImportSaveResult {
     return { valid: false, error: 'Missing "today" log object.' };
   }
 
-  let catalog = DEFAULT_HABITS_CATALOG;
+  let catalog = fallbackCatalog;
   if (Array.isArray(obj.catalog) && obj.catalog.length >= 3) {
     const check = validateHabitsCatalogJson(JSON.stringify(obj.catalog));
     if (check.valid && check.habits) {

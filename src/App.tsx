@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigation, type AppTab } from './components/Navigation';
 import { OnboardingView } from './components/OnboardingView';
 import { ProgressView } from './components/ProgressView';
@@ -38,100 +38,131 @@ export default function App() {
   const [state, setState] = useState<UserState>(getInitialState);
   const [activeTab, setActiveTab] = useState<AppTab>('today');
   const [isRecalibrating, setIsRecalibrating] = useState(false);
-  const [flashDelta, setFlashDelta] = useState<{ value: number; key: number } | null>(null);
-  const flashTimerRef = useRef<number | null>(null);
+  const [toast, setToast] = useState<{ value: number; key: number } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
+  // Memoized O(1) lookup map so habit rows never scan the catalog array inside .map() loops
+  const habitMap = useMemo(() => {
+    const map = new Map<string, Habit>();
+    for (const h of state.catalog) {
+      map.set(h.id, h);
+    }
+    return map;
+  }, [state.catalog]);
+
+  // Persist compact user state outside render; catalog is cached under its own key
   useEffect(() => {
     saveUserState(state);
   }, [state]);
 
   useEffect(() => {
     return () => {
-      if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     };
   }, []);
 
-  function triggerFlash(delta: number) {
-    if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
-    setFlashDelta({ value: delta, key: Date.now() });
-    flashTimerRef.current = window.setTimeout(() => {
-      setFlashDelta(null);
-    }, 1800);
-  }
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [activeTab]);
 
-  function handleOnboardingComplete(result: OnboardingResult, answers: OnboardingAnswers) {
-    const today = formatDateKey();
-    setState((prev) => ({
-      ...prev,
-      onboarded: true,
-      isWarmupDay: true,
-      simulatedHour: null,
-      primaryBottleneck: result.primaryBottleneck,
-      onboardingSource: result.source,
-      onboardingAnswers: answers,
-      elo: result.startingElo,
-      startingElo: result.startingElo,
-      honor: STARTING_HONOR,
-      streak: 0,
-      longestStreak: 0,
-      freezes: STARTING_FREEZES,
-      daysElapsed: 0,
-      assignedHabitIds: result.selectedHabitIds,
-      today: {
-        date: today,
-        completedDeltas: {},
-        randomChallengeHabitId: null,
-        randomChallengeBonusDelta: null,
-        randomChallengeCompleted: false,
-      },
-      history: [],
-      eloSeries: [{ date: today, elo: result.startingElo, label: 'Start' }],
-      lastActiveDate: today,
-    }));
-    setIsRecalibrating(false);
-    setActiveTab('today');
-  }
+  const triggerToast = useCallback((delta: number) => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    setToast({ value: delta, key: Date.now() });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+    }, 1700);
+  }, []);
 
-  function handleToggleHabit(habitId: string) {
-    setState((prev) => {
-      const next = toggleMainHabit(prev, habitId);
-      const diff = next.elo - prev.elo;
-      if (next !== prev) {
-        triggerFlash(diff);
-      }
-      return next;
-    });
-  }
+  const handleOnboardingComplete = useCallback(
+    (result: OnboardingResult, answers: OnboardingAnswers) => {
+      const today = formatDateKey();
+      setState((prev) => ({
+        ...prev,
+        onboarded: true,
+        isWarmupDay: true,
+        simulatedHour: null,
+        primaryBottleneck: result.primaryBottleneck,
+        onboardingSource: result.source,
+        onboardingAnswers: answers,
+        elo: result.startingElo,
+        startingElo: result.startingElo,
+        honor: STARTING_HONOR,
+        streak: 0,
+        longestStreak: 0,
+        freezes: STARTING_FREEZES,
+        daysElapsed: 0,
+        assignedHabitIds: result.selectedHabitIds,
+        today: {
+          date: today,
+          completedDeltas: {},
+          randomChallengeHabitId: null,
+          randomChallengeBonusDelta: null,
+          randomChallengeCompleted: false,
+        },
+        history: [],
+        eloSeries: [{ date: today, elo: result.startingElo, label: 'Start' }],
+        lastActiveDate: today,
+      }));
+      setIsRecalibrating(false);
+      setActiveTab('today');
+    },
+    []
+  );
 
-  function handleToggleChallenge() {
+  const handleToggleHabit = useCallback(
+    (habitId: string) => {
+      setState((prev) => {
+        const next = toggleMainHabit(prev, habitId);
+        if (next !== prev) {
+          triggerToast(next.elo - prev.elo);
+        }
+        return next;
+      });
+    },
+    [triggerToast]
+  );
+
+  const handleRollChallenge = useCallback(() => {
+    setState((prev) => rollRandomChallenge(prev));
+  }, []);
+
+  const handleToggleChallenge = useCallback(() => {
     setState((prev) => {
       const next = toggleRandomChallenge(prev);
-      const diff = next.elo - prev.elo;
       if (next !== prev) {
-        triggerFlash(diff);
+        triggerToast(next.elo - prev.elo);
       }
       return next;
     });
-  }
+  }, [triggerToast]);
 
-  function handleToggleLateNightSignup() {
+  const handleOpenManageHabits = useCallback(() => {
+    setActiveTab('progress');
+  }, []);
+
+  const handleSwapHabit = useCallback((oldId: string, newId: string) => {
+    setState((prev) => swapAssignedHabit(prev, oldId, newId));
+  }, []);
+
+  const handleAddHabit = useCallback((id: string) => {
+    setState((prev) => addAssignedHabit(prev, id));
+  }, []);
+
+  const handleRemoveHabit = useCallback((id: string) => {
+    setState((prev) => removeAssignedHabit(prev, id));
+  }, []);
+
+  const handleToggleLateNightSignup = useCallback(() => {
     setState((prev) => {
       const isCurrentlySimulating = prev.isWarmupDay && prev.simulatedHour === 22;
       if (isCurrentlySimulating) {
-        return {
-          ...prev,
-          simulatedHour: null,
-        };
+        return { ...prev, simulatedHour: null };
       }
-      return {
-        ...prev,
-        isWarmupDay: true,
-        simulatedHour: 22,
-      };
+      return { ...prev, isWarmupDay: true, simulatedHour: 22 };
     });
-  }
+  }, []);
 
-  function handleReplaceCatalog(nextCatalog: Habit[]) {
+  const handleReplaceCatalog = useCallback((nextCatalog: Habit[]) => {
     setState((prev) => {
       const validIds = new Set(nextCatalog.map((h) => h.id));
       const kept = prev.assignedHabitIds.filter((id) => validIds.has(id));
@@ -146,15 +177,16 @@ export default function App() {
         today: {
           ...prev.today,
           randomChallengeHabitId:
-            prev.today.randomChallengeHabitId && validIds.has(prev.today.randomChallengeHabitId)
+            prev.today.randomChallengeHabitId &&
+            validIds.has(prev.today.randomChallengeHabitId)
               ? prev.today.randomChallengeHabitId
               : null,
         },
       };
     });
-  }
+  }, []);
 
-  function handleSimulateRollover(days: number = 1) {
+  const handleSimulateRollover = useCallback((days: number = 1) => {
     setState((prev) => {
       let next = prev;
       for (let i = 0; i < days; i++) {
@@ -162,16 +194,29 @@ export default function App() {
       }
       return next;
     });
-  }
+  }, []);
 
-  function handleResetAll() {
+  const handleResetAll = useCallback(() => {
     clearUserState();
     const fresh = createFreshState(DEFAULT_HABITS_CATALOG, formatDateKey());
     setState(fresh);
-    setFlashDelta(null);
+    setToast(null);
     setIsRecalibrating(false);
     setActiveTab('today');
-  }
+  }, []);
+
+  const handleImportState = useCallback((next: UserState) => {
+    setState(next);
+    setActiveTab('today');
+  }, []);
+
+  const handleRerunOnboarding = useCallback(() => {
+    setIsRecalibrating(true);
+  }, []);
+
+  const handleCancelOnboarding = useCallback(() => {
+    setIsRecalibrating(false);
+  }, []);
 
   if (!state.onboarded || isRecalibrating) {
     return (
@@ -179,55 +224,67 @@ export default function App() {
         catalog={state.catalog}
         initialAnswers={state.onboardingAnswers}
         canCancel={state.onboarded}
-        onCancel={() => setIsRecalibrating(false)}
+        onCancel={handleCancelOnboarding}
         onComplete={handleOnboardingComplete}
       />
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#0B0F17] text-[#F1F5F9] flex flex-col">
+    <div className="min-h-[100dvh] obsidian-canvas text-[#FAFAFA] flex flex-col">
       <Navigation
         activeTab={activeTab}
         activeDate={state.today.date}
+        elo={state.elo}
+        streak={state.streak}
+        daysElapsed={state.daysElapsed}
         onSelectTab={setActiveTab}
       />
 
-      <main className="flex-1 mx-auto w-full max-w-5xl px-4 sm:px-6 pt-4 pb-24 md:py-8">
-        <div className="md:hidden flex items-center justify-between mb-3 px-0.5">
-          <span className="text-sm font-bold tracking-tight text-white">EloHabit</span>
-          <span className="num text-xs text-[#7C8EA6]">{state.today.date}</span>
+      {/* Lightweight single-slot GPU toast notification near top HUD */}
+      {toast && (
+        <div
+          key={toast.key}
+          role="status"
+          aria-live="polite"
+          className={`fixed left-1/2 top-14 md:top-16 z-50 pointer-events-none animate-toast-in num px-3.5 py-1.5 rounded-full border text-[13px] font-semibold shadow-[0_8px_24px_rgba(0,0,0,0.45)] whitespace-nowrap ${
+            toast.value >= 0
+              ? 'border-[#10B981]/35 bg-[#111114] text-[#34D399]'
+              : 'border-white/[0.12] bg-[#111114] text-[#A1A1AA]'
+          }`}
+        >
+          {toast.value >= 0 ? `+${toast.value} Elo` : `${toast.value} Elo`}
         </div>
+      )}
 
+      <main className="flex-1 mx-auto w-full max-w-5xl px-4 sm:px-6 pt-4 pb-28 md:py-7">
         {activeTab === 'today' && (
           <TodayView
             state={state}
-            flashDelta={flashDelta}
+            habitMap={habitMap}
             onToggleHabit={handleToggleHabit}
-            onRollChallenge={() => setState((prev) => rollRandomChallenge(prev))}
+            onRollChallenge={handleRollChallenge}
             onToggleChallenge={handleToggleChallenge}
-            onOpenManageHabits={() => setActiveTab('progress')}
+            onOpenManageHabits={handleOpenManageHabits}
           />
         )}
 
         {activeTab === 'progress' && (
           <ProgressView
             state={state}
-            onSwapHabit={(oldId, newId) => setState((prev) => swapAssignedHabit(prev, oldId, newId))}
-            onAddHabit={(id) => setState((prev) => addAssignedHabit(prev, id))}
-            onRemoveHabit={(id) => setState((prev) => removeAssignedHabit(prev, id))}
+            habitMap={habitMap}
+            onSwapHabit={handleSwapHabit}
+            onAddHabit={handleAddHabit}
+            onRemoveHabit={handleRemoveHabit}
           />
         )}
 
         {activeTab === 'settings' && (
           <SettingsView
             state={state}
-            onRerunOnboarding={() => setIsRecalibrating(true)}
+            onRerunOnboarding={handleRerunOnboarding}
             onReplaceCatalog={handleReplaceCatalog}
-            onImportState={(next) => {
-              setState(next);
-              setActiveTab('today');
-            }}
+            onImportState={handleImportState}
             onSimulateRollover={handleSimulateRollover}
             onToggleLateNightSignup={handleToggleLateNightSignup}
             onResetAll={handleResetAll}

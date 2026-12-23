@@ -1,4 +1,5 @@
-import { Check, Dices, Lock } from 'lucide-react';
+import { memo, useMemo } from 'react';
+import { ArrowRight, Check, Dices, Info, Lock } from 'lucide-react';
 import {
   calculateHabitEloGain,
   getKFactor,
@@ -7,30 +8,136 @@ import {
   RANDOM_CHALLENGE_BONUS_ELO,
 } from '../engine/eloEngine';
 import type { Habit, UserState } from '../types';
-import { HudBar } from './HudBar';
+import { formatCompactTime, PillarBadge, WindowBadge } from './habitVisuals';
+import { TelemetryHero } from './HudBar';
 
 interface TodayViewProps {
   state: UserState;
-  flashDelta: { value: number; key: number } | null;
+  habitMap: Map<string, Habit>;
   onToggleHabit: (habitId: string) => void;
   onRollChallenge: () => void;
   onToggleChallenge: () => void;
   onOpenManageHabits: () => void;
 }
 
-function formatCompactTime(timeNeeded: string): string {
-  return timeNeeded.replace(/\s*min(utes?)?$/i, 'm').replace(/\s*hr(s)?$/i, 'h');
+interface HabitCardProps {
+  habit: Habit;
+  isDone: boolean;
+  isLocked: boolean;
+  displayedGain: number;
+  onToggle: (habitId: string) => void;
 }
 
-function formatWindowLabel(window: Habit['timeWindow']): string {
-  if (window === 'morning') return 'Morning';
-  if (window === 'evening') return 'Evening';
-  return 'Anytime';
-}
+const HabitCard = memo(function HabitCard({
+  habit,
+  isDone,
+  isLocked,
+  displayedGain,
+  onToggle,
+}: HabitCardProps) {
+  return (
+    <li className="habit-card-contain">
+      <button
+        type="button"
+        disabled={isLocked}
+        onClick={() => onToggle(habit.id)}
+        aria-pressed={isLocked ? undefined : isDone}
+        aria-label={
+          isLocked
+            ? `${habit.name}, Starts tomorrow`
+            : `${isDone ? 'Undo' : 'Complete'} ${habit.name}, ${isDone ? 'earned' : 'predicted'} +${displayedGain} Elo`
+        }
+        className={`w-full min-h-[84px] rounded-xl border p-3.5 sm:p-4 flex items-center justify-between gap-3 text-left transition-ui focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#10B981] ${
+          isLocked
+            ? 'border-white/[0.05] bg-[#111114]/60 opacity-60 cursor-not-allowed'
+            : isDone
+            ? 'border-[#10B981]/30 bg-[#111114] hover:bg-[#151A18] active:scale-[0.985] cursor-pointer shadow-[inset_0_1px_0_0_rgba(16,185,129,0.12)]'
+            : 'border-white/[0.07] bg-[#111114] hover:bg-[#17171C] active:scale-[0.98] cursor-pointer shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]'
+        }`}
+      >
+        <div className="flex items-start gap-3 min-w-0 flex-1">
+          {/* Custom rounded-lg check toggle */}
+          <span
+            aria-hidden="true"
+            className={`mt-1 w-[22px] h-[22px] rounded-lg border flex items-center justify-center shrink-0 transition-colors duration-150 ${
+              isLocked
+                ? 'border-white/[0.1] bg-[#17171C] text-[#71717A]'
+                : isDone
+                ? 'border-[#10B981] bg-[#10B981] text-[#09090B]'
+                : 'border-white/[0.18] bg-[#17171C] text-transparent'
+            }`}
+          >
+            {isLocked ? (
+              <Lock className="w-3 h-3" strokeWidth={2.2} />
+            ) : isDone ? (
+              <Check className="w-3.5 h-3.5 animate-check-pop" strokeWidth={3} />
+            ) : null}
+          </span>
+
+          {/* Pillar icon badge (hidden on very narrow screens to preserve action-spec readability) */}
+          <span className="hidden sm:inline-flex mt-0.5 shrink-0">
+            <PillarBadge pillar={habit.pillar} size="md" />
+          </span>
+
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <span className="sm:hidden shrink-0">
+                <PillarBadge pillar={habit.pillar} size="sm" />
+              </span>
+              <p
+                className={`text-[15px] font-semibold leading-snug ${
+                  isDone ? 'text-[#71717A] line-through' : 'text-[#FAFAFA]'
+                }`}
+              >
+                {habit.name}
+              </p>
+            </div>
+
+            <p className="text-[13px] text-[#A1A1AA] mt-1 leading-snug line-clamp-2">
+              {habit.actionSpec}
+            </p>
+
+            <div className="flex flex-wrap items-center gap-2 mt-2.5">
+              <span className="num text-[11px] font-medium text-[#A1A1AA] whitespace-nowrap">
+                T{habit.tier} · {formatCompactTime(habit.timeNeeded)}
+              </span>
+              <WindowBadge window={habit.timeWindow} />
+              {isLocked && (
+                <span className="sm:hidden inline-flex items-center px-2 py-0.5 rounded-full border border-white/[0.08] bg-[#17171C] text-[11px] font-medium text-[#A1A1AA] whitespace-nowrap">
+                  Starts tomorrow
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className={`shrink-0 self-center pl-1 ${isLocked ? 'hidden sm:block' : ''}`}>
+          {isLocked ? (
+            <span className="inline-flex items-center px-2.5 py-1 rounded-full border border-white/[0.08] bg-[#17171C] text-[11px] font-medium text-[#A1A1AA] whitespace-nowrap">
+              Starts tomorrow
+            </span>
+          ) : (
+            <span
+              className={`num inline-flex items-center justify-center min-w-[50px] px-2.5 py-1.5 rounded-full border text-[12px] font-semibold leading-none whitespace-nowrap transition-colors duration-150 ${
+                isDone
+                  ? 'border-[#10B981] bg-[#10B981] text-[#09090B]'
+                  : displayedGain === 0
+                  ? 'border-white/[0.08] bg-[#17171C] text-[#71717A]'
+                  : 'border-white/[0.1] bg-[#17171C] text-[#FAFAFA]'
+              }`}
+            >
+              +{displayedGain}
+            </span>
+          )}
+        </div>
+      </button>
+    </li>
+  );
+});
 
 export function TodayView({
   state,
-  flashDelta,
+  habitMap,
   onToggleHabit,
   onRollChallenge,
   onToggleChallenge,
@@ -39,211 +146,186 @@ export function TodayView({
   const kFactor = getKFactor(state.honor, state.daysElapsed);
   const consistent = isTodayConsistent(state);
 
-  const assignedHabits = state.assignedHabitIds
-    .map((id) => state.catalog.find((h) => h.id === id))
-    .filter((h): h is Habit => Boolean(h));
+  const { activeList, lockedList } = useMemo(() => {
+    const active: Habit[] = [];
+    const locked: Habit[] = [];
+    for (const id of state.assignedHabitIds) {
+      const habit = habitMap.get(id);
+      if (!habit) continue;
+      const isDone = Object.prototype.hasOwnProperty.call(state.today.completedDeltas, habit.id);
+      if (!isDone && isHabitLockedForToday(state, habit)) {
+        locked.push(habit);
+      } else {
+        active.push(habit);
+      }
+    }
+    return { activeList: active, lockedList: locked };
+  }, [
+    state.assignedHabitIds,
+    state.today.completedDeltas,
+    state.isWarmupDay,
+    state.simulatedHour,
+    habitMap,
+  ]);
 
-  // Sort active habits first, dimmed "Starts Tomorrow" morning habits cleanly at bottom
-  const sortedHabits = [...assignedHabits].sort((a, b) => {
-    const aLocked = isHabitLockedForToday(state, a) ? 1 : 0;
-    const bLocked = isHabitLockedForToday(state, b) ? 1 : 0;
-    return aLocked - bLocked;
-  });
+  const habitDeltaSum = useMemo(
+    () => Object.values(state.today.completedDeltas).reduce((sum, d) => sum + d, 0),
+    [state.today.completedDeltas]
+  );
 
-  const habitDeltaSum = Object.values(state.today.completedDeltas).reduce((sum, d) => sum + d, 0);
   const randomDelta = state.today.randomChallengeCompleted
-    ? (state.today.randomChallengeBonusDelta ?? RANDOM_CHALLENGE_BONUS_ELO)
+    ? state.today.randomChallengeBonusDelta ?? RANDOM_CHALLENGE_BONUS_ELO
     : 0;
   const todayDelta = habitDeltaSum + randomDelta;
 
-  const activeHabits = assignedHabits.filter((h) => !isHabitLockedForToday(state, h));
-  const completedCount = activeHabits.filter((h) =>
-    Object.prototype.hasOwnProperty.call(state.today.completedDeltas, h.id)
-  ).length;
+  const completedCount = useMemo(
+    () =>
+      activeList.filter((h) =>
+        Object.prototype.hasOwnProperty.call(state.today.completedDeltas, h.id)
+      ).length,
+    [activeList, state.today.completedDeltas]
+  );
 
   const challengeHabit = state.today.randomChallengeHabitId
-    ? state.catalog.find((h) => h.id === state.today.randomChallengeHabitId) ?? null
+    ? habitMap.get(state.today.randomChallengeHabitId) ?? null
     : null;
 
   return (
-    <div className="space-y-4">
-      <HudBar
+    <div className="space-y-4 sm:space-y-5 animate-panel-in">
+      <TelemetryHero
         elo={state.elo}
         todayDelta={todayDelta}
-        flashDelta={flashDelta}
         honor={state.honor}
         streak={state.streak}
         freezes={state.freezes}
         daysElapsed={state.daysElapsed}
         isWarmupDay={state.isWarmupDay}
+        eloSeries={state.eloSeries}
       />
 
       {state.isWarmupDay && (
         <div
           role="note"
           data-testid="warmup-banner"
-          className="rounded-lg border border-[#3B82F6]/30 bg-[#3B82F6]/10 px-3.5 py-2 text-xs text-[#93C5FD] leading-snug"
+          className="inline-flex items-center gap-2 rounded-full border border-[#38BDF8]/20 bg-[#38BDF8]/10 px-3.5 py-1.5 text-[12px] font-medium text-[#7DD3FC]"
         >
-          Day 0 Warmup: Morning tasks start tomorrow. Zero penalty tonight.
+          <Info className="w-3.5 h-3.5 shrink-0 text-[#38BDF8]" aria-hidden="true" />
+          <span>Day 0 Warmup: Morning tasks start tomorrow. Zero penalty tonight.</span>
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
-        {/* Main Match Column */}
-        <section className="lg:col-span-8">
-          <div className="flex items-baseline justify-between gap-3 mb-2.5 px-0.5">
-            <h1 className="text-sm font-semibold text-[#F1F5F9]">
-              Today’s priority habits
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Priority Habit Stack */}
+        <section className="lg:col-span-8 space-y-3">
+          <div className="flex items-center justify-between gap-3 px-0.5">
+            <h1 className="text-[15px] font-semibold tracking-tight text-[#FAFAFA]">
+              Priority habits
             </h1>
-            <div className="text-xs text-[#94A3B8] whitespace-nowrap">
-              <span className="num text-[#E2E8F0]">
-                {completedCount}/{activeHabits.length}
-              </span>{' '}
-              active
-              <span aria-hidden="true"> · </span>
-              <span className={consistent ? 'text-[#22C55E]' : state.isWarmupDay ? 'text-[#60A5FA]' : 'text-[#F59E0B]'}>
+            <div className="flex items-center gap-2 text-[12px] whitespace-nowrap">
+              <span className="num text-[#A1A1AA]">
+                {completedCount}/{activeList.length} done
+              </span>
+              <span aria-hidden="true" className="text-[#3F3F46]">·</span>
+              <span
+                className={`font-medium ${
+                  consistent
+                    ? 'text-[#10B981]'
+                    : state.isWarmupDay
+                    ? 'text-[#38BDF8]'
+                    : 'text-[#F59E0B]'
+                }`}
+              >
                 {consistent
                   ? 'Day secured'
                   : state.isWarmupDay
-                  ? 'Warmup'
+                  ? 'Warmup day'
                   : '1 needed'}
               </span>
             </div>
           </div>
 
-          <ul data-testid="habit-list" className="space-y-2.5">
-            {sortedHabits.map((habit) => {
-              const isDone = Object.prototype.hasOwnProperty.call(state.today.completedDeltas, habit.id);
-              const isLocked = !isDone && isHabitLockedForToday(state, habit);
-              const storedDelta = state.today.completedDeltas[habit.id];
-              const predictedGain = calculateHabitEloGain(state.elo, habit.habitElo, kFactor);
-              const displayedGain = isDone ? storedDelta : predictedGain;
+          <ul data-testid="habit-list" className="space-y-3">
+            {activeList.map((habit) => {
+              const isDone = Object.prototype.hasOwnProperty.call(
+                state.today.completedDeltas,
+                habit.id
+              );
+              const displayedGain = isDone
+                ? state.today.completedDeltas[habit.id]
+                : calculateHabitEloGain(state.elo, habit.habitElo, kFactor);
 
               return (
-                <li key={habit.id}>
-                  <button
-                    type="button"
-                    disabled={isLocked}
-                    onClick={() => onToggleHabit(habit.id)}
-                    aria-pressed={isLocked ? undefined : isDone}
-                    aria-label={
-                      isLocked
-                        ? `${habit.name}, Starts Tomorrow`
-                        : `${isDone ? 'Undo' : 'Complete'} ${habit.name}, ${isDone ? 'earned' : 'predicted'} +${displayedGain} Elo`
-                    }
-                    className={`w-full min-h-[76px] rounded-xl border p-3.5 flex items-center justify-between gap-3 text-left transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6] ${
-                      isLocked
-                        ? 'border-[#1E293B] bg-[#131A26]/45 opacity-55 cursor-not-allowed'
-                        : isDone
-                        ? 'border-[#1E293B] border-l-2 border-l-[#22C55E] bg-[#131A26] hover:bg-[#161F2D] cursor-pointer'
-                        : 'border-[#1E293B] bg-[#131A26] hover:bg-[#182130] active:scale-[0.995] cursor-pointer'
-                    }`}
-                  >
-                    <div className="flex items-start gap-3 min-w-0 flex-1">
-                      <span
-                        aria-hidden="true"
-                        className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors duration-150 ${
-                          isLocked
-                            ? 'border-[#334155] bg-[#0B0F17] text-[#64748B]'
-                            : isDone
-                            ? 'bg-[#22C55E] border-[#22C55E] text-[#0B0F17]'
-                            : 'border-[#334155] bg-[#0B0F17] text-transparent'
-                        }`}
-                      >
-                        {isLocked ? (
-                          <Lock className="w-3 h-3" strokeWidth={2.25} />
-                        ) : (
-                          <Check className="w-3.5 h-3.5" strokeWidth={3} />
-                        )}
-                      </span>
-
-                      <div className="min-w-0 flex-1">
-                        <p
-                          className={`text-sm font-semibold leading-snug truncate ${
-                            isDone ? 'text-[#94A3B8] line-through' : 'text-[#F1F5F9]'
-                          }`}
-                        >
-                          {habit.name}
-                        </p>
-                        <p className="text-xs text-[#94A3B8] mt-0.5 leading-snug line-clamp-1">
-                          {habit.actionSpec}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                          <span className="num px-1.5 py-0.5 text-[11px] font-medium rounded border border-[#1E293B] bg-[#0B0F17] text-[#CBD5E1] leading-none">
-                            T{habit.tier}
-                          </span>
-                          <span className="num px-1.5 py-0.5 text-[11px] rounded border border-[#1E293B] bg-[#0B0F17] text-[#94A3B8] leading-none">
-                            {formatCompactTime(habit.timeNeeded)}
-                          </span>
-                          <span
-                            className={`px-1.5 py-0.5 text-[11px] rounded border leading-none ${
-                              habit.timeWindow === 'morning'
-                                ? 'border-[#F59E0B]/30 bg-[#F59E0B]/10 text-[#FBBF24]'
-                                : habit.timeWindow === 'evening'
-                                ? 'border-[#3B82F6]/30 bg-[#3B82F6]/10 text-[#93C5FD]'
-                                : 'border-[#1E293B] bg-[#0B0F17] text-[#CBD5E1]'
-                            }`}
-                          >
-                            {formatWindowLabel(habit.timeWindow)}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="shrink-0 pl-1">
-                      {isLocked ? (
-                        <span className="px-2 py-1 rounded-md border border-[#3B82F6]/30 bg-[#3B82F6]/10 text-[11px] font-medium text-[#60A5FA] whitespace-nowrap">
-                          Starts Tomorrow
-                        </span>
-                      ) : (
-                        <span
-                          className={`num inline-flex items-center justify-center min-w-[48px] px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap ${
-                            isDone
-                              ? 'border-[#22C55E]/30 bg-[#22C55E]/10 text-[#22C55E]'
-                              : displayedGain === 0
-                              ? 'border-[#1E293B] bg-[#0B0F17] text-[#7C8EA6]'
-                              : 'border-[#3B82F6]/35 bg-[#3B82F6]/10 text-[#60A5FA]'
-                          }`}
-                        >
-                          +{displayedGain}
-                        </span>
-                      )}
-                    </div>
-                  </button>
-                </li>
+                <HabitCard
+                  key={habit.id}
+                  habit={habit}
+                  isDone={isDone}
+                  isLocked={false}
+                  displayedGain={displayedGain}
+                  onToggle={onToggleHabit}
+                />
               );
             })}
           </ul>
+
+          {lockedList.length > 0 && (
+            <div className="pt-2 space-y-2.5">
+              <div className="flex items-center gap-3 px-0.5">
+                <span className="text-[12px] font-medium text-[#71717A] whitespace-nowrap">
+                  Queued for tomorrow morning
+                </span>
+                <span className="h-px flex-1 bg-white/[0.06]" aria-hidden="true" />
+              </div>
+
+              <ul className="space-y-2.5" aria-label="Queued for tomorrow morning">
+                {lockedList.map((habit) => (
+                  <HabitCard
+                    key={habit.id}
+                    habit={habit}
+                    isDone={false}
+                    isLocked={true}
+                    displayedGain={0}
+                    onToggle={onToggleHabit}
+                  />
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
 
-        {/* Secondary Column: Distinct Dashed Random Challenge Card + Focus */}
+        {/* Secondary Column: Random Challenge + Current Focus */}
         <aside className="lg:col-span-4 space-y-3.5">
-          <section className="rounded-xl border border-dashed border-[#334155] bg-[#0F1520]/80 p-4 space-y-3">
-            <div className="space-y-1">
+          <section className="rounded-2xl border border-dashed border-white/[0.14] bg-[#111114] p-4 sm:p-5 space-y-3.5">
+            <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-[#CBD5E1]">Random Challenge</h2>
-                <Dices className="w-4 h-4 text-[#7C8EA6] shrink-0" aria-hidden="true" />
+                <h2 className="text-[14px] font-semibold text-[#FAFAFA]">
+                  Random challenge
+                </h2>
+                <span className="num inline-flex items-center px-2 py-0.5 rounded-full border border-[#10B981]/25 bg-[#10B981]/12 text-[11px] font-semibold text-[#34D399] whitespace-nowrap">
+                  Bonus +{RANDOM_CHALLENGE_BONUS_ELO} Elo
+                </span>
               </div>
-              <p className="inline-block px-2 py-0.5 rounded border border-[#1E293B] bg-[#0B0F17] text-[11px] font-medium text-[#94A3B8]">
-                Bonus Only (+{RANDOM_CHALLENGE_BONUS_ELO} Elo · No Streak Credit)
+              <p className="text-[12px] text-[#71717A] leading-snug">
+                Does not affect streak or Honor. One optional bonus win per day.
               </p>
             </div>
 
             {challengeHabit ? (
-              <div className="rounded-lg border border-[#1E293B] bg-[#0B0F17] p-3 space-y-2.5">
-                <div>
-                  <p className="text-sm font-semibold text-[#E2E8F0]">{challengeHabit.name}</p>
-                  <p className="text-xs text-[#94A3B8] mt-0.5">{challengeHabit.actionSpec}</p>
-                  <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                    <span className="num px-1.5 py-0.5 text-[11px] rounded border border-[#1E293B] bg-[#131A26] text-[#CBD5E1] leading-none">
-                      T{challengeHabit.tier}
-                    </span>
-                    <span className="num px-1.5 py-0.5 text-[11px] rounded border border-[#1E293B] bg-[#131A26] text-[#94A3B8] leading-none">
-                      {formatCompactTime(challengeHabit.timeNeeded)}
-                    </span>
-                    <span className="px-1.5 py-0.5 text-[11px] rounded border border-[#1E293B] bg-[#131A26] text-[#94A3B8] leading-none">
-                      {formatWindowLabel(challengeHabit.timeWindow)}
-                    </span>
+              <div className="rounded-xl border border-white/[0.07] bg-[#17171C] p-3.5 space-y-3">
+                <div className="flex items-start gap-2.5">
+                  <PillarBadge pillar={challengeHabit.pillar} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[14px] font-semibold text-[#FAFAFA] leading-snug">
+                      {challengeHabit.name}
+                    </p>
+                    <p className="text-[12px] text-[#A1A1AA] mt-0.5 leading-snug">
+                      {challengeHabit.actionSpec}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2 mt-2">
+                      <span className="num text-[11px] text-[#A1A1AA]">
+                        T{challengeHabit.tier} · {formatCompactTime(challengeHabit.timeNeeded)}
+                      </span>
+                      <WindowBadge window={challengeHabit.timeWindow} />
+                    </div>
                   </div>
                 </div>
 
@@ -252,10 +334,10 @@ export function TodayView({
                     type="button"
                     onClick={onToggleChallenge}
                     aria-pressed={state.today.randomChallengeCompleted}
-                    className={`flex-1 min-h-[44px] px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`flex-1 min-h-[44px] px-3.5 py-2 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-1.5 transition-ui active:scale-[0.97] cursor-pointer whitespace-nowrap ${
                       state.today.randomChallengeCompleted
-                        ? 'bg-[#22C55E] text-[#0B0F17] hover:bg-[#16A34A]'
-                        : 'bg-[#1E293B] text-[#F1F5F9] hover:bg-[#334155]'
+                        ? 'bg-[#10B981] text-[#09090B] hover:bg-[#059669]'
+                        : 'bg-[#FAFAFA] text-[#09090B] hover:bg-[#E4E4E7]'
                     }`}
                   >
                     {state.today.randomChallengeCompleted ? (
@@ -273,7 +355,7 @@ export function TodayView({
                       type="button"
                       onClick={onRollChallenge}
                       aria-label="Roll a different random challenge"
-                      className="min-h-[44px] px-3 py-2 rounded-lg border border-[#1E293B] bg-[#131A26] hover:bg-[#182130] text-[#CBD5E1] text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl border border-white/[0.08] bg-[#111114] hover:bg-[#1C1C22] active:scale-[0.97] text-[#A1A1AA] hover:text-[#FAFAFA] text-[13px] font-medium transition-ui cursor-pointer whitespace-nowrap"
                     >
                       Reroll
                     </button>
@@ -284,27 +366,30 @@ export function TodayView({
               <button
                 type="button"
                 onClick={onRollChallenge}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-lg border border-[#334155] bg-[#131A26] hover:bg-[#182130] text-[#E2E8F0] text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-white/[0.1] bg-[#17171C] hover:bg-[#1C1C22] active:scale-[0.97] text-[#FAFAFA] text-[13px] font-medium flex items-center justify-center gap-2 transition-ui cursor-pointer whitespace-nowrap"
               >
-                <Dices className="w-4 h-4 text-[#7C8EA6]" />
-                Roll Challenge
+                <Dices className="w-4 h-4 text-[#A1A1AA]" />
+                Roll challenge
               </button>
             )}
           </section>
 
           {state.primaryBottleneck && (
-            <section className="rounded-xl border border-[#1E293B] bg-[#131A26] px-4 py-3">
-              <div className="flex items-baseline justify-between gap-2 mb-1">
-                <h2 className="text-xs font-semibold text-[#94A3B8]">Current focus</h2>
+            <section className="obsidian-card rounded-2xl p-4 sm:p-5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[13px] font-semibold text-[#FAFAFA]">
+                  Current focus
+                </h2>
                 <button
                   type="button"
                   onClick={onOpenManageHabits}
-                  className="text-xs text-[#3B82F6] hover:text-[#60A5FA] transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-white/[0.08] bg-[#17171C] hover:bg-[#1C1C22] active:scale-[0.97] text-[11px] font-medium text-[#FAFAFA] transition-ui cursor-pointer whitespace-nowrap"
                 >
                   Swap habits
+                  <ArrowRight className="w-3 h-3 text-[#A1A1AA]" aria-hidden="true" />
                 </button>
               </div>
-              <p className="text-xs text-[#CBD5E1] leading-relaxed">
+              <p className="text-[13px] text-[#A1A1AA] leading-relaxed">
                 {state.primaryBottleneck}
               </p>
             </section>

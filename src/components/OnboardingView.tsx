@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
-import { ArrowRight, Loader2, RotateCcw } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { ArrowRight, Check, Loader2, RotateCcw } from 'lucide-react';
 import { calibrateWithAiOnboarding } from '../services/aiOnboarding';
 import type { Habit, OnboardingAnswers, OnboardingResult } from '../types';
+import { BrandMark, formatCompactTime, PillarBadge, WindowBadge } from './habitVisuals';
 
 interface OnboardingViewProps {
   catalog: Habit[];
@@ -16,14 +17,15 @@ const WEAKNESS_CHIPS = [
   'Late sleep',
   'Procrastination',
   'Low energy',
-  'Skipping workouts',
+  'Inconsistent workouts',
   'Weak focus',
 ];
 
-function formatWindowLabel(window: Habit['timeWindow']): string {
-  if (window === 'morning') return 'Morning';
-  if (window === 'evening') return 'Evening';
-  return 'Anytime';
+function parseCsvItems(text: string): string[] {
+  return text
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
 export function OnboardingView({
@@ -47,17 +49,25 @@ export function OnboardingView({
 
   const isAfterNoon = new Date().getHours() >= 12;
 
-  function appendWeaknessChip(chip: string) {
+  const catalogMap = useMemo(() => {
+    const map = new Map<string, Habit>();
+    for (const h of catalog) map.set(h.id, h);
+    return map;
+  }, [catalog]);
+
+  const selectedWeaknessSet = useMemo(() => {
+    return new Set(parseCsvItems(weaknesses).map((s) => s.toLowerCase()));
+  }, [weaknesses]);
+
+  function toggleWeaknessChip(chip: string) {
     setWeaknesses((prev) => {
-      const trimmed = prev.trim();
-      const lowerItems = trimmed
-        .split(',')
-        .map((s) => s.trim().toLowerCase())
-        .filter(Boolean);
-      if (lowerItems.includes(chip.toLowerCase())) {
-        return prev;
+      const items = parseCsvItems(prev);
+      const lower = chip.toLowerCase();
+      const exists = items.some((item) => item.toLowerCase() === lower);
+      if (exists) {
+        return items.filter((item) => item.toLowerCase() !== lower).join(', ');
       }
-      return trimmed ? `${trimmed}, ${chip}` : chip;
+      return [...items, chip].join(', ');
     });
   }
 
@@ -96,101 +106,98 @@ export function OnboardingView({
 
   if (result && submittedAnswers) {
     const selectedHabits = result.selectedHabitIds
-      .map((id) => catalog.find((h) => h.id === id))
+      .map((id) => catalogMap.get(id))
       .filter((h): h is Habit => Boolean(h));
 
     return (
-      <main className="min-h-screen bg-[#0B0F17] text-[#F1F5F9] px-4 py-8 sm:py-12">
-        <div className="mx-auto max-w-2xl">
-          <div className="rounded-2xl border border-[#1E293B] bg-[#131A26] p-5 sm:p-7 space-y-6">
-            <div>
-              <p className="text-xs font-semibold text-[#3B82F6] mb-2">
+      <main className="min-h-[100dvh] obsidian-canvas text-[#FAFAFA] px-4 py-8 sm:py-12 flex items-start sm:items-center justify-center">
+        <div className="w-full max-w-xl animate-panel-in">
+          <div className="obsidian-card rounded-2xl p-6 sm:p-9 space-y-6">
+            <div className="flex items-center gap-2.5">
+              <BrandMark size={24} />
+              <span className="text-[13px] font-medium text-[#A1A1AA]">
                 Calibration Summary
+              </span>
+            </div>
+
+            <div className="obsidian-hero-glow rounded-2xl p-5 sm:p-6">
+              <p className="text-[12px] font-medium text-[#A1A1AA] mb-1.5">
+                Starting rating
               </p>
-              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                <h1 className="num text-5xl sm:text-6xl font-bold tracking-tight text-white">
+              <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
+                <h1 className="num text-[52px] sm:text-[60px] font-semibold tracking-[-0.03em] text-[#FAFAFA] leading-none">
                   {result.startingElo}?
                 </h1>
-                <span className="text-sm text-[#94A3B8]">
-                  7-day calibration at <span className="num text-[#F59E0B] font-semibold">K=32</span>
+                <span className="inline-flex items-center px-2.5 py-1 rounded-full border border-[#F59E0B]/25 bg-[#F59E0B]/12 text-[11px] font-medium text-[#FBBF24]">
+                  7-day calibration at K=32
                 </span>
               </div>
+              <p className="mt-3.5 text-[14px] leading-relaxed text-[#D4D4D8]">
+                {result.primaryBottleneck}
+              </p>
               {result.source === 'local-fallback' && result.fallbackReason && (
-                <p className="mt-2.5 text-xs text-[#F59E0B]">
+                <p className="mt-2.5 text-[12px] text-[#FBBF24]">
                   {result.fallbackReason}
                 </p>
               )}
             </div>
 
-            <section className="border-t border-[#1E293B] pt-5">
-              <h2 className="text-xs font-semibold text-[#94A3B8] mb-1.5">Primary bottleneck</h2>
-              <p className="text-sm sm:text-base leading-relaxed text-[#F1F5F9]">
-                {result.primaryBottleneck}
-              </p>
-            </section>
-
-            <section className="border-t border-[#1E293B] pt-5">
-              <div className="flex items-baseline justify-between gap-2 mb-3">
-                <h2 className="text-xs font-semibold text-[#94A3B8]">
-                  Assigned priority habits ({selectedHabits.length})
+            <section className="space-y-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="text-[13px] font-semibold text-[#FAFAFA]">
+                  Assigned daily plan ({selectedHabits.length})
                 </h2>
-                <span className="text-xs text-[#7C8EA6]">
-                  {isAfterNoon ? 'After noon cutoff' : 'All windows open'}
+                <span className="text-[12px] text-[#71717A]">
+                  {isAfterNoon ? 'Morning tasks start tomorrow' : 'All windows open'}
                 </span>
               </div>
 
-              <ul className="divide-y divide-[#1E293B] border border-[#1E293B] rounded-xl bg-[#0B0F17] overflow-hidden">
+              <ul className="space-y-2">
                 {selectedHabits.map((h) => {
                   const startsTomorrow = isAfterNoon && h.timeWindow === 'morning';
                   return (
                     <li
                       key={h.id}
-                      className={`px-4 py-3 flex items-center justify-between gap-3 ${
-                        startsTomorrow ? 'opacity-70' : ''
+                      className={`rounded-xl bg-[#17171C] border border-white/[0.06] px-3.5 py-3 flex items-center gap-3 ${
+                        startsTomorrow ? 'opacity-65' : ''
                       }`}
                     >
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-[#F1F5F9] truncate">{h.name}</p>
-                        <p className="text-xs text-[#94A3B8] mt-0.5 truncate">
-                          {h.actionSpec}
+                      <PillarBadge pillar={h.pillar} size="sm" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[14px] font-semibold text-[#FAFAFA] leading-snug">
+                          {h.name}
                         </p>
                         <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                          <span className="num px-1.5 py-0.5 text-[11px] font-medium rounded border border-[#1E293B] bg-[#131A26] text-[#CBD5E1]">
-                            T{h.tier}
+                          <span className="num text-[11px] text-[#A1A1AA]">
+                            T{h.tier} · {formatCompactTime(h.timeNeeded)}
                           </span>
-                          <span className="num px-1.5 py-0.5 text-[11px] rounded border border-[#1E293B] bg-[#131A26] text-[#94A3B8]">
-                            {h.timeNeeded}
-                          </span>
-                          <span className="px-1.5 py-0.5 text-[11px] rounded border border-[#1E293B] bg-[#131A26] text-[#CBD5E1]">
-                            {formatWindowLabel(h.timeWindow)}
-                          </span>
+                          <WindowBadge window={h.timeWindow} />
                           {startsTomorrow && (
-                            <span className="px-1.5 py-0.5 text-[11px] font-medium rounded border border-[#3B82F6]/40 bg-[#3B82F6]/10 text-[#60A5FA]">
-                              Starts Tomorrow
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-white/[0.08] bg-white/[0.04] text-[11px] text-[#A1A1AA]">
+                              Starts tomorrow
                             </span>
                           )}
                         </div>
                       </div>
-                      <span className="num text-xs text-[#7C8EA6] shrink-0">{h.id}</span>
                     </li>
                   );
                 })}
               </ul>
             </section>
 
-            <div className="flex flex-col sm:flex-row gap-3 pt-1">
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={() => onComplete(result, submittedAnswers)}
-                className="flex-1 min-h-[48px] px-6 py-3 rounded-xl bg-[#3B82F6] hover:bg-[#2563EB] active:scale-[0.99] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6]"
+                className="flex-1 min-h-[48px] px-6 py-3 rounded-xl bg-[#FAFAFA] hover:bg-[#E4E4E7] active:scale-[0.97] text-[#09090B] text-[14px] font-semibold flex items-center justify-center gap-2 transition-ui cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
-                Start Day 0 Warmup
+                Enter Day 0
                 <ArrowRight className="w-4 h-4" />
               </button>
               <button
                 type="button"
                 onClick={() => setResult(null)}
-                className="min-h-[48px] px-5 py-3 rounded-xl border border-[#1E293B] bg-[#0B0F17] hover:bg-[#182130] text-[#CBD5E1] text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                className="min-h-[48px] px-5 py-3 rounded-xl border border-white/[0.08] bg-[#17171C] hover:bg-[#1C1C22] active:scale-[0.97] text-[#A1A1AA] hover:text-[#FAFAFA] text-[13px] font-medium flex items-center justify-center gap-2 transition-ui cursor-pointer whitespace-nowrap"
               >
                 <RotateCcw className="w-4 h-4" />
                 Edit answers
@@ -203,24 +210,31 @@ export function OnboardingView({
   }
 
   return (
-    <main className="min-h-screen bg-[#0B0F17] text-[#F1F5F9] px-4 py-8 sm:py-12">
-      <div className="mx-auto max-w-2xl">
-        <div className="rounded-2xl border border-[#1E293B] bg-[#131A26] p-5 sm:p-7">
-          <header className="mb-6 flex items-start justify-between gap-4">
-            <div>
-              <p className="text-xs font-semibold text-[#3B82F6] mb-1.5">EloHabit</p>
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white [text-wrap:balance]">
-                Initial Rating Calibration
-              </h1>
-              <p className="text-sm text-[#94A3B8] mt-1.5 max-w-[60ch]">
-                No placement test. Answer honestly to set your starting Elo (500 to 1300) and assign 3 to 5 priority habits.
-              </p>
+    <main className="min-h-[100dvh] obsidian-canvas text-[#FAFAFA] px-4 py-7 sm:py-12 flex items-start sm:items-center justify-center">
+      <div className="w-full max-w-xl animate-panel-in">
+        <div className="obsidian-card rounded-2xl p-6 sm:p-9">
+          <header className="mb-7 flex items-start justify-between gap-4">
+            <div className="space-y-3">
+              <div className="flex items-center gap-2.5">
+                <BrandMark size={26} />
+                <span className="text-[15px] font-semibold tracking-tight text-[#FAFAFA]">
+                  EloHabit
+                </span>
+              </div>
+              <div>
+                <h1 className="text-[24px] sm:text-[28px] font-semibold tracking-[-0.02em] text-[#FAFAFA] leading-tight [text-wrap:balance]">
+                  Set your baseline rating
+                </h1>
+                <p className="text-[14px] text-[#A1A1AA] mt-1.5 leading-relaxed">
+                  Five honest answers. Custom starting rating and daily plan.
+                </p>
+              </div>
             </div>
             {canCancel && onCancel && (
               <button
                 type="button"
                 onClick={onCancel}
-                className="min-h-[44px] px-4 py-2 text-sm text-[#94A3B8] hover:text-white border border-[#1E293B] bg-[#0B0F17] rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="min-h-[44px] px-4 py-2 text-[13px] font-medium text-[#A1A1AA] hover:text-[#FAFAFA] border border-white/[0.08] bg-[#17171C] hover:bg-[#1C1C22] active:scale-[0.97] rounded-xl transition-ui cursor-pointer whitespace-nowrap shrink-0"
               >
                 Cancel
               </button>
@@ -229,24 +243,24 @@ export function OnboardingView({
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label htmlFor="selfDescription" className="block text-sm font-medium text-[#E2E8F0] mb-1.5">
-                1. Define who you are right now in one short paragraph
+              <label htmlFor="selfDescription" className="block text-[13px] font-medium text-[#FAFAFA] mb-2">
+                1. Where are you right now?
               </label>
               <textarea
                 id="selfDescription"
                 rows={3}
                 value={selfDescription}
                 onChange={(e) => setSelfDescription(e.target.value)}
-                placeholder="Daily routine, energy level, work or study load, and honesty about follow-through."
-                className="w-full min-h-[88px] rounded-xl border border-[#1E293B] bg-[#0B0F17] px-4 py-3 text-sm text-[#F1F5F9] placeholder-[#7C8EA6] focus:outline-none focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6]/30 transition-colors resize-none"
+                placeholder="Daily routine, energy level, work or study load, and honest follow-through."
+                className="w-full min-h-[92px] rounded-xl border border-white/[0.08] bg-[#17171C] px-4 py-3 text-[14px] text-[#FAFAFA] placeholder-[#71717A] focus:outline-none focus:border-white/[0.28] transition-colors duration-150 resize-none"
                 required
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label htmlFor="maxPushups" className="block text-sm font-medium text-[#E2E8F0] mb-1.5">
-                  2. Max strict pushups in one set
+                <label htmlFor="maxPushups" className="block text-[13px] font-medium text-[#FAFAFA] mb-2">
+                  2. Max strict pushups
                 </label>
                 <input
                   id="maxPushups"
@@ -257,13 +271,13 @@ export function OnboardingView({
                   value={maxPushups}
                   onChange={(e) => setMaxPushups(e.target.value)}
                   placeholder="0"
-                  className="num w-full min-h-[48px] rounded-xl border border-[#1E293B] bg-[#0B0F17] px-4 py-3 text-sm text-[#F1F5F9] placeholder-[#7C8EA6] focus:outline-none focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6]/30 transition-colors"
+                  className="num w-full min-h-[48px] rounded-xl border border-white/[0.08] bg-[#17171C] px-4 py-3 text-[14px] text-[#FAFAFA] placeholder-[#71717A] focus:outline-none focus:border-white/[0.28] transition-colors duration-150"
                 />
               </div>
 
               <div>
-                <label htmlFor="hobbiesOrSkills" className="block text-sm font-medium text-[#E2E8F0] mb-1.5">
-                  3. Current hobbies or skills
+                <label htmlFor="hobbiesOrSkills" className="block text-[13px] font-medium text-[#FAFAFA] mb-2">
+                  3. Hobbies or skills
                 </label>
                 <input
                   id="hobbiesOrSkills"
@@ -271,14 +285,14 @@ export function OnboardingView({
                   value={hobbiesOrSkills}
                   onChange={(e) => setHobbiesOrSkills(e.target.value)}
                   placeholder="e.g. coding, chess, running"
-                  className="w-full min-h-[48px] rounded-xl border border-[#1E293B] bg-[#0B0F17] px-4 py-3 text-sm text-[#F1F5F9] placeholder-[#7C8EA6] focus:outline-none focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6]/30 transition-colors"
+                  className="w-full min-h-[48px] rounded-xl border border-white/[0.08] bg-[#17171C] px-4 py-3 text-[14px] text-[#FAFAFA] placeholder-[#71717A] focus:outline-none focus:border-white/[0.28] transition-colors duration-150"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="strengths" className="block text-sm font-medium text-[#E2E8F0] mb-1.5">
-                4. Your biggest strengths
+              <label htmlFor="strengths" className="block text-[13px] font-medium text-[#FAFAFA] mb-2">
+                4. Biggest strengths
               </label>
               <input
                 id="strengths"
@@ -286,13 +300,13 @@ export function OnboardingView({
                 value={strengths}
                 onChange={(e) => setStrengths(e.target.value)}
                 placeholder="e.g. fast learner, honest self-audit"
-                className="w-full min-h-[48px] rounded-xl border border-[#1E293B] bg-[#0B0F17] px-4 py-3 text-sm text-[#F1F5F9] placeholder-[#7C8EA6] focus:outline-none focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6]/30 transition-colors"
+                className="w-full min-h-[48px] rounded-xl border border-white/[0.08] bg-[#17171C] px-4 py-3 text-[14px] text-[#FAFAFA] placeholder-[#71717A] focus:outline-none focus:border-white/[0.28] transition-colors duration-150"
               />
             </div>
 
             <div>
-              <label htmlFor="weaknesses" className="block text-sm font-medium text-[#E2E8F0] mb-1.5">
-                5. Your biggest weaknesses or daily problems
+              <label htmlFor="weaknesses" className="block text-[13px] font-medium text-[#FAFAFA] mb-2">
+                5. Biggest weaknesses or daily friction
               </label>
               <input
                 id="weaknesses"
@@ -300,27 +314,25 @@ export function OnboardingView({
                 value={weaknesses}
                 onChange={(e) => setWeaknesses(e.target.value)}
                 placeholder="Tap quick tags below or type your own"
-                className="w-full min-h-[48px] rounded-xl border border-[#1E293B] bg-[#0B0F17] px-4 py-3 text-sm text-[#F1F5F9] placeholder-[#7C8EA6] focus:outline-none focus:border-[#3B82F6] focus:ring-1 focus:ring-[#3B82F6]/30 transition-colors"
+                className="w-full min-h-[48px] rounded-xl border border-white/[0.08] bg-[#17171C] px-4 py-3 text-[14px] text-[#FAFAFA] placeholder-[#71717A] focus:outline-none focus:border-white/[0.28] transition-colors duration-150"
               />
               <div className="flex flex-wrap gap-2 mt-2.5" aria-label="Quick weakness tags">
                 {WEAKNESS_CHIPS.map((chip) => {
-                  const selected = weaknesses
-                    .toLowerCase()
-                    .split(',')
-                    .map((s) => s.trim())
-                    .includes(chip.toLowerCase());
+                  const selected = selectedWeaknessSet.has(chip.toLowerCase());
                   return (
                     <button
                       key={chip}
                       type="button"
-                      onClick={() => appendWeaknessChip(chip)}
-                      className={`min-h-[34px] px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                      onClick={() => toggleWeaknessChip(chip)}
+                      aria-pressed={selected}
+                      className={`min-h-[36px] px-3 py-1.5 rounded-full border text-[12px] font-medium inline-flex items-center gap-1.5 transition-ui active:scale-[0.97] cursor-pointer whitespace-nowrap ${
                         selected
-                          ? 'border-[#3B82F6] bg-[#3B82F6]/15 text-[#93C5FD]'
-                          : 'border-[#1E293B] bg-[#0B0F17] text-[#CBD5E1] hover:border-[#334155] hover:text-white'
+                          ? 'border-[#10B981]/35 bg-[#10B981]/12 text-[#34D399]'
+                          : 'border-white/[0.08] bg-[#17171C] text-[#A1A1AA] hover:text-[#FAFAFA] hover:border-white/[0.16]'
                       }`}
                     >
-                      + {chip}
+                      {selected && <Check className="w-3 h-3 shrink-0" strokeWidth={2.5} aria-hidden="true" />}
+                      {chip}
                     </button>
                   );
                 })}
@@ -328,7 +340,7 @@ export function OnboardingView({
             </div>
 
             {error && (
-              <p role="alert" className="text-sm text-[#EF4444]">
+              <p role="alert" className="text-[13px] font-medium text-[#FB7185]">
                 {error}
               </p>
             )}
@@ -337,7 +349,7 @@ export function OnboardingView({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full min-h-[48px] px-6 py-3 rounded-xl bg-[#3B82F6] hover:bg-[#2563EB] disabled:opacity-60 active:scale-[0.99] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6]"
+                className="w-full min-h-[48px] px-6 py-3 rounded-xl bg-[#FAFAFA] hover:bg-[#E4E4E7] disabled:opacity-70 active:scale-[0.97] text-[#09090B] text-[14px] font-semibold flex items-center justify-center gap-2 transition-ui cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
                 {isSubmitting ? (
                   <>
@@ -351,7 +363,7 @@ export function OnboardingView({
                   </>
                 )}
               </button>
-              <p className="mt-3 text-xs text-[#7C8EA6] text-center">
+              <p className="mt-3 text-[12px] text-[#71717A] text-center">
                 Starts with 100 Honor, 5 Freezes, and a zero-penalty Day 0 warmup.
               </p>
             </div>

@@ -170,6 +170,78 @@ async function startServer() {
     }
   });
 
+  const ALLOWED_ROOT_FILES = [
+    'index.html',
+    'metadata.json',
+    'package.json',
+    'server.ts',
+    'tsconfig.json',
+    'vite.config.ts',
+  ];
+  const ALLOWED_SRC_EXTS = new Set(['.ts', '.tsx', '.css', '.json']);
+
+  function collectSourceFiles(dirAbs: string, relPrefix: string, out: { path: string; content: string; mimeType: string }[]) {
+    if (!fs.existsSync(dirAbs)) return;
+    const entries = fs.readdirSync(dirAbs, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+      const full = path.join(dirAbs, entry.name);
+      const rel = `${relPrefix}/${entry.name}`;
+      if (entry.isDirectory()) {
+        collectSourceFiles(full, rel, out);
+      } else if (entry.isFile()) {
+        const ext = path.extname(entry.name).toLowerCase();
+        if (!ALLOWED_SRC_EXTS.has(ext)) continue;
+        const stat = fs.statSync(full);
+        if (stat.size > 512_000) continue;
+        const content = fs.readFileSync(full, 'utf-8');
+        const mimeType = ext === '.json' ? 'application/json' : ext === '.css' ? 'text/css' : 'text/plain';
+        out.push({ path: rel, content, mimeType });
+      }
+    }
+  }
+
+  app.get('/api/export-source', async (req, res) => {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      res.status(401).json({ error: 'Missing Google access token.' });
+      return;
+    }
+    const accessToken = authHeader.slice('Bearer '.length).trim();
+    if (!accessToken) {
+      res.status(401).json({ error: 'Empty access token.' });
+      return;
+    }
+
+    try {
+      const verifyRes = await fetch(
+        `https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`
+      );
+      if (!verifyRes.ok) {
+        res.status(401).json({ error: 'Google access token expired or invalid.' });
+        return;
+      }
+
+      const files: { path: string; content: string; mimeType: string }[] = [];
+      for (const fileName of ALLOWED_ROOT_FILES) {
+        const full = path.resolve(__dirname, fileName);
+        if (fs.existsSync(full) && fs.statSync(full).isFile()) {
+          const ext = path.extname(fileName).toLowerCase();
+          files.push({
+            path: fileName,
+            content: fs.readFileSync(full, 'utf-8'),
+            mimeType: ext === '.json' ? 'application/json' : ext === '.html' ? 'text/html' : 'text/plain',
+          });
+        }
+      }
+      collectSourceFiles(path.resolve(__dirname, 'src'), 'src', files);
+      res.json({ files });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to read source files.';
+      res.status(500).json({ error: msg });
+    }
+  });
+
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

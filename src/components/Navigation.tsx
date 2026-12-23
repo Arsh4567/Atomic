@@ -1,30 +1,52 @@
-import { BarChart3, Crosshair, Settings } from 'lucide-react';
+import { memo } from 'react';
+import { BarChart3, Flame, LayoutGrid, Settings } from 'lucide-react';
+import { formatEloDisplay } from '../engine/eloEngine';
+import { BrandMark, formatShortDate } from './habitVisuals';
 
 export type AppTab = 'today' | 'progress' | 'settings';
 
 interface NavigationProps {
   activeTab: AppTab;
   activeDate: string;
+  elo: number;
+  streak: number;
+  daysElapsed: number;
   onSelectTab: (tab: AppTab) => void;
 }
 
-const TABS: { id: AppTab; label: string; icon: typeof Crosshair }[] = [
-  { id: 'today', label: 'Today', icon: Crosshair },
+const TABS: { id: AppTab; label: string; icon: typeof LayoutGrid }[] = [
+  { id: 'today', label: 'Today', icon: LayoutGrid },
   { id: 'progress', label: 'Progress', icon: BarChart3 },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
-export function Navigation({ activeTab, activeDate, onSelectTab }: NavigationProps) {
+export const Navigation = memo(function Navigation({
+  activeTab,
+  activeDate,
+  elo,
+  streak,
+  daysElapsed,
+  onSelectTab,
+}: NavigationProps) {
+  const eloLabel = formatEloDisplay(elo, daysElapsed);
+  const formattedDate = formatShortDate(activeDate);
+
   return (
     <>
-      {/* Desktop Top Navigation Bar (strict 3 zones) */}
-      <header className="hidden md:block sticky top-0 z-30 border-b border-[#1E293B] bg-[#0B0F17]/95 backdrop-blur-sm">
+      {/* Desktop Top Navigation Bar (slim frosted bar, 3 balanced zones) */}
+      <header className="hidden md:block sticky top-0 z-30 border-b border-white/[0.06] desktop-header-surface md:backdrop-blur-md">
         <div className="mx-auto max-w-5xl px-6 h-14 flex items-center justify-between gap-8">
-          <span className="text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0">
-            EloHabit
-          </span>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <BrandMark size={24} />
+            <span className="text-[15px] font-semibold tracking-tight text-[#FAFAFA] whitespace-nowrap">
+              EloHabit
+            </span>
+          </div>
 
-          <nav aria-label="Primary navigation" className="flex items-center gap-6">
+          <nav
+            aria-label="Primary navigation"
+            className="flex items-center gap-1 p-1 rounded-full bg-[#111114] border border-white/[0.07]"
+          >
             {TABS.map(({ id, label }) => {
               const active = activeTab === id;
               return (
@@ -33,10 +55,10 @@ export function Navigation({ activeTab, activeDate, onSelectTab }: NavigationPro
                   type="button"
                   onClick={() => onSelectTab(id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`py-1.5 text-sm font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`px-4 py-1.5 rounded-full text-[13px] font-medium transition-ui cursor-pointer whitespace-nowrap shrink-0 active:scale-[0.97] ${
                     active
-                      ? 'text-white border-[#3B82F6]'
-                      : 'text-[#94A3B8] border-transparent hover:text-[#F1F5F9]'
+                      ? 'bg-[#1E1E24] text-[#FAFAFA] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)]'
+                      : 'text-[#A1A1AA] hover:text-[#FAFAFA]'
                   }`}
                 >
                   {label}
@@ -45,18 +67,40 @@ export function Navigation({ activeTab, activeDate, onSelectTab }: NavigationPro
             })}
           </nav>
 
-          <span className="num text-xs text-[#94A3B8] whitespace-nowrap shrink-0">
-            {activeDate}
+          <span className="num px-3 py-1 rounded-full border border-white/[0.07] bg-[#111114] text-[12px] font-medium text-[#A1A1AA] whitespace-nowrap shrink-0">
+            {formattedDate}
           </span>
         </div>
       </header>
 
-      {/* Mobile Fixed Bottom 3-Tab Navigation Bar */}
+      {/* Mobile Compact Sticky Top Bar (high-opacity fill, zero heavy blur) */}
+      <header className="md:hidden sticky top-0 z-30 border-b border-white/[0.07] mobile-bar-surface">
+        <div className="px-4 h-12 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <BrandMark size={22} />
+            <span className="text-[15px] font-semibold tracking-tight text-[#FAFAFA] whitespace-nowrap">
+              EloHabit
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="num inline-flex items-center px-2.5 py-1 rounded-full border border-white/[0.08] bg-[#111114] text-[12px] font-semibold text-[#FAFAFA] leading-none">
+              {eloLabel}
+            </span>
+            <span className="num inline-flex items-center gap-1 px-2 py-1 rounded-full border border-[#F59E0B]/20 bg-[#F59E0B]/10 text-[12px] font-semibold text-[#FBBF24] leading-none">
+              <Flame className="w-3 h-3 text-[#F59E0B]" strokeWidth={2.2} aria-hidden="true" />
+              {streak}d
+            </span>
+          </div>
+        </div>
+      </header>
+
+      {/* Mobile Floating Bottom Dock (raised above safe-area bottom edge) */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[#1E293B] bg-[#0B0F17]/95 backdrop-blur-sm pb-safe"
+        className="md:hidden fixed left-3 right-3 bottom-dock-safe z-40 rounded-2xl border border-white/[0.1] mobile-dock-surface shadow-[0_14px_36px_rgba(0,0,0,0.68),inset_0_1px_0_0_rgba(255,255,255,0.08)] p-1.5"
       >
-        <div className="grid grid-cols-3 h-16">
+        <div className="grid grid-cols-3 gap-1">
           {TABS.map(({ id, label, icon: Icon }) => {
             const active = activeTab === id;
             return (
@@ -65,12 +109,17 @@ export function Navigation({ activeTab, activeDate, onSelectTab }: NavigationPro
                 type="button"
                 onClick={() => onSelectTab(id)}
                 aria-current={active ? 'page' : undefined}
-                className={`min-h-[44px] flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
-                  active ? 'text-[#3B82F6]' : 'text-[#94A3B8] hover:text-[#E2E8F0]'
+                className={`min-h-[46px] rounded-xl flex items-center justify-center gap-2 transition-ui active:scale-[0.97] cursor-pointer whitespace-nowrap ${
+                  active
+                    ? 'bg-[#1E1E24] text-[#FAFAFA] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)]'
+                    : 'text-[#71717A] hover:text-[#A1A1AA]'
                 }`}
               >
-                <Icon className="w-5 h-5" strokeWidth={active ? 2.25 : 1.75} />
-                <span className="text-[11px] font-medium leading-none">{label}</span>
+                <Icon
+                  className={`w-[18px] h-[18px] shrink-0 ${active ? 'text-[#FAFAFA]' : 'text-[#71717A]'}`}
+                  strokeWidth={active ? 2.2 : 1.8}
+                />
+                <span className="text-[12px] font-semibold leading-none">{label}</span>
               </button>
             );
           })}
@@ -78,4 +127,4 @@ export function Navigation({ activeTab, activeDate, onSelectTab }: NavigationPro
       </nav>
     </>
   );
-}
+});
