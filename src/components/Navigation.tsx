@@ -1,9 +1,9 @@
 import { memo } from 'react';
-import { BarChart3, Flame, LayoutGrid, Settings } from 'lucide-react';
+import { BarChart3, Flame, LayoutGrid, Settings, User } from 'lucide-react';
 import { formatEloDisplay } from '../engine/eloEngine';
 import { BrandMark, formatShortDate } from './habitVisuals';
 
-export type AppTab = 'today' | 'progress' | 'settings';
+export type AppTab = 'today' | 'progress' | 'profile' | 'settings';
 
 interface NavigationProps {
   activeTab: AppTab;
@@ -17,6 +17,7 @@ interface NavigationProps {
 const TABS: { id: AppTab; label: string; icon: typeof LayoutGrid }[] = [
   { id: 'today', label: 'Today', icon: LayoutGrid },
   { id: 'progress', label: 'Progress', icon: BarChart3 },
+  { id: 'profile', label: 'Profile', icon: User },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
@@ -33,7 +34,7 @@ export const Navigation = memo(function Navigation({
 
   return (
     <>
-      {/* Desktop Top Navigation Bar (slim frosted bar, 3 balanced zones) */}
+      {/* Desktop Top Navigation Bar (4 segmented pill tabs) */}
       <header className="hidden md:block sticky top-0 z-30 border-b border-white/[0.06] desktop-header-surface md:backdrop-blur-md">
         <div className="mx-auto max-w-5xl px-6 h-14 flex items-center justify-between gap-8">
           <div className="flex items-center gap-2.5 shrink-0">
@@ -73,7 +74,7 @@ export const Navigation = memo(function Navigation({
         </div>
       </header>
 
-      {/* Mobile Compact Sticky Top Bar (high-opacity fill, zero heavy blur) */}
+      {/* Mobile Compact Sticky Top Bar */}
       <header className="md:hidden sticky top-0 z-30 border-b border-white/[0.07] mobile-bar-surface">
         <div className="px-4 h-12 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
@@ -95,12 +96,12 @@ export const Navigation = memo(function Navigation({
         </div>
       </header>
 
-      {/* Mobile Floating Bottom Dock (raised above safe-area bottom edge) */}
+      {/* Mobile Floating 4-Tab Bottom Dock (fits cleanly on 360px+ viewports) */}
       <nav
         aria-label="Mobile navigation"
         className="md:hidden fixed left-3 right-3 bottom-dock-safe z-40 rounded-2xl border border-white/[0.1] mobile-dock-surface shadow-[0_14px_36px_rgba(0,0,0,0.68),inset_0_1px_0_0_rgba(255,255,255,0.08)] p-1.5"
       >
-        <div className="grid grid-cols-3 gap-1">
+        <div className="grid grid-cols-4 gap-1">
           {TABS.map(({ id, label, icon: Icon }) => {
             const active = activeTab === id;
             return (
@@ -109,7 +110,7 @@ export const Navigation = memo(function Navigation({
                 type="button"
                 onClick={() => onSelectTab(id)}
                 aria-current={active ? 'page' : undefined}
-                className={`min-h-[46px] rounded-xl flex items-center justify-center gap-2 transition-ui active:scale-[0.97] cursor-pointer whitespace-nowrap ${
+                className={`min-h-[48px] px-1 rounded-xl flex flex-col items-center justify-center gap-1 transition-ui active:scale-[0.97] cursor-pointer whitespace-nowrap ${
                   active
                     ? 'bg-[#1E1E24] text-[#FAFAFA] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)]'
                     : 'text-[#71717A] hover:text-[#A1A1AA]'
@@ -119,7 +120,7 @@ export const Navigation = memo(function Navigation({
                   className={`w-[18px] h-[18px] shrink-0 ${active ? 'text-[#FAFAFA]' : 'text-[#71717A]'}`}
                   strokeWidth={active ? 2.2 : 1.8}
                 />
-                <span className="text-[12px] font-semibold leading-none">{label}</span>
+                <span className="text-[11px] font-medium leading-none">{label}</span>
               </button>
             );
           })}

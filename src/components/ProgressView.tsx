@@ -3,9 +3,7 @@ import { ArrowLeftRight, Plus, Search, Trash2, X } from 'lucide-react';
 import { HABIT_PILLARS } from '../data/habitsCatalog';
 import {
   addDays,
-  calculateHabitEloGain,
   formatEloDisplay,
-  getKFactor,
 } from '../engine/eloEngine';
 import type {
   DayHistoryEntry,
@@ -15,7 +13,7 @@ import type {
   HabitTier,
   UserState,
 } from '../types';
-import { formatCompactTime, PillarBadge, WindowBadge } from './habitVisuals';
+import { formatCompactTime, formatDifficultyLabel, PillarBadge, WindowBadge } from './habitVisuals';
 
 interface ProgressViewProps {
   state: UserState;
@@ -135,7 +133,7 @@ const EloChart = memo(function EloChart({
         viewBox={`0 0 ${chart.width} ${chart.height}`}
         className="w-full h-auto block touch-pan-y select-none"
         role="img"
-        aria-label={`Elo history chart ranging from ${chart.rawMin} to ${chart.rawMax}`}
+        aria-label={`Rating history chart ranging from ${chart.rawMin} to ${chart.rawMax}`}
         onPointerMove={handlePointerMove}
         onPointerDown={handlePointerMove}
         onPointerLeave={() => setActiveIdx(null)}
@@ -324,7 +322,7 @@ const HeatmapGrid = memo(function HeatmapGrid({
               ? entry.outcome === 'consistent'
                 ? 'Consistent'
                 : entry.outcome === 'freeze'
-                ? 'Freeze Used'
+                ? 'Save Used'
                 : entry.outcome === 'warmup'
                 ? 'Warmup'
                 : 'Missed'
@@ -358,7 +356,7 @@ const HeatmapGrid = memo(function HeatmapGrid({
         </span>
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#38BDF8]/12 border border-[#38BDF8]/20 text-[11px] font-medium text-[#7DD3FC]">
           <span className="w-2 h-2 rounded-full bg-[#38BDF8]" aria-hidden="true" />
-          Freeze <span className="num font-semibold">{freezeCount}</span>
+          Save <span className="num font-semibold">{freezeCount}</span>
         </span>
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F43F5E]/12 border border-[#F43F5E]/20 text-[11px] font-medium text-[#FB7185]">
           <span className="w-2 h-2 rounded-full bg-[#F43F5E]" aria-hidden="true" />
@@ -371,7 +369,6 @@ const HeatmapGrid = memo(function HeatmapGrid({
 
 interface CatalogCardProps {
   habit: Habit;
-  predictedGain: number;
   isSwapping: boolean;
   canAdd: boolean;
   onUseSwap: (habitId: string) => void;
@@ -380,7 +377,6 @@ interface CatalogCardProps {
 
 const CatalogCard = memo(function CatalogCard({
   habit,
-  predictedGain,
   isSwapping,
   canAdd,
   onUseSwap,
@@ -398,19 +394,9 @@ const CatalogCard = memo(function CatalogCard({
             {habit.actionSpec}
           </p>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1.5 text-[11px] text-[#A1A1AA]">
-            <span className="num">
-              T{habit.tier} {habit.tierLabel}
-            </span>
+            <span>{formatDifficultyLabel(habit.tier)}</span>
             <span aria-hidden="true" className="text-[#3F3F46]">·</span>
             <span className="num">{formatCompactTime(habit.timeNeeded)}</span>
-            <span aria-hidden="true" className="text-[#3F3F46]">·</span>
-            <span
-              className={`num font-semibold ${
-                predictedGain === 0 ? 'text-[#71717A]' : 'text-[#10B981]'
-              }`}
-            >
-              +{predictedGain} Elo
-            </span>
             <WindowBadge window={habit.timeWindow} />
           </div>
         </div>
@@ -455,7 +441,6 @@ export function ProgressView({
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearch = useDeferredValue(searchQuery);
 
-  const kFactor = getKFactor(state.honor, state.daysElapsed);
   const assignedSet = useMemo(() => new Set(state.assignedHabitIds), [state.assignedHabitIds]);
 
   const assignedHabits = useMemo(
@@ -502,12 +487,10 @@ export function ProgressView({
     [swappingHabitId, onSwapHabit]
   );
 
-  const honorTone =
-    state.honor >= 80
-      ? 'text-[#10B981]'
-      : state.honor >= 60
-      ? 'text-[#F59E0B]'
-      : 'text-[#F43F5E]';
+  const consistentDaysTotal = useMemo(
+    () => state.history.filter((h) => h.outcome === 'consistent').length,
+    [state.history]
+  );
 
   return (
     <div className="space-y-5 animate-panel-in">
@@ -523,7 +506,7 @@ export function ProgressView({
       {/* 4 Sleek Mini Metric Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="obsidian-card rounded-2xl p-4">
-          <div className="text-[12px] font-medium text-[#A1A1AA]">Current Elo</div>
+          <div className="text-[12px] font-medium text-[#A1A1AA]">Current Rating</div>
           <div className="num text-[26px] font-semibold tracking-[-0.03em] text-[#FAFAFA] mt-1 leading-none">
             {formatEloDisplay(state.elo, state.daysElapsed)}
           </div>
@@ -535,9 +518,9 @@ export function ProgressView({
           </div>
         </div>
         <div className="obsidian-card rounded-2xl p-4">
-          <div className="text-[12px] font-medium text-[#A1A1AA]">Honor</div>
-          <div className={`num text-[26px] font-semibold tracking-[-0.03em] mt-1 leading-none ${honorTone}`}>
-            {state.honor}
+          <div className="text-[12px] font-medium text-[#A1A1AA]">Consistent</div>
+          <div className="num text-[26px] font-semibold tracking-[-0.03em] mt-1 leading-none text-[#10B981]">
+            {consistentDaysTotal}d
           </div>
         </div>
         <div className="obsidian-card rounded-2xl p-4">
@@ -552,7 +535,7 @@ export function ProgressView({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <section className="lg:col-span-7 obsidian-card rounded-2xl p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2 mb-3">
-            <h2 className="text-[14px] font-semibold text-[#FAFAFA]">Elo history</h2>
+            <h2 className="text-[14px] font-semibold text-[#FAFAFA]">Rating history</h2>
             <span className="text-[11px] text-[#71717A]">Touch or hover to inspect</span>
           </div>
           <EloChart points={state.eloSeries} currentElo={Math.round(state.elo)} />
@@ -579,7 +562,7 @@ export function ProgressView({
                     }
                   : h.outcome === 'freeze'
                   ? {
-                      text: 'Freeze Used',
+                      text: 'Save Used',
                       classes: 'bg-[#38BDF8]/12 border-[#38BDF8]/25 text-[#38BDF8]',
                     }
                   : h.outcome === 'warmup'
@@ -605,7 +588,7 @@ export function ProgressView({
                     </span>
                     {h.freezeAwarded && (
                       <span className="text-[#38BDF8] font-medium whitespace-nowrap">
-                        +1 Freeze earned
+                        +1 Save earned
                       </span>
                     )}
                   </div>
@@ -622,7 +605,6 @@ export function ProgressView({
                       {h.eloDelta > 0 ? `+${h.eloDelta}` : h.eloDelta}
                     </span>
                     <span className="text-[#FAFAFA] font-medium">{h.eloEnd}</span>
-                    <span className="text-[#71717A] hidden sm:inline">H:{h.honorEnd}</span>
                   </div>
                 </li>
               );
@@ -643,7 +625,6 @@ export function ProgressView({
         <ul className="obsidian-card rounded-2xl divide-y divide-white/[0.06] overflow-hidden">
           {assignedHabits.map((h) => {
             const isSwapping = swappingHabitId === h.id;
-            const predicted = calculateHabitEloGain(state.elo, h.habitElo, kFactor);
             return (
               <li
                 key={h.id}
@@ -658,13 +639,9 @@ export function ProgressView({
                       {h.name}
                     </p>
                     <p className="text-[12px] text-[#A1A1AA] mt-0.5 flex flex-wrap items-center gap-x-2">
-                      <span className="num">T{h.tier} {h.tierLabel}</span>
+                      <span>{formatDifficultyLabel(h.tier)}</span>
                       <span aria-hidden="true" className="text-[#3F3F46]">·</span>
                       <span className="num">{formatCompactTime(h.timeNeeded)}</span>
-                      <span aria-hidden="true" className="text-[#3F3F46]">·</span>
-                      <span className={predicted === 0 ? 'num text-[#71717A]' : 'num font-semibold text-[#10B981]'}>
-                        +{predicted} Elo
-                      </span>
                     </p>
                   </div>
                 </div>
@@ -756,19 +733,19 @@ export function ProgressView({
                 ))}
               </select>
 
-              <div className="flex items-center gap-1 p-1 rounded-xl bg-[#17171C] border border-white/[0.08] shrink-0">
+              <div className="flex items-center gap-1 p-1 rounded-xl bg-[#17171C] border border-white/[0.08] overflow-x-auto max-w-full shrink-0">
                 {(['All', 1, 2, 3, 4] as const).map((t) => (
                   <button
                     key={String(t)}
                     type="button"
                     onClick={() => setTierFilter(t)}
-                    className={`min-h-[32px] px-2.5 rounded-lg text-[12px] font-medium transition-colors duration-150 cursor-pointer whitespace-nowrap active:scale-[0.97] ${
+                    className={`min-h-[32px] px-2.5 rounded-lg text-[12px] font-medium transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0 active:scale-[0.97] ${
                       tierFilter === t
                         ? 'bg-[#FAFAFA] text-[#09090B] font-semibold'
                         : 'text-[#A1A1AA] hover:text-[#FAFAFA]'
                     }`}
                   >
-                    {t === 'All' ? 'All' : `T${t}`}
+                    {t === 'All' ? 'All' : formatDifficultyLabel(t)}
                   </button>
                 ))}
               </div>
@@ -785,7 +762,6 @@ export function ProgressView({
                 <CatalogCard
                   key={h.id}
                   habit={h}
-                  predictedGain={calculateHabitEloGain(state.elo, h.habitElo, kFactor)}
                   isSwapping={Boolean(swappingHabit)}
                   canAdd={!swappingHabit && assignedHabits.length < 5}
                   onUseSwap={handleUseSwap}

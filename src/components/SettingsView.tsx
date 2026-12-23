@@ -1,13 +1,16 @@
 import React, { useRef, useState } from 'react';
 import { Download, FastForward, RotateCcw, Upload, X } from 'lucide-react';
 import { DEFAULT_HABITS_CATALOG, validateHabitsCatalogJson } from '../data/habitsCatalog';
-import { getKFactor, isProvisional, isTodayConsistent } from '../engine/eloEngine';
+import { isProvisional, isTodayConsistent } from '../engine/eloEngine';
 import { exportUserStateJson, importUserStateJson } from '../services/storage';
 import type { Habit, UserState } from '../types';
 import { GoogleDriveSync } from './GoogleDriveSync';
+import { getHonorBand, MiniHonorRing } from './HonorWaterRing';
 
 interface SettingsViewProps {
   state: UserState;
+  previewHonor: number | null;
+  onChangePreviewHonor: (value: number | null) => void;
   onRerunOnboarding: () => void;
   onReplaceCatalog: (habits: Habit[]) => void;
   onImportState: (nextState: UserState) => void;
@@ -49,6 +52,8 @@ function SwitchControl({
 
 export function SettingsView({
   state,
+  previewHonor,
+  onChangePreviewHonor,
   onRerunOnboarding,
   onReplaceCatalog,
   onImportState,
@@ -120,7 +125,8 @@ export function SettingsView({
     e.target.value = '';
   }
 
-  const kFactor = getKFactor(state.honor, state.daysElapsed);
+  const displayedHonor = previewHonor ?? state.honor;
+  const honorBand = getHonorBand(displayedHonor);
   const provisional = isProvisional(state.daysElapsed);
   const consistent = isTodayConsistent(state);
   const lateNightActive = state.isWarmupDay && state.simulatedHour === 22;
@@ -147,7 +153,7 @@ export function SettingsView({
           <div>
             <h2 className="text-[14px] font-semibold text-[#FAFAFA]">Rating calibration</h2>
             <p className="text-[13px] text-[#A1A1AA] mt-0.5">
-              Re-run the 5-question onboarding to recalibrate starting Elo and priority habits.
+              Re-run the 5-question onboarding to recalibrate starting rating and priority habits.
             </p>
           </div>
           <button
@@ -260,7 +266,7 @@ export function SettingsView({
           <div>
             <h2 className="text-[14px] font-semibold text-[#FAFAFA]">Developer Test Controls</h2>
             <p className="text-[13px] text-[#A1A1AA] mt-0.5">
-              Simulate Day 0 late-night warmup, midnight rollovers, Freezes, and Honor changes.
+              Simulate Day 0 late-night warmup, midnight rollovers, Saves, and Honor water levels.
             </p>
           </div>
           <SwitchControl
@@ -286,8 +292,10 @@ export function SettingsView({
                 </div>
               </div>
               <div className="rounded-xl border border-white/[0.07] bg-[#17171C] p-3">
-                <div className="text-[#71717A]">Active K</div>
-                <div className="num text-[#FAFAFA] font-medium mt-0.5">K={kFactor}</div>
+                <div className="text-[#71717A]">Rating pace</div>
+                <div className="text-[#FAFAFA] font-medium mt-0.5 truncate">
+                  {provisional ? 'Calibrating' : honorBand.label}
+                </div>
               </div>
               <div className="rounded-xl border border-white/[0.07] bg-[#17171C] p-3">
                 <div className="text-[#71717A]">Today status</div>
@@ -306,6 +314,61 @@ export function SettingsView({
                     ? 'Zero penalty'
                     : 'Missed if ended'}
                 </div>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-white/[0.07] bg-[#17171C] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <MiniHonorRing score={displayedHonor} size={44} />
+                  <div className="min-w-0">
+                    <label
+                      htmlFor="preview-honor-slider"
+                      className="block text-[13px] font-semibold text-[#FAFAFA] leading-snug"
+                    >
+                      Preview Honor Water Level
+                    </label>
+                    <div className="flex items-center gap-2 mt-1 flex-wrap">
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-medium leading-none ${honorBand.pillClasses}`}
+                      >
+                        {honorBand.label}
+                      </span>
+                      <span className="num text-[12px] font-semibold text-[#FAFAFA]">
+                        {displayedHonor} / 100
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <input
+                id="preview-honor-slider"
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={displayedHonor}
+                onChange={(e) => onChangePreviewHonor(Number(e.target.value))}
+                className="w-full h-2 rounded-lg appearance-none bg-white/[0.12] accent-[#FAFAFA] cursor-pointer"
+              />
+
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-[11px] text-[#71717A] leading-snug">
+                  UI-only preview. Saved Honor stays {state.honor}.
+                </p>
+                {previewHonor !== null && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChangePreviewHonor(null);
+                      showNotice('Honor preview reset to real score.');
+                    }}
+                    className="min-h-[34px] px-3 py-1 rounded-lg border border-white/[0.1] bg-[#111114] hover:bg-[#1C1C22] active:scale-[0.97] text-[11px] font-medium text-[#FAFAFA] transition-ui cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    Reset to real score
+                  </button>
+                )}
               </div>
             </div>
 

@@ -2,7 +2,13 @@ import React, { useMemo, useState } from 'react';
 import { ArrowRight, Check, Loader2, RotateCcw } from 'lucide-react';
 import { calibrateWithAiOnboarding } from '../services/aiOnboarding';
 import type { Habit, OnboardingAnswers, OnboardingResult } from '../types';
-import { BrandMark, formatCompactTime, PillarBadge, WindowBadge } from './habitVisuals';
+import {
+  BrandMark,
+  formatCompactTime,
+  formatDifficultyLabel,
+  PillarBadge,
+  WindowBadge,
+} from './habitVisuals';
 
 interface OnboardingViewProps {
   catalog: Habit[];
@@ -129,7 +135,7 @@ export function OnboardingView({
                   {result.startingElo}?
                 </h1>
                 <span className="inline-flex items-center px-2.5 py-1 rounded-full border border-[#F59E0B]/25 bg-[#F59E0B]/12 text-[11px] font-medium text-[#FBBF24]">
-                  7-day calibration at K=32
+                  7-day calibration
                 </span>
               </div>
               <p className="mt-3.5 text-[14px] leading-relaxed text-[#D4D4D8]">
@@ -168,8 +174,9 @@ export function OnboardingView({
                           {h.name}
                         </p>
                         <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                          <span className="num text-[11px] text-[#A1A1AA]">
-                            T{h.tier} · {formatCompactTime(h.timeNeeded)}
+                          <span className="text-[11px] text-[#A1A1AA]">
+                            {formatDifficultyLabel(h.tier)} ·{' '}
+                            <span className="num">{formatCompactTime(h.timeNeeded)}</span>
                           </span>
                           <WindowBadge window={h.timeWindow} />
                           {startsTomorrow && (
@@ -358,13 +365,13 @@ export function OnboardingView({
                   </>
                 ) : (
                   <>
-                    Calibrate starting Elo
+                    Calibrate starting rating
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}
               </button>
               <p className="mt-3 text-[12px] text-[#71717A] text-center">
-                Starts with 100 Honor, 5 Freezes, and a zero-penalty Day 0 warmup.
+                Starts with 100 Honor, 5 Saves, and a zero-penalty Day 0 warmup.
               </p>
             </div>
           </form>

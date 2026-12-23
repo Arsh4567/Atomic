@@ -1,14 +1,17 @@
 import { memo, useMemo } from 'react';
 import { ArrowRight, Check, Dices, Info, Lock } from 'lucide-react';
 import {
-  calculateHabitEloGain,
-  getKFactor,
   isHabitLockedForToday,
   isTodayConsistent,
   RANDOM_CHALLENGE_BONUS_ELO,
 } from '../engine/eloEngine';
 import type { Habit, UserState } from '../types';
-import { formatCompactTime, PillarBadge, WindowBadge } from './habitVisuals';
+import {
+  formatCompactTime,
+  formatDifficultyLabel,
+  PillarBadge,
+  WindowBadge,
+} from './habitVisuals';
 import { TelemetryHero } from './HudBar';
 
 interface TodayViewProps {
@@ -24,7 +27,7 @@ interface HabitCardProps {
   habit: Habit;
   isDone: boolean;
   isLocked: boolean;
-  displayedGain: number;
+  earnedDelta: number | null;
   onToggle: (habitId: string) => void;
 }
 
@@ -32,9 +35,11 @@ const HabitCard = memo(function HabitCard({
   habit,
   isDone,
   isLocked,
-  displayedGain,
+  earnedDelta,
   onToggle,
 }: HabitCardProps) {
+  const difficulty = formatDifficultyLabel(habit.tier);
+
   return (
     <li className="habit-card-contain">
       <button
@@ -45,7 +50,9 @@ const HabitCard = memo(function HabitCard({
         aria-label={
           isLocked
             ? `${habit.name}, Starts tomorrow`
-            : `${isDone ? 'Undo' : 'Complete'} ${habit.name}, ${isDone ? 'earned' : 'predicted'} +${displayedGain} Elo`
+            : isDone && earnedDelta !== null
+            ? `Undo ${habit.name}, earned +${earnedDelta}`
+            : `Complete ${habit.name}`
         }
         className={`w-full min-h-[84px] rounded-xl border p-3.5 sm:p-4 flex items-center justify-between gap-3 text-left transition-ui focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#10B981] ${
           isLocked
@@ -74,7 +81,7 @@ const HabitCard = memo(function HabitCard({
             ) : null}
           </span>
 
-          {/* Pillar icon badge (hidden on very narrow screens to preserve action-spec readability) */}
+          {/* Pillar icon badge */}
           <span className="hidden sm:inline-flex mt-0.5 shrink-0">
             <PillarBadge pillar={habit.pillar} size="md" />
           </span>
@@ -98,8 +105,8 @@ const HabitCard = memo(function HabitCard({
             </p>
 
             <div className="flex flex-wrap items-center gap-2 mt-2.5">
-              <span className="num text-[11px] font-medium text-[#A1A1AA] whitespace-nowrap">
-                T{habit.tier} · {formatCompactTime(habit.timeNeeded)}
+              <span className="text-[11px] font-medium text-[#A1A1AA] whitespace-nowrap">
+                {difficulty} · <span className="num">{formatCompactTime(habit.timeNeeded)}</span>
               </span>
               <WindowBadge window={habit.timeWindow} />
               {isLocked && (
@@ -111,22 +118,22 @@ const HabitCard = memo(function HabitCard({
           </div>
         </div>
 
+        {/* Hide uncompleted point rewards until completed (surprise reveal burst) */}
         <div className={`shrink-0 self-center pl-1 ${isLocked ? 'hidden sm:block' : ''}`}>
           {isLocked ? (
             <span className="inline-flex items-center px-2.5 py-1 rounded-full border border-white/[0.08] bg-[#17171C] text-[11px] font-medium text-[#A1A1AA] whitespace-nowrap">
               Starts tomorrow
             </span>
+          ) : isDone && earnedDelta !== null ? (
+            <span className="num inline-flex items-center justify-center min-w-[48px] px-2.5 py-1.5 rounded-full border border-[#10B981] bg-[#10B981] text-[#09090B] text-[12px] font-semibold leading-none whitespace-nowrap animate-check-pop">
+              +{earnedDelta}
+            </span>
           ) : (
             <span
-              className={`num inline-flex items-center justify-center min-w-[50px] px-2.5 py-1.5 rounded-full border text-[12px] font-semibold leading-none whitespace-nowrap transition-colors duration-150 ${
-                isDone
-                  ? 'border-[#10B981] bg-[#10B981] text-[#09090B]'
-                  : displayedGain === 0
-                  ? 'border-white/[0.08] bg-[#17171C] text-[#71717A]'
-                  : 'border-white/[0.1] bg-[#17171C] text-[#FAFAFA]'
-              }`}
+              aria-hidden="true"
+              className="w-8 h-8 rounded-full border border-white/[0.07] bg-[#17171C] inline-flex items-center justify-center text-[#52525B]"
             >
-              +{displayedGain}
+              <span className="w-1.5 h-1.5 rounded-full bg-current" />
             </span>
           )}
         </div>
@@ -143,7 +150,6 @@ export function TodayView({
   onToggleChallenge,
   onOpenManageHabits,
 }: TodayViewProps) {
-  const kFactor = getKFactor(state.honor, state.daysElapsed);
   const consistent = isTodayConsistent(state);
 
   const { activeList, lockedList } = useMemo(() => {
@@ -195,7 +201,6 @@ export function TodayView({
       <TelemetryHero
         elo={state.elo}
         todayDelta={todayDelta}
-        honor={state.honor}
         streak={state.streak}
         freezes={state.freezes}
         daysElapsed={state.daysElapsed}
@@ -250,9 +255,7 @@ export function TodayView({
                 state.today.completedDeltas,
                 habit.id
               );
-              const displayedGain = isDone
-                ? state.today.completedDeltas[habit.id]
-                : calculateHabitEloGain(state.elo, habit.habitElo, kFactor);
+              const earnedDelta = isDone ? state.today.completedDeltas[habit.id] : null;
 
               return (
                 <HabitCard
@@ -260,7 +263,7 @@ export function TodayView({
                   habit={habit}
                   isDone={isDone}
                   isLocked={false}
-                  displayedGain={displayedGain}
+                  earnedDelta={earnedDelta}
                   onToggle={onToggleHabit}
                 />
               );
@@ -283,7 +286,7 @@ export function TodayView({
                     habit={habit}
                     isDone={false}
                     isLocked={true}
-                    displayedGain={0}
+                    earnedDelta={null}
                     onToggle={onToggleHabit}
                   />
                 ))}
@@ -301,7 +304,7 @@ export function TodayView({
                   Random challenge
                 </h2>
                 <span className="num inline-flex items-center px-2 py-0.5 rounded-full border border-[#10B981]/25 bg-[#10B981]/12 text-[11px] font-semibold text-[#34D399] whitespace-nowrap">
-                  Bonus +{RANDOM_CHALLENGE_BONUS_ELO} Elo
+                  Bonus +{RANDOM_CHALLENGE_BONUS_ELO}
                 </span>
               </div>
               <p className="text-[12px] text-[#71717A] leading-snug">
@@ -321,8 +324,9 @@ export function TodayView({
                       {challengeHabit.actionSpec}
                     </p>
                     <div className="flex flex-wrap items-center gap-2 mt-2">
-                      <span className="num text-[11px] text-[#A1A1AA]">
-                        T{challengeHabit.tier} · {formatCompactTime(challengeHabit.timeNeeded)}
+                      <span className="text-[11px] text-[#A1A1AA]">
+                        {formatDifficultyLabel(challengeHabit.tier)} ·{' '}
+                        <span className="num">{formatCompactTime(challengeHabit.timeNeeded)}</span>
                       </span>
                       <WindowBadge window={challengeHabit.timeWindow} />
                     </div>
@@ -346,7 +350,7 @@ export function TodayView({
                         Done (+{RANDOM_CHALLENGE_BONUS_ELO})
                       </>
                     ) : (
-                      `Complete (+${RANDOM_CHALLENGE_BONUS_ELO} Elo)`
+                      `Complete (+${RANDOM_CHALLENGE_BONUS_ELO})`
                     )}
                   </button>
 

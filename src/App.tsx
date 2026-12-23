@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { HonorScoreView } from './components/HonorScoreView';
 import { Navigation, type AppTab } from './components/Navigation';
 import { OnboardingView } from './components/OnboardingView';
+import { ProfileView } from './components/ProfileView';
 import { ProgressView } from './components/ProgressView';
 import { SettingsView } from './components/SettingsView';
 import { TodayView } from './components/TodayView';
@@ -37,6 +39,8 @@ function getInitialState(): UserState {
 export default function App() {
   const [state, setState] = useState<UserState>(getInitialState);
   const [activeTab, setActiveTab] = useState<AppTab>('today');
+  const [isHonorPageOpen, setIsHonorPageOpen] = useState(false);
+  const [previewHonor, setPreviewHonor] = useState<number | null>(null);
   const [isRecalibrating, setIsRecalibrating] = useState(false);
   const [toast, setToast] = useState<{ value: number; key: number } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -63,7 +67,12 @@ export default function App() {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [activeTab]);
+  }, [activeTab, isHonorPageOpen]);
+
+  const handleSelectTab = useCallback((tab: AppTab) => {
+    setIsHonorPageOpen(false);
+    setActiveTab(tab);
+  }, []);
 
   const triggerToast = useCallback((delta: number) => {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
@@ -201,6 +210,8 @@ export default function App() {
     const fresh = createFreshState(DEFAULT_HABITS_CATALOG, formatDateKey());
     setState(fresh);
     setToast(null);
+    setPreviewHonor(null);
+    setIsHonorPageOpen(false);
     setIsRecalibrating(false);
     setActiveTab('today');
   }, []);
@@ -230,6 +241,19 @@ export default function App() {
     );
   }
 
+  const displayedHonor = previewHonor ?? state.honor;
+
+  if (isHonorPageOpen) {
+    return (
+      <HonorScoreView
+        score={displayedHonor}
+        isPreviewing={previewHonor !== null}
+        onBack={() => setIsHonorPageOpen(false)}
+        onResetPreview={() => setPreviewHonor(null)}
+      />
+    );
+  }
+
   return (
     <div className="min-h-[100dvh] obsidian-canvas text-[#FAFAFA] flex flex-col">
       <Navigation
@@ -238,7 +262,7 @@ export default function App() {
         elo={state.elo}
         streak={state.streak}
         daysElapsed={state.daysElapsed}
-        onSelectTab={setActiveTab}
+        onSelectTab={handleSelectTab}
       />
 
       {/* Lightweight single-slot GPU toast notification near top HUD */}
@@ -253,7 +277,7 @@ export default function App() {
               : 'border-white/[0.12] bg-[#111114] text-[#A1A1AA]'
           }`}
         >
-          {toast.value >= 0 ? `+${toast.value} Elo` : `${toast.value} Elo`}
+          {toast.value >= 0 ? `+${toast.value}` : `${toast.value}`}
         </div>
       )}
 
@@ -279,9 +303,21 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'profile' && (
+          <ProfileView
+            state={state}
+            displayedHonor={displayedHonor}
+            isPreviewingHonor={previewHonor !== null}
+            onOpenHonorPage={() => setIsHonorPageOpen(true)}
+            onEditPlan={handleOpenManageHabits}
+          />
+        )}
+
         {activeTab === 'settings' && (
           <SettingsView
             state={state}
+            previewHonor={previewHonor}
+            onChangePreviewHonor={setPreviewHonor}
             onRerunOnboarding={handleRerunOnboarding}
             onReplaceCatalog={handleReplaceCatalog}
             onImportState={handleImportState}

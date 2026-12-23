@@ -1,18 +1,15 @@
 import { memo, useMemo } from 'react';
-import { Flame, Shield, Snowflake } from 'lucide-react';
+import { Flame, Shield } from 'lucide-react';
 import {
   formatEloDisplay,
-  getKFactor,
   isProvisional,
   MAX_FREEZES,
-  MAX_HONOR,
 } from '../engine/eloEngine';
 import type { EloHistoryPoint } from '../types';
 
 interface TelemetryHeroProps {
   elo: number;
   todayDelta: number;
-  honor: number;
   streak: number;
   freezes: number;
   daysElapsed: number;
@@ -104,7 +101,6 @@ const MicroSparkline = memo(function MicroSparkline({
 export const TelemetryHero = memo(function TelemetryHero({
   elo,
   todayDelta,
-  honor,
   streak,
   freezes,
   daysElapsed,
@@ -112,27 +108,20 @@ export const TelemetryHero = memo(function TelemetryHero({
   eloSeries,
 }: TelemetryHeroProps) {
   const provisional = isProvisional(daysElapsed);
-  const kFactor = getKFactor(honor, daysElapsed);
   const eloText = formatEloDisplay(elo, daysElapsed);
   const calibrationDay = Math.min(7, daysElapsed + 1);
-
-  const honorPct = Math.max(0, Math.min(100, (honor / MAX_HONOR) * 100));
-  const honorBarColor =
-    honor >= 80 ? 'bg-[#10B981]' : honor >= 60 ? 'bg-[#F59E0B]' : 'bg-[#F43F5E]';
-  const honorTextColor =
-    honor >= 80 ? 'text-[#10B981]' : honor >= 60 ? 'text-[#F59E0B]' : 'text-[#F43F5E]';
 
   return (
     <section
       aria-label="Current rating telemetry"
       className="grid grid-cols-1 lg:grid-cols-12 gap-3"
     >
-      {/* Primary Rating Card (larger left tile) */}
-      <div className="lg:col-span-6 obsidian-hero-glow rounded-2xl p-5 flex flex-col justify-between gap-4 min-h-[144px]">
+      {/* Primary Rating Card (ultra-clean: no Honor, no K= jargon) */}
+      <div className="lg:col-span-7 obsidian-hero-glow rounded-2xl p-5 flex flex-col justify-between gap-4 min-h-[144px]">
         <div className="flex items-start justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[12px] font-medium text-[#A1A1AA]">
-              Consistency Rating
+              Rating
             </span>
             {isWarmupDay ? (
               <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-[#38BDF8]/25 bg-[#38BDF8]/12 text-[11px] font-medium text-[#7DD3FC]">
@@ -140,13 +129,9 @@ export const TelemetryHero = memo(function TelemetryHero({
               </span>
             ) : provisional ? (
               <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-[#F59E0B]/25 bg-[#F59E0B]/12 text-[11px] font-medium text-[#FBBF24]">
-                Provisional
+                Calibrating
               </span>
-            ) : (
-              <span className="num inline-flex items-center px-2 py-0.5 rounded-full border border-white/[0.08] bg-white/[0.04] text-[11px] font-medium text-[#A1A1AA]">
-                K={kFactor}
-              </span>
-            )}
+            ) : null}
           </div>
 
           {todayDelta !== 0 && (
@@ -166,7 +151,7 @@ export const TelemetryHero = memo(function TelemetryHero({
           <div>
             <div
               data-testid="hud-elo"
-              className="num text-[44px] sm:text-[52px] font-semibold tracking-[-0.03em] text-[#FAFAFA] leading-none"
+              className="num text-[44px] sm:text-[54px] font-semibold tracking-[-0.03em] text-[#FAFAFA] leading-none"
             >
               {eloText}
             </div>
@@ -200,7 +185,7 @@ export const TelemetryHero = memo(function TelemetryHero({
               </div>
             ) : (
               <p className="text-[12px] text-[#71717A] mt-2.5">
-                Established rating
+                Active rating
               </p>
             )}
           </div>
@@ -211,45 +196,15 @@ export const TelemetryHero = memo(function TelemetryHero({
         </div>
       </div>
 
-      {/* 3 Compact Stat Tiles (right side on desktop, tidy 3-column strip on mobile) */}
-      <div className="lg:col-span-6 grid grid-cols-3 gap-2.5 sm:gap-3">
-        {/* Honor Tile */}
-        <div className="obsidian-card rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between gap-1">
-            <span className="text-[11px] sm:text-[12px] font-medium text-[#A1A1AA] truncate">
-              Honor
-            </span>
-            <Shield className="w-3.5 h-3.5 text-[#71717A] hidden sm:block shrink-0" strokeWidth={1.9} aria-hidden="true" />
-          </div>
-
-          <div className="space-y-2">
-            <div className="flex items-baseline justify-between gap-1 flex-wrap">
-              <span
-                data-testid="hud-honor"
-                className={`num text-xl sm:text-2xl font-semibold tracking-[-0.03em] leading-none ${honorTextColor}`}
-              >
-                {honor}
-              </span>
-              <span className="num px-1.5 py-0.5 rounded-full border border-white/[0.08] bg-white/[0.04] text-[10px] font-medium text-[#A1A1AA] leading-none">
-                K={kFactor}
-              </span>
-            </div>
-            <div className="h-1.5 w-full rounded-full bg-[#1C1C22] overflow-hidden">
-              <div
-                className={`h-full rounded-full ${honorBarColor} transition-transform duration-200 origin-left`}
-                style={{ transform: `scaleX(${honorPct / 100})` }}
-              />
-            </div>
-          </div>
-        </div>
-
+      {/* 2 Clean Stat Tiles: Streak & Saves */}
+      <div className="lg:col-span-5 grid grid-cols-2 gap-3">
         {/* Streak Tile */}
-        <div className="obsidian-card rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between gap-1">
-            <span className="text-[11px] sm:text-[12px] font-medium text-[#A1A1AA] truncate">
+        <div className="obsidian-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12px] font-medium text-[#A1A1AA]">
               Streak
             </span>
-            <span className="w-6 h-6 rounded-lg bg-[#F59E0B]/12 border border-[#F59E0B]/20 flex items-center justify-center shrink-0">
+            <span className="w-7 h-7 rounded-lg bg-[#F59E0B]/12 border border-[#F59E0B]/20 flex items-center justify-center shrink-0">
               <Flame className="w-3.5 h-3.5 text-[#F59E0B]" strokeWidth={2.1} aria-hidden="true" />
             </span>
           </div>
@@ -257,37 +212,37 @@ export const TelemetryHero = memo(function TelemetryHero({
           <div>
             <div
               data-testid="hud-streak"
-              className="num text-xl sm:text-2xl font-semibold tracking-[-0.03em] text-[#FAFAFA] leading-none"
+              className="num text-[28px] sm:text-[32px] font-semibold tracking-[-0.03em] text-[#FAFAFA] leading-none"
             >
               {streak}d
             </div>
-            <p className="text-[10px] sm:text-[11px] text-[#71717A] mt-2 leading-none truncate">
-              {streak >= 7 ? 'Freeze bonus active' : `${7 - (streak % 7)}d to +1 freeze`}
+            <p className="text-[11px] text-[#71717A] mt-2 leading-none">
+              {streak >= 7 ? 'Bonus save active' : `${7 - (streak % 7)}d to +1 save`}
             </p>
           </div>
         </div>
 
-        {/* Freezes Tile */}
-        <div className="obsidian-card rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between gap-1">
-            <span className="text-[11px] sm:text-[12px] font-medium text-[#A1A1AA] truncate">
-              Freezes
+        {/* Saves Tile (5 crisp Ice Sky pips) */}
+        <div className="obsidian-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12px] font-medium text-[#A1A1AA]">
+              Saves
             </span>
-            <Snowflake className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" strokeWidth={2} aria-hidden="true" />
+            <span className="w-7 h-7 rounded-lg bg-[#38BDF8]/12 border border-[#38BDF8]/20 flex items-center justify-center shrink-0">
+              <Shield className="w-3.5 h-3.5 text-[#38BDF8]" strokeWidth={2} aria-hidden="true" />
+            </span>
           </div>
 
-          <div className="space-y-2.5">
-            <div className="flex items-baseline gap-0.5 leading-none">
-              <span
-                data-testid="hud-freezes"
-                className="num text-xl sm:text-2xl font-semibold tracking-[-0.03em] text-[#FAFAFA]"
-              >
-                {freezes}/{MAX_FREEZES}
-              </span>
+          <div className="space-y-3">
+            <div
+              data-testid="hud-freezes"
+              className="num text-[28px] sm:text-[32px] font-semibold tracking-[-0.03em] text-[#FAFAFA] leading-none"
+            >
+              {freezes}/{MAX_FREEZES}
             </div>
             <div
-              className="grid grid-cols-5 gap-1"
-              aria-label={`${freezes} of ${MAX_FREEZES} freezes remaining`}
+              className="grid grid-cols-5 gap-1.5"
+              aria-label={`${freezes} of ${MAX_FREEZES} saves remaining`}
             >
               {Array.from({ length: MAX_FREEZES }).map((_, idx) => {
                 const available = idx < freezes;

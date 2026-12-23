@@ -147,8 +147,41 @@
   }
 }
 
+@keyframes gpuSubpageIn {
+  from {
+    opacity: 0;
+    transform: translate3d(18px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes honorWaveFront {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-220px, 0, 0);
+  }
+}
+
+@keyframes honorWaveBack {
+  from {
+    transform: translate3d(-220px, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 .animate-panel-in {
   animation: gpuFadeInUp 165ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-subpage-in {
+  animation: gpuSubpageIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-toast-in {
@@ -159,6 +192,16 @@
   animation: gpuCheckPop 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.honor-wave-front {
+  animation: honorWaveFront 5s linear infinite;
+  will-change: transform;
+}
+
+.honor-wave-back {
+  animation: honorWaveBack 7.5s linear infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -167,5 +210,10 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .honor-wave-front,
+  .honor-wave-back {
+    animation: none !important;
   }
 }

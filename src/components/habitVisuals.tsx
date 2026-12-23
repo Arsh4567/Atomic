@@ -9,7 +9,14 @@ import {
   Sun,
   TrendingUp,
 } from 'lucide-react';
-import type { HabitPillar, HabitTimeWindow } from '../types';
+import type { HabitPillar, HabitTier, HabitTimeWindow } from '../types';
+
+export function formatDifficultyLabel(tier: HabitTier): 'Easy' | 'Medium' | 'Hard' | 'Elite' {
+  if (tier === 1) return 'Easy';
+  if (tier === 2) return 'Medium';
+  if (tier === 3) return 'Hard';
+  return 'Elite';
+}
 
 export const PILLAR_STYLES: Record<
   HabitPillar,
