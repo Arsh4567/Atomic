@@ -226,9 +226,19 @@ export function ProgressView({ state, onSwapHabit, onAddHabit, onRemoveHabit }: 
                     ? 'bg-[#3B82F6] border-[#3B82F6]'
                     : entry?.outcome === 'missed'
                     ? 'bg-[#EF4444] border-[#EF4444]'
+                    : entry?.outcome === 'warmup'
+                    ? 'bg-[#1E293B] border-[#3B82F6]/50'
                     : 'bg-[#0B0F17] border-[#1E293B]';
                 const label = entry
-                  ? `${date}: ${entry.outcome === 'consistent' ? 'Consistent' : entry.outcome === 'freeze' ? 'Freeze used' : 'Missed'}`
+                  ? `${date}: ${
+                      entry.outcome === 'consistent'
+                        ? 'Consistent'
+                        : entry.outcome === 'freeze'
+                        ? 'Freeze used'
+                        : entry.outcome === 'warmup'
+                        ? 'Day 0 Warmup'
+                        : 'Missed'
+                    }`
                   : `${date}: No record`;
                 return (
                   <div
@@ -273,12 +283,16 @@ export function ProgressView({ state, onSwapHabit, onAddHabit, onRemoveHabit }: 
                   ? 'Consistent'
                   : h.outcome === 'freeze'
                   ? 'Freeze Used'
+                  : h.outcome === 'warmup'
+                  ? 'Day 0 Warmup'
                   : 'Missed';
               const statusColor =
                 h.outcome === 'consistent'
                   ? 'text-[#22C55E]'
                   : h.outcome === 'freeze'
                   ? 'text-[#3B82F6]'
+                  : h.outcome === 'warmup'
+                  ? 'text-[#60A5FA]'
                   : 'text-[#EF4444]';
               return (
                 <li

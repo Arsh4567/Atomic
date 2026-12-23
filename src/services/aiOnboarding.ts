@@ -154,8 +154,8 @@ export async function calibrateWithAiOnboarding(
         answers,
         catalog,
         errData.error === 'NO_API_KEY'
-          ? 'No server Gemini key configured — calibrated offline.'
-          : errData.error || `Server returned ${response.status} — calibrated offline.`
+          ? 'No server Gemini key configured. Calibrated offline.'
+          : errData.error || `Server returned ${response.status}. Calibrated offline.`
       );
     }
 
@@ -171,7 +171,7 @@ export async function calibrateWithAiOnboarding(
       return runLocalFallbackOnboarding(
         answers,
         catalog,
-        'AI response did not include enough valid catalog IDs — calibrated offline.'
+        'AI response did not include enough valid catalog IDs. Calibrated offline.'
       );
     }
 
@@ -185,7 +185,7 @@ export async function calibrateWithAiOnboarding(
     return runLocalFallbackOnboarding(
       answers,
       catalog,
-      'Network unavailable — calibrated offline.'
+      'Network unavailable. Calibrated offline.'
     );
   }
 }

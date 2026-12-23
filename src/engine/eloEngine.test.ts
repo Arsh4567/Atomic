@@ -142,3 +142,81 @@ test('swapping a completed habit reverses its delta cleanly to prevent farming',
   assert.equal(s2.assignedHabitIds.includes('H003'), true);
   assert.equal(s2.assignedHabitIds.includes('H001'), false);
 });
+
+test('Day 0 warmup locks morning habits after 12:00 PM while keeping anytime/evening active', () => {
+  const s0 = {
+    ...createAutostartDemoState(DEFAULT_HABITS_CATALOG, '2026-12-23'),
+    isWarmupDay: true,
+    simulatedHour: 22, // 10:00 PM
+  };
+
+  // H001 is morning -> locked at 22:00, cannot toggle
+  const afterLockedTry = toggleMainHabit(s0, 'H001');
+  assert.equal(afterLockedTry.elo, s0.elo);
+  assert.equal('H001' in afterLockedTry.today.completedDeltas, false);
+
+  // H001 unlocked before noon (hour 9)
+  const afterMorningTry = toggleMainHabit(s0, 'H001', 9);
+  assert.ok(afterMorningTry.elo > s0.elo);
+
+  // H010 is evening and H022 is anytime -> both unlocked at 22:00
+  const afterEvening = toggleMainHabit(s0, 'H010');
+  assert.ok(afterEvening.elo > s0.elo);
+  const afterAnytime = toggleMainHabit(afterEvening, 'H022');
+  assert.ok(afterAnytime.elo > afterEvening.elo);
+});
+
+test('Day 0 rollover is strictly zero-penalty with 0 habits and transitions cleanly with 1+ habits', () => {
+  const s0 = {
+    ...createAutostartDemoState(DEFAULT_HABITS_CATALOG, '2026-12-23'),
+    isWarmupDay: true,
+    simulatedHour: 22,
+    freezes: 5,
+    honor: 100,
+    streak: 0,
+    daysElapsed: 0,
+  };
+
+  // Case A: 0 habits completed on Day 0 -> zero penalty, freezes stay 5, honor 100, streak 0, daysElapsed 0
+  const missedWarmup = processDayRollover(s0, '2026-12-24');
+  assert.equal(missedWarmup.isWarmupDay, false);
+  assert.equal(missedWarmup.simulatedHour, null);
+  assert.equal(missedWarmup.freezes, 5);
+  assert.equal(missedWarmup.honor, 100);
+  assert.equal(missedWarmup.streak, 0);
+  assert.equal(missedWarmup.daysElapsed, 0);
+  assert.equal(missedWarmup.history[0].outcome, 'warmup');
+
+  // Case B: 1 habit completed on Day 0 -> streak 1, honor 100, daysElapsed 1, isWarmupDay false
+  const withEvening = toggleMainHabit(s0, 'H010');
+  const activeWarmup = processDayRollover(withEvening, '2026-12-24');
+  assert.equal(activeWarmup.isWarmupDay, false);
+  assert.equal(activeWarmup.simulatedHour, null);
+  assert.equal(activeWarmup.streak, 1);
+  assert.equal(activeWarmup.honor, 100);
+  assert.equal(activeWarmup.freezes, 5);
+  assert.equal(activeWarmup.daysElapsed, 1);
+  assert.equal(activeWarmup.history[0].outcome, 'consistent');
+});
+
+test('multi-day gap starting on Day 0 warmup spares Day 0 then consumes Freeze on Day 1+', () => {
+  const s0 = {
+    ...createAutostartDemoState(DEFAULT_HABITS_CATALOG, '2026-12-23'),
+    isWarmupDay: true,
+    freezes: 5,
+    honor: 100,
+    streak: 0,
+    daysElapsed: 0,
+  };
+
+  // Jump 3 days forward (Day 0 warmup + Day 1 missed + Day 2 missed)
+  const afterGap = catchUpMissedDays(s0, '2026-12-26');
+  assert.equal(afterGap.isWarmupDay, false);
+  assert.equal(afterGap.history.length, 3);
+  assert.equal(afterGap.history[0].outcome, 'warmup');
+  assert.equal(afterGap.history[1].outcome, 'freeze');
+  assert.equal(afterGap.history[2].outcome, 'freeze');
+  assert.equal(afterGap.freezes, 3);
+  assert.equal(afterGap.daysElapsed, 2);
+});
+

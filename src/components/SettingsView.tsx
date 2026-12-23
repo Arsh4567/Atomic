@@ -11,6 +11,7 @@ interface SettingsViewProps {
   onReplaceCatalog: (habits: Habit[]) => void;
   onImportState: (nextState: UserState) => void;
   onSimulateRollover: (days?: number) => void;
+  onToggleLateNightSignup: () => void;
   onResetAll: () => void;
 }
 
@@ -20,11 +21,13 @@ export function SettingsView({
   onReplaceCatalog,
   onImportState,
   onSimulateRollover,
+  onToggleLateNightSignup,
   onResetAll,
 }: SettingsViewProps) {
   const [catalogModalOpen, setCatalogModalOpen] = useState(false);
   const [catalogJson, setCatalogJson] = useState('');
   const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [lastImportCount, setLastImportCount] = useState<number | null>(null);
   const [saveImportError, setSaveImportError] = useState<string | null>(null);
   const [devOpen, setDevOpen] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -32,7 +35,7 @@ export function SettingsView({
 
   function showNotice(msg: string) {
     setFeedback(msg);
-    window.setTimeout(() => setFeedback((cur) => (cur === msg ? null : cur)), 3500);
+    window.setTimeout(() => setFeedback((cur) => (cur === msg ? null : cur)), 4000);
   }
 
   function handleImportCatalogSubmit(e: React.FormEvent) {
@@ -44,9 +47,10 @@ export function SettingsView({
       return;
     }
     onReplaceCatalog(res.habits);
+    setLastImportCount(res.habits.length);
     setCatalogModalOpen(false);
     setCatalogJson('');
-    showNotice(`Imported ${res.habits.length} habits into catalog.`);
+    showNotice(`Loaded ${res.habits.length} daily habits`);
   }
 
   function handleExportSave() {
@@ -83,12 +87,17 @@ export function SettingsView({
   const kFactor = getKFactor(state.honor, state.daysElapsed);
   const provisional = isProvisional(state.daysElapsed);
   const consistent = isTodayConsistent(state);
+  const lateNightActive = state.isWarmupDay && state.simulatedHour === 22;
 
   return (
     <div className="space-y-6 max-w-3xl">
       <div className="flex items-baseline justify-between gap-2">
         <h1 className="text-xl font-bold tracking-tight text-white">Settings</h1>
-        {feedback && <span className="text-xs text-[#22C55E]">{feedback}</span>}
+        {feedback && (
+          <span role="status" className="text-xs font-medium text-[#22C55E]">
+            {feedback}
+          </span>
+        )}
       </div>
 
       {/* Onboarding & Catalog */}
@@ -116,8 +125,13 @@ export function SettingsView({
               Habit catalog (<span className="num">{state.catalog.length}</span> habits)
             </h2>
             <p className="text-xs text-[#94A3B8] mt-0.5">
-              Paste your 200-habit JSON catalog to replace the default set with strict schema validation.
+              Paste your JSON catalog. Missing timeWindow fields safely default to anytime.
             </p>
+            {lastImportCount !== null && (
+              <p className="text-xs font-medium text-[#22C55E] mt-1">
+                Loaded {lastImportCount} daily habits
+              </p>
+            )}
           </div>
           <div className="flex items-center gap-2 w-full sm:w-auto sm:shrink-0">
             <button
@@ -135,11 +149,12 @@ export function SettingsView({
                 type="button"
                 onClick={() => {
                   onReplaceCatalog(DEFAULT_HABITS_CATALOG);
-                  showNotice('Restored default 20-habit catalog.');
+                  setLastImportCount(null);
+                  showNotice(`Loaded ${DEFAULT_HABITS_CATALOG.length} daily habits`);
                 }}
                 className="min-h-[44px] px-3 py-2 rounded-lg border border-[#1E293B] bg-[#0B0F17] hover:bg-[#182130] text-xs font-medium text-[#CBD5E1] transition-colors cursor-pointer whitespace-nowrap"
               >
-                Restore 20
+                Restore {DEFAULT_HABITS_CATALOG.length}
               </button>
             )}
           </div>
@@ -196,7 +211,7 @@ export function SettingsView({
           <div>
             <h2 className="text-sm font-semibold text-[#F1F5F9]">Developer Test Controls</h2>
             <p className="text-xs text-[#94A3B8] mt-0.5">
-              Simulate midnight rollovers to test Freezes, 7-day rewards, Honor drops, and provisional calibration.
+              Simulate Day 0 late-night warmup, midnight rollovers, Freezes, and Honor changes.
             </p>
           </div>
           <button
@@ -219,25 +234,58 @@ export function SettingsView({
           <div className="p-4 pt-3 border-t border-[#1E293B] bg-[#0E141F] space-y-4">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               <div className="border border-[#1E293B] rounded-lg bg-[#0B0F17] p-2.5">
-                <div className="text-[#64748B]">Active date</div>
+                <div className="text-[#7C8EA6]">Active date</div>
                 <div className="num text-[#F1F5F9] font-medium mt-0.5">{state.today.date}</div>
               </div>
               <div className="border border-[#1E293B] rounded-lg bg-[#0B0F17] p-2.5">
-                <div className="text-[#64748B]">Days elapsed</div>
+                <div className="text-[#7C8EA6]">Mode</div>
                 <div className="num text-[#F1F5F9] font-medium mt-0.5">
-                  {state.daysElapsed} ({provisional ? 'Prov.' : 'Est.'})
+                  {state.isWarmupDay ? 'Day 0 Warmup' : `${state.daysElapsed}d (${provisional ? 'Prov.' : 'Est.'})`}
                 </div>
               </div>
               <div className="border border-[#1E293B] rounded-lg bg-[#0B0F17] p-2.5">
-                <div className="text-[#64748B]">Active K</div>
+                <div className="text-[#7C8EA6]">Active K</div>
                 <div className="num text-[#F1F5F9] font-medium mt-0.5">K={kFactor}</div>
               </div>
               <div className="border border-[#1E293B] rounded-lg bg-[#0B0F17] p-2.5">
-                <div className="text-[#64748B]">Today status</div>
-                <div className={`font-medium mt-0.5 ${consistent ? 'text-[#22C55E]' : 'text-[#F59E0B]'}`}>
-                  {consistent ? 'Consistent' : 'Missed if ended'}
+                <div className="text-[#7C8EA6]">Today status</div>
+                <div className={`font-medium mt-0.5 ${consistent ? 'text-[#22C55E]' : state.isWarmupDay ? 'text-[#60A5FA]' : 'text-[#F59E0B]'}`}>
+                  {consistent ? 'Consistent' : state.isWarmupDay ? 'Zero penalty' : 'Missed if ended'}
                 </div>
               </div>
+            </div>
+
+            {/* Simulate Late-Night Sign-Up Toggle */}
+            <div className="rounded-lg border border-[#1E293B] bg-[#0B0F17] px-3.5 py-3 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold text-[#F1F5F9]">
+                  Simulate Late-Night Sign-Up (10:00 PM)
+                </p>
+                <p className="text-[11px] text-[#94A3B8] mt-0.5">
+                  Enables Day 0 Warmup at 22:00 so morning habits show Starts Tomorrow.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={lateNightActive}
+                aria-label="Simulate Late-Night Sign-Up (10:00 PM)"
+                onClick={() => {
+                  onToggleLateNightSignup();
+                  showNotice(
+                    lateNightActive
+                      ? 'Late-night simulation turned off.'
+                      : 'Day 0 Warmup active at 10:00 PM. Morning habits locked.'
+                  );
+                }}
+                className={`h-7 w-12 rounded-full border transition-colors cursor-pointer shrink-0 flex items-center px-1 ${
+                  lateNightActive
+                    ? 'bg-[#3B82F6] border-[#3B82F6] justify-end'
+                    : 'bg-[#131A26] border-[#334155] justify-start'
+                }`}
+              >
+                <span className="w-4 h-4 rounded-full bg-white block" />
+              </button>
             </div>
 
             <div className="flex flex-col sm:flex-row gap-2.5">
@@ -305,17 +353,17 @@ export function SettingsView({
             <form onSubmit={handleImportCatalogSubmit} className="p-4 space-y-3">
               <p className="text-xs text-[#94A3B8] leading-relaxed">
                 Paste a JSON array of habits (min 3). Required keys per item:{' '}
-                <span className="num text-[#CBD5E1]">id, pillar, tier (1–4), name, actionSpec</span>.
-                Optional: <span className="num text-[#CBD5E1]">timeNeeded, coreBenefit, fixesProblem, contextTag</span>.
-                Elo values are enforced automatically from tier (600 / 1000 / 1400 / 1800).
+                <span className="num text-[#CBD5E1]">id, pillar, tier (1 to 4), name, actionSpec</span>.
+                Optional: <span className="num text-[#CBD5E1]">timeNeeded, timeWindow (morning/evening/anytime), coreBenefit, fixesProblem, contextTag</span>.
+                Omitted <span className="num text-[#CBD5E1]">timeWindow</span> defaults to <span className="num text-[#CBD5E1]">anytime</span>.
               </p>
 
               <textarea
                 rows={10}
                 value={catalogJson}
                 onChange={(e) => setCatalogJson(e.target.value)}
-                placeholder={`[\n  {\n    "id": "H001",\n    "pillar": "Body & Energy",\n    "tier": 1,\n    "name": "Morning Water",\n    "actionSpec": "Drink 300ml water on wake.",\n    "timeNeeded": "1 min",\n    "contextTag": "Daily"\n  }\n]`}
-                className="num w-full rounded-lg border border-[#1E293B] bg-[#0B0F17] p-3 text-xs text-[#F1F5F9] placeholder-[#475569] focus:outline-none focus:border-[#3B82F6] resize-none"
+                placeholder={`[\n  {\n    "id": "H001",\n    "pillar": "Body & Energy",\n    "tier": 1,\n    "name": "Drink Morning Water",\n    "actionSpec": "Drink one glass of water on wake.",\n    "timeNeeded": "1 min",\n    "timeWindow": "morning"\n  }\n]`}
+                className="num w-full rounded-lg border border-[#1E293B] bg-[#0B0F17] p-3 text-xs text-[#F1F5F9] placeholder-[#7C8EA6] focus:outline-none focus:border-[#3B82F6] resize-none"
               />
 
               {catalogError && (

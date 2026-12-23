@@ -2,15 +2,32 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_HABITS_CATALOG, HABIT_PILLARS, TIER_TO_ELO, validateHabitsCatalogJson } from './habitsCatalog';
 
-test('default catalog has exactly 20 habits: 1 per tier for all 5 pillars', () => {
-  assert.equal(DEFAULT_HABITS_CATALOG.length, 20);
+test('default catalog loads cleanly from dailyHabits.json with 100 balanced habits', () => {
+  assert.equal(DEFAULT_HABITS_CATALOG.length, 100);
+  const seenIds = new Set<string>();
+  const validPillars = new Set<string>(HABIT_PILLARS);
+
+  for (const h of DEFAULT_HABITS_CATALOG) {
+    assert.ok(h.id, 'Habit id missing');
+    assert.equal(seenIds.has(h.id), false, `Duplicate id ${h.id}`);
+    seenIds.add(h.id);
+    assert.ok(validPillars.has(h.pillar), `${h.id} invalid pillar ${h.pillar}`);
+    assert.ok([1, 2, 3, 4].includes(h.tier), `${h.id} invalid tier ${h.tier}`);
+    assert.equal(h.habitElo, TIER_TO_ELO[h.tier], `${h.id} mismatched Elo for tier ${h.tier}`);
+    assert.ok(['morning', 'evening', 'anytime'].includes(h.timeWindow), `${h.id} invalid timeWindow`);
+    assert.ok(h.name.trim().length > 0, `${h.id} empty name`);
+    assert.ok(h.actionSpec.trim().length > 0, `${h.id} empty actionSpec`);
+  }
+
   for (const pillar of HABIT_PILLARS) {
     const inPillar = DEFAULT_HABITS_CATALOG.filter((h) => h.pillar === pillar);
-    assert.equal(inPillar.length, 4, `Expected 4 habits in ${pillar}`);
+    assert.equal(inPillar.length, 20, `Expected 20 habits in ${pillar}`);
     for (const tier of [1, 2, 3, 4] as const) {
-      const match = inPillar.find((h) => h.tier === tier);
-      assert.ok(match, `Missing tier ${tier} in ${pillar}`);
-      assert.equal(match.habitElo, TIER_TO_ELO[tier]);
+      assert.equal(
+        inPillar.filter((h) => h.tier === tier).length,
+        5,
+        `Expected 5 habits in ${pillar} tier ${tier}`
+      );
     }
   }
 });
@@ -24,7 +41,7 @@ test('catalog JSON validator accepts valid array and normalizes tier Elo', () =>
       name: 'Stretch Neck',
       actionSpec: 'Stretch 2 minutes.',
       timeNeeded: '2 min',
-      habitElo: 999, // should be strictly normalized to 600
+      habitElo: 999,
     },
     {
       id: 'C2',
@@ -65,4 +82,17 @@ test('catalog JSON validator rejects duplicate IDs and invalid pillars', () => {
     { id: 'C', pillar: 'Skill & Growth', tier: 3, name: 'C', actionSpec: 'C' },
   ]);
   assert.equal(validateHabitsCatalogJson(badPillar).valid, false);
+});
+
+test('catalog JSON validator defaults omitted timeWindow to anytime', () => {
+  const raw = JSON.stringify([
+    { id: 'W1', pillar: 'Body & Energy', tier: 1, name: 'Drink Water', actionSpec: 'Drink water.', timeWindow: 'morning' },
+    { id: 'W2', pillar: 'Focus & Mind', tier: 2, name: 'Deep Work', actionSpec: 'Focus 30 min.' },
+    { id: 'W3', pillar: 'Discipline & Order', tier: 3, name: 'Clean Desk', actionSpec: 'Clear desk.', timeWindow: 'invalid' },
+  ]);
+  const res = validateHabitsCatalogJson(raw);
+  assert.equal(res.valid, true);
+  assert.equal(res.habits?.[0].timeWindow, 'morning');
+  assert.equal(res.habits?.[1].timeWindow, 'anytime');
+  assert.equal(res.habits?.[2].timeWindow, 'anytime');
 });

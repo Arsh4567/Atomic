@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Navigation, type AppTab } from './components/Navigation';
 import { OnboardingView } from './components/OnboardingView';
 import { ProgressView } from './components/ProgressView';
@@ -38,16 +38,34 @@ export default function App() {
   const [state, setState] = useState<UserState>(getInitialState);
   const [activeTab, setActiveTab] = useState<AppTab>('today');
   const [isRecalibrating, setIsRecalibrating] = useState(false);
+  const [flashDelta, setFlashDelta] = useState<{ value: number; key: number } | null>(null);
+  const flashTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     saveUserState(state);
   }, [state]);
+
+  useEffect(() => {
+    return () => {
+      if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
+    };
+  }, []);
+
+  function triggerFlash(delta: number) {
+    if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
+    setFlashDelta({ value: delta, key: Date.now() });
+    flashTimerRef.current = window.setTimeout(() => {
+      setFlashDelta(null);
+    }, 1800);
+  }
 
   function handleOnboardingComplete(result: OnboardingResult, answers: OnboardingAnswers) {
     const today = formatDateKey();
     setState((prev) => ({
       ...prev,
       onboarded: true,
+      isWarmupDay: true,
+      simulatedHour: null,
       primaryBottleneck: result.primaryBottleneck,
       onboardingSource: result.source,
       onboardingAnswers: answers,
@@ -72,6 +90,45 @@ export default function App() {
     }));
     setIsRecalibrating(false);
     setActiveTab('today');
+  }
+
+  function handleToggleHabit(habitId: string) {
+    setState((prev) => {
+      const next = toggleMainHabit(prev, habitId);
+      const diff = next.elo - prev.elo;
+      if (next !== prev) {
+        triggerFlash(diff);
+      }
+      return next;
+    });
+  }
+
+  function handleToggleChallenge() {
+    setState((prev) => {
+      const next = toggleRandomChallenge(prev);
+      const diff = next.elo - prev.elo;
+      if (next !== prev) {
+        triggerFlash(diff);
+      }
+      return next;
+    });
+  }
+
+  function handleToggleLateNightSignup() {
+    setState((prev) => {
+      const isCurrentlySimulating = prev.isWarmupDay && prev.simulatedHour === 22;
+      if (isCurrentlySimulating) {
+        return {
+          ...prev,
+          simulatedHour: null,
+        };
+      }
+      return {
+        ...prev,
+        isWarmupDay: true,
+        simulatedHour: 22,
+      };
+    });
   }
 
   function handleReplaceCatalog(nextCatalog: Habit[]) {
@@ -111,6 +168,7 @@ export default function App() {
     clearUserState();
     const fresh = createFreshState(DEFAULT_HABITS_CATALOG, formatDateKey());
     setState(fresh);
+    setFlashDelta(null);
     setIsRecalibrating(false);
     setActiveTab('today');
   }
@@ -138,15 +196,16 @@ export default function App() {
       <main className="flex-1 mx-auto w-full max-w-5xl px-4 sm:px-6 pt-4 pb-24 md:py-8">
         <div className="md:hidden flex items-center justify-between mb-3 px-0.5">
           <span className="text-sm font-bold tracking-tight text-white">EloHabit</span>
-          <span className="num text-xs text-[#64748B]">{state.today.date}</span>
+          <span className="num text-xs text-[#7C8EA6]">{state.today.date}</span>
         </div>
 
         {activeTab === 'today' && (
           <TodayView
             state={state}
-            onToggleHabit={(habitId) => setState((prev) => toggleMainHabit(prev, habitId))}
+            flashDelta={flashDelta}
+            onToggleHabit={handleToggleHabit}
             onRollChallenge={() => setState((prev) => rollRandomChallenge(prev))}
-            onToggleChallenge={() => setState((prev) => toggleRandomChallenge(prev))}
+            onToggleChallenge={handleToggleChallenge}
             onOpenManageHabits={() => setActiveTab('progress')}
           />
         )}
@@ -170,6 +229,7 @@ export default function App() {
               setActiveTab('today');
             }}
             onSimulateRollover={handleSimulateRollover}
+            onToggleLateNightSignup={handleToggleLateNightSignup}
             onResetAll={handleResetAll}
           />
         )}

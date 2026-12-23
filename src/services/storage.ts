@@ -123,6 +123,11 @@ function validateUserStateObject(raw: unknown): ImportSaveResult {
   const state: UserState = {
     version: 1,
     onboarded: Boolean(obj.onboarded),
+    isWarmupDay: typeof obj.isWarmupDay === 'boolean' ? obj.isWarmupDay : false,
+    simulatedHour:
+      typeof obj.simulatedHour === 'number' && obj.simulatedHour >= 0 && obj.simulatedHour <= 23
+        ? Math.floor(obj.simulatedHour)
+        : null,
     primaryBottleneck: typeof obj.primaryBottleneck === 'string' ? obj.primaryBottleneck : '',
     onboardingSource:
       obj.onboardingSource === 'gemini' || obj.onboardingSource === 'local-fallback'

@@ -103,13 +103,41 @@ export function getTodayStartElo(state: UserState): number {
   return state.elo - habitDeltaSum - randomDelta;
 }
 
+/** Returns the effective local hour (0-23), honoring any Developer Test Control override. */
+export function getEffectiveHour(
+  state: Pick<UserState, 'simulatedHour'>,
+  nowDate?: Date
+): number {
+  if (typeof state.simulatedHour === 'number' && state.simulatedHour >= 0 && state.simulatedHour <= 23) {
+    return state.simulatedHour;
+  }
+  return (nowDate ?? new Date()).getHours();
+}
+
+/**
+ * Morning Cutoff Rule on Day 0:
+ * If isWarmupDay === true AND local hour >= 12 (12:00 PM+),
+ * any habit with timeWindow === "morning" is locked for today ("Starts Tomorrow").
+ */
+export function isHabitLockedForToday(
+  state: Pick<UserState, 'isWarmupDay' | 'simulatedHour'>,
+  habit: Pick<Habit, 'timeWindow'>,
+  nowHour?: number
+): boolean {
+  if (!state.isWarmupDay) return false;
+  if (habit.timeWindow !== 'morning') return false;
+  const hour = typeof nowHour === 'number' ? nowHour : getEffectiveHour(state);
+  return hour >= 12;
+}
+
 /**
  * Toggle completion of an assigned main habit today.
  * - Checking: computes pure Elo gain from current userElo vs habit.habitElo using active K,
  *   stores exact delta in today.completedDeltas[habitId], adds delta to state.elo.
  * - Unchecking: subtracts the EXACT stored delta and removes the entry so undo is mathematically exact.
+ * - Morning habits locked on Day 0 after 12:00 PM cannot be checked off.
  */
-export function toggleMainHabit(state: UserState, habitId: string): UserState {
+export function toggleMainHabit(state: UserState, habitId: string, nowHour?: number): UserState {
   if (!state.assignedHabitIds.includes(habitId)) {
     return state;
   }
@@ -131,6 +159,10 @@ export function toggleMainHabit(state: UserState, habitId: string): UserState {
 
   const habit = state.catalog.find((h) => h.id === habitId);
   if (!habit) {
+    return state;
+  }
+
+  if (isHabitLockedForToday(state, habit, nowHour)) {
     return state;
   }
 
@@ -217,12 +249,16 @@ export function toggleRandomChallenge(state: UserState): UserState {
 
 /**
  * Process a single midnight rollover for `state.today.date` and advance to `nextDate`.
- * Exact Honor / Streak / Freeze rules:
+ * Day 0 Zero-Penalty Warmup Rule (`isWarmupDay === true`):
+ *  - NEVER spend a Freeze, NEVER drop Honor, NEVER penalize missed habits.
+ *  - >= 1 completed main habit: streak -> 1, honor stays 100, daysElapsed -> +1, isWarmupDay -> false.
+ *  - 0 completed main habits: streak -> 0, freezes untouched, honor stays 100, daysElapsed unchanged, isWarmupDay -> false.
+ *
+ * Day 1+ Standard Rules (`isWarmupDay === false`):
  *  - Consistent Day (>= 1 assigned main habit completed):
- *      streak += 1
- *      honor = min(100, honor + 2)
+ *      streak += 1, honor = min(100, honor + 2)
  *      if streak % 7 === 0: freezes = min(5, freezes + 1)
- *  - Missed Day (0 assigned main habits completed — even if Random Challenge done):
+ *  - Missed Day (0 assigned main habits completed, even if Random Challenge done):
  *      if freezes > 0: freezes -= 1, streak unchanged, honor unchanged, elo unchanged, log 'freeze'
  *      if freezes === 0: streak = 0, honor = max(0, honor - 5), elo unchanged, log 'missed'
  *  - Elo NEVER drops on a missed day.
@@ -242,25 +278,42 @@ export function processDayRollover(state: UserState, nextDate?: string): UserSta
   let nextLongest = state.longestStreak;
   let nextHonor = state.honor;
   let nextFreezes = state.freezes;
+  let nextDaysElapsed = state.daysElapsed;
   let freezeAwarded = false;
   let outcome: DayHistoryEntry['outcome'];
 
-  if (consistent) {
-    outcome = 'consistent';
-    nextStreak += 1;
-    nextLongest = Math.max(nextLongest, nextStreak);
-    nextHonor = clamp(nextHonor + HONOR_GAIN_CONSISTENT, MIN_HONOR, MAX_HONOR);
-    if (nextStreak % FREEZE_STREAK_INTERVAL === 0 && nextFreezes < MAX_FREEZES) {
-      nextFreezes = clamp(nextFreezes + 1, 0, MAX_FREEZES);
-      freezeAwarded = true;
+  if (state.isWarmupDay) {
+    if (consistent) {
+      outcome = 'consistent';
+      nextStreak = Math.max(1, state.streak + 1);
+      nextLongest = Math.max(nextLongest, nextStreak);
+      nextHonor = clamp(Math.max(state.honor, STARTING_HONOR), MIN_HONOR, MAX_HONOR);
+      nextDaysElapsed = state.daysElapsed + 1;
+    } else {
+      outcome = 'warmup';
+      nextStreak = 0;
+      nextHonor = clamp(Math.max(state.honor, STARTING_HONOR), MIN_HONOR, MAX_HONOR);
+      // Freezes untouched (never spent on Day 0), daysElapsed stays unchanged so Day 1 begins cleanly
     }
-  } else if (nextFreezes > 0) {
-    outcome = 'freeze';
-    nextFreezes -= 1;
   } else {
-    outcome = 'missed';
-    nextStreak = 0;
-    nextHonor = clamp(nextHonor - HONOR_PENALTY_MISSED, MIN_HONOR, MAX_HONOR);
+    if (consistent) {
+      outcome = 'consistent';
+      nextStreak += 1;
+      nextLongest = Math.max(nextLongest, nextStreak);
+      nextHonor = clamp(nextHonor + HONOR_GAIN_CONSISTENT, MIN_HONOR, MAX_HONOR);
+      if (nextStreak % FREEZE_STREAK_INTERVAL === 0 && nextFreezes < MAX_FREEZES) {
+        nextFreezes = clamp(nextFreezes + 1, 0, MAX_FREEZES);
+        freezeAwarded = true;
+      }
+    } else if (nextFreezes > 0) {
+      outcome = 'freeze';
+      nextFreezes -= 1;
+    } else {
+      outcome = 'missed';
+      nextStreak = 0;
+      nextHonor = clamp(nextHonor - HONOR_PENALTY_MISSED, MIN_HONOR, MAX_HONOR);
+    }
+    nextDaysElapsed = state.daysElapsed + 1;
   }
 
   const entry: DayHistoryEntry = {
@@ -291,11 +344,13 @@ export function processDayRollover(state: UserState, nextDate?: string): UserSta
 
   return {
     ...state,
+    isWarmupDay: false,
+    simulatedHour: null,
     honor: nextHonor,
     streak: nextStreak,
     longestStreak: nextLongest,
     freezes: nextFreezes,
-    daysElapsed: state.daysElapsed + 1,
+    daysElapsed: nextDaysElapsed,
     history: nextHistory,
     eloSeries: nextSeries,
     lastActiveDate: targetNextDate,
@@ -410,6 +465,8 @@ export function createFreshState(catalog: Habit[], todayDate: string = formatDat
   return {
     version: 1,
     onboarded: false,
+    isWarmupDay: true,
+    simulatedHour: null,
     primaryBottleneck: '',
     onboardingSource: null,
     onboardingAnswers: null,
@@ -437,11 +494,13 @@ export function createFreshState(catalog: Habit[], todayDate: string = formatDat
 
 /** Build a seeded starter onboarded state (used for ?autostart=1 inspection/testing). */
 export function createAutostartDemoState(catalog: Habit[], todayDate: string = formatDateKey()): UserState {
-  const startIds = ['H001', 'H006', 'H009', 'H017'].filter((id) => catalog.some((h) => h.id === id));
+  const startIds = ['H001', 'H006', 'H010', 'H022'].filter((id) => catalog.some((h) => h.id === id));
   const fallbackIds = startIds.length >= 3 ? startIds : catalog.slice(0, 4).map((h) => h.id);
   return {
     version: 1,
     onboarded: true,
+    isWarmupDay: false,
+    simulatedHour: null,
     primaryBottleneck: 'Inconsistent execution across mornings and focus blocks.',
     onboardingSource: 'local-fallback',
     onboardingAnswers: null,

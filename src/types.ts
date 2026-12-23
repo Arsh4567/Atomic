@@ -9,6 +9,7 @@ export type HabitTier = 1 | 2 | 3 | 4;
 export type HabitTierLabel = 'Tiny' | 'Standard' | 'Hard' | 'Elite';
 export type HabitElo = 600 | 1000 | 1400 | 1800;
 export type HabitContextTag = 'Solo' | 'Daily' | 'Study' | 'Work' | 'Public';
+export type HabitTimeWindow = 'morning' | 'evening' | 'anytime';
 
 export interface Habit {
   id: string;
@@ -22,6 +23,7 @@ export interface Habit {
   coreBenefit: string;
   fixesProblem: string;
   contextTag: HabitContextTag;
+  timeWindow: HabitTimeWindow;
 }
 
 export interface OnboardingAnswers {
@@ -40,7 +42,7 @@ export interface OnboardingResult {
   fallbackReason?: string;
 }
 
-export type DayOutcome = 'consistent' | 'freeze' | 'missed';
+export type DayOutcome = 'consistent' | 'freeze' | 'missed' | 'warmup';
 
 export interface DayHistoryEntry {
   date: string; // YYYY-MM-DD local date
@@ -78,6 +80,10 @@ export interface EloHistoryPoint {
 export interface UserState {
   version: 1;
   onboarded: boolean;
+  /** True on the exact calendar day onboarding finishes (zero-penalty warmup day) */
+  isWarmupDay: boolean;
+  /** Optional simulated local hour (0-23) for Developer Test Controls */
+  simulatedHour: number | null;
   primaryBottleneck: string;
   onboardingSource: 'gemini' | 'local-fallback' | null;
   onboardingAnswers: OnboardingAnswers | null;
