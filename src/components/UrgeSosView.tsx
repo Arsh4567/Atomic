@@ -1,12 +1,16 @@
-import { memo, useEffect, useState } from 'react';
-import { Check, Wind } from 'lucide-react';
+import { memo, useEffect, useMemo, useState } from 'react';
+import { ArrowRight, Check, ShieldAlert, Wind } from 'lucide-react';
+import { formatDateKey } from '../engine/eloEngine';
+import { getDailyUrgeTelemetry, loadUrgeEvents } from '../services/urgeService';
 import type { UrgeLogEntry, UrgeOutcome } from '../types';
+import { UrgeTelemetryStrip } from './urge/UrgeTelemetryStrip';
 
 interface UrgeSosViewProps {
   logs: UrgeLogEntry[];
   initialTrigger?: string;
   onLogUrge: (entry: UrgeLogEntry) => void;
   onGoToFocus: () => void;
+  onOpenInterceptor?: () => void;
 }
 
 const TRIGGERS = [
@@ -39,6 +43,7 @@ export const UrgeSosView = memo(function UrgeSosView({
   initialTrigger = '',
   onLogUrge,
   onGoToFocus,
+  onOpenInterceptor,
 }: UrgeSosViewProps) {
   const [waveRunning, setWaveRunning] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(WAVE_DURATION_SECONDS);
@@ -91,6 +96,12 @@ export const UrgeSosView = memo(function UrgeSosView({
     setWaveRunning(true);
   };
 
+  const todayKey = useMemo(() => formatDateKey(), []);
+  const telemetry = useMemo(() => {
+    const events = loadUrgeEvents();
+    return getDailyUrgeTelemetry(events, todayKey);
+  }, [logs.length, todayKey]);
+
   const surfedCount = logs.filter((l) => l.outcome === 'surfed' || l.outcome === 'redirected').length;
 
   return (
@@ -108,6 +119,32 @@ export const UrgeSosView = memo(function UrgeSosView({
           {surfedCount} waves ridden
         </span>
       </div>
+
+      <UrgeTelemetryStrip telemetry={telemetry} />
+
+      {onOpenInterceptor && (
+        <button
+          type="button"
+          onClick={onOpenInterceptor}
+          data-testid="launch-interceptor-btn"
+          className="calm-card w-full min-h-[54px] px-4 py-3 rounded-2xl flex items-center justify-between gap-3 text-left cursor-pointer transition-colors hover:bg-[var(--elevated)]"
+        >
+          <span className="flex items-center gap-3 min-w-0">
+            <span className="w-9 h-9 rounded-xl bg-[var(--sage-soft)] border border-[var(--sage-border)] flex items-center justify-center shrink-0">
+              <ShieldAlert className="w-4 h-4 text-[var(--sage)]" aria-hidden="true" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[14px] font-semibold text-[var(--ink)] truncate">
+                Open 60-Second Urge Interceptor
+              </span>
+              <span className="block text-[12px] text-[var(--ink-secondary)] truncate">
+                Physiological Sigh · Panoramic Vision · Mirror · 3-3-3
+              </span>
+            </span>
+          </span>
+          <ArrowRight className="w-4 h-4 text-[var(--ink-muted)] shrink-0" aria-hidden="true" />
+        </button>
+      )}
 
       {/* 90-Second Wave Timer & Calm Breathing Pacer */}
       <section className="calm-card rounded-3xl p-5 sm:p-8 flex flex-col items-center text-center gap-6">

@@ -42,3 +42,16 @@ export function hapticSaveWave(): void {
 export function hapticAllCleared(): void {
   triggerHaptic([8, 30, 14]);
 }
+
+export function hapticBreathInhale(): void {
+  triggerHaptic(12);
+}
+
+export function hapticBreathTopUp(): void {
+  triggerHaptic([8, 28, 8]);
+}
+
+export function hapticBreathExhale(): void {
+  triggerHaptic(6);
+}
+

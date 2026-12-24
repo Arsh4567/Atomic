@@ -12,6 +12,21 @@ export type HabitContextTag = 'Solo' | 'Daily' | 'Study' | 'Work' | 'Public';
 export type HabitTimeWindow = 'morning' | 'evening' | 'anytime';
 
 export type LimbicFriction = 1 | 2 | 3 | 4 | 5;
+export type CreatorOrigin = 'huberman' | 'shamani' | 'giang' | 'core';
+export type ChronotypeId = 'am_shifted' | 'biphasic' | 'pm_shifted';
+export type HabitPackId =
+  | 'circadian_sleep'
+  | 'digital_detox_bookends'
+  | 'amcc_micro_sucks'
+  | 'builder_proof_of_work'
+  | 'offline_connection_voice';
+
+export interface HabitPackDefinition {
+  id: HabitPackId;
+  title: string;
+  subtitle: string;
+  habitIds: string[];
+}
 
 export interface Habit {
   id: string;
@@ -29,7 +44,12 @@ export interface Habit {
   /** Optional Elo v2 behavioral metadata */
   circadianPhase?: BiologicalPhase;
   limbicFriction?: LimbicFriction;
+  defaultLimbicFriction?: LimbicFriction;
   isMicroSuck?: boolean;
+  isMicroSuckCandidate?: boolean;
+  scrollReplacement?: boolean;
+  estimatedMinutes?: number;
+  creatorOrigin?: CreatorOrigin;
   category?: string;
 }
 
@@ -41,12 +61,42 @@ export interface OnboardingAnswers {
   weaknesses: string;
 }
 
+export interface ChronotypeProfile {
+  id: ChronotypeId;
+  label: string;
+  shortLabel: string;
+  wakeTime: string;
+  bedTime: string;
+  phase1Window: string;
+  phase2Window: string;
+  phase3Window: string;
+  peakFocusLabel: string;
+  description: string;
+}
+
+export interface ReclaimedLifeEstimate {
+  dailyHoursCut: number;
+  yearlyHours: number;
+  booksRead: number;
+  deepWorkSessions: number;
+  daysReclaimed: number;
+}
+
 export interface OnboardingResult {
   startingElo: number;
   primaryBottleneck: string;
   selectedHabitIds: string[];
   source: 'gemini' | 'local-fallback';
   fallbackReason?: string;
+  /** Optional Onboarding 2.0 enrichment */
+  chronotype?: ChronotypeProfile;
+  identityHypothesis?: string;
+  culprits?: string[];
+  dailyScrollHours?: number;
+  dailyHoursCut?: number;
+  warmupEnabled?: boolean;
+  commitments?: string[];
+  habitFrictions?: Record<string, LimbicFriction>;
 }
 
 export type DayOutcome = 'consistent' | 'freeze' | 'missed' | 'warmup' | 'inn';
@@ -115,14 +165,103 @@ export interface CircadianPreferences {
   monkModeActive: boolean;
 }
 
+export type FocusSoundPreset = 'none' | 'brown' | 'pink' | 'beta_pulse' | 'gamma_40hz';
+export type FocusAudioIntensity = 'low' | 'medium' | 'adhd_boost';
+export type FocusGapMode = 'off' | 'skill' | 'deep';
+export type FocusChamberPhase = 'setup' | 'gaze_lock' | 'active' | 'cooldown';
+
+export interface FocusTierPreset {
+  id: '15_5' | '25_5' | '50_10' | '90_20';
+  label: string;
+  focusMinutes: number;
+  breakMinutes: number;
+  subtitle: string;
+}
+
 export interface FocusSessionRecord {
   id: string;
   completedAt: string; // ISO string
   durationMinutes: number;
   intention: string;
+  /** Optional Phase 5 Ultradian & Living Portfolio fields */
+  status?: 'completed' | 'abandoned';
+  kind?: 'focus' | 'nsdr';
+  breakMinutes?: number;
+  strictMode?: boolean;
+  tabSwitches?: number;
+  estimatedTaxMinutes?: number;
+  soundPreset?: FocusSoundPreset;
+  gapMode?: FocusGapMode;
+  resumeNote?: string;
 }
 
 export type UrgeOutcome = 'surfed' | 'redirected' | 'slipped';
+
+export type UrgeEmotionTrigger =
+  | 'Bored'
+  | 'Anxious'
+  | 'Overwhelmed'
+  | 'Tired'
+  | 'Lonely'
+  | 'Autopilot Habit'
+  | 'Avoiding Hard Task';
+
+export type UrgeInterventionType =
+  | 'physiological_sigh'
+  | 'panoramic_vision'
+  | 'mirror_checkin'
+  | 'intention_typing'
+  | 'grounding_333';
+
+export type UrgeEventOutcome =
+  | 'surfed'
+  | 'honest_slip_cargo'
+  | 'honest_slip_only'
+  | 'bypassed';
+
+export type PositiveCargoAction =
+  | '10 Pushups / Squats'
+  | 'Drink Full Glass of Water'
+  | '2 Physiological Sighs'
+  | 'Walk Outside 2 Min'
+  | 'Write 1 Failure-Resume Line';
+
+export interface UrgeEventRecord {
+  id: string;
+  timestamp: string; // ISO string
+  dateKey: string; // YYYY-MM-DD local date
+  targetApp: string;
+  source?: string;
+  emotionTrigger: UrgeEmotionTrigger | string;
+  interventionType: UrgeInterventionType;
+  waitSeconds: number;
+  outcome: UrgeEventOutcome;
+  positiveCargoAction?: PositiveCargoAction | string;
+  note?: string;
+  eloCredited?: boolean;
+  reinterventionMinutes?: number;
+}
+
+export interface UrgeSettings {
+  basePauseSeconds: 15 | 30 | 45 | 60;
+  soundEnabled: boolean;
+  hapticsEnabled: boolean;
+}
+
+export interface ReInterventionReminder {
+  app: string;
+  durationMinutes: 5 | 10 | 15;
+  startedAt: string; // ISO
+  remindAt: string; // ISO
+  trigger: string;
+}
+
+export interface ParsedInterceptParams {
+  app: string;
+  rawApp: string;
+  source: string;
+  suggestedMode: 'standard' | 'full60';
+}
 
 export interface UrgeLogEntry {
   id: string;
@@ -130,6 +269,12 @@ export interface UrgeLogEntry {
   trigger: string;
   outcome: UrgeOutcome;
   durationSeconds: number;
+  /** Optional Phase 4 metadata */
+  targetApp?: string;
+  interventionType?: UrgeInterventionType;
+  eventOutcome?: UrgeEventOutcome;
+  positiveCargoAction?: string;
+  note?: string;
 }
 
 export interface VoiceNoteMeta {
@@ -261,6 +406,50 @@ export interface DailyScoringV2Result {
   freezeAwarded: boolean;
 }
 
+export type ShipLogCategory = 'Work/Study' | 'Body' | 'Craft' | 'Connection';
+
+export interface ShipLogEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  timestamp: string; // ISO string
+  summary: string;
+  category: ShipLogCategory;
+  minutesLogged?: number;
+}
+
+export interface FailureResumeEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  timestamp: string; // ISO string
+  trigger: string;
+  loophole: string;
+  ruleUpgrade: string;
+}
+
+export interface MorningPriority {
+  id: string;
+  title: string;
+  estimatedMinutes: number;
+}
+
+export interface DailyRitualRecord {
+  date: string; // YYYY-MM-DD
+  morningCompleted: boolean;
+  priorities: MorningPriority[];
+  microSuckHabitId: string | null;
+  availableHours: number;
+  phoneConsumeMinutes: number;
+  shutdownCompleted: boolean;
+  tomorrowInbox: string;
+  closedAt?: string; // ISO string
+}
+
+export interface DailyRhythmsState {
+  shipLogs: ShipLogEntry[];
+  failureResumes: FailureResumeEntry[];
+  dailyRituals: Record<string, DailyRitualRecord>;
+}
+
 export interface UserState {
   version: 1 | 2;
   schemaVersion: 2;
@@ -296,4 +485,6 @@ export interface UserState {
   microSuckTracker?: MicroSuckTracker;
   slipLogs?: SlipLogEntry[];
   dailyTargetOverride?: number | null;
+  /** Optional Phase 6 Daily Rhythms (Ship Log, Failure Resume, Morning/Shutdown Rituals) */
+  dailyRhythms?: DailyRhythmsState;
 }

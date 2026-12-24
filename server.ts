@@ -64,11 +64,16 @@ async function startServer() {
           weaknesses?: string;
         };
         localHour?: number;
+        targetCount?: number;
+        chronotype?: string;
+        culprits?: string[];
+        identityHypothesis?: string;
         catalog?: CatalogHabitSummary[];
       };
 
       const answers = body?.answers ?? {};
       const catalog = Array.isArray(body?.catalog) ? body.catalog : [];
+      const targetCount = body?.targetCount === 6 ? 6 : 4;
       const localHour =
         typeof body?.localHour === 'number' && Number.isFinite(body.localHour)
           ? body.localHour
@@ -102,17 +107,23 @@ async function startServer() {
 
       const catalogById = new Map(compactCatalog.map((h) => [h.id, h]));
       const validIds = new Set(compactCatalog.map((h) => h.id));
+      const culpritsText = Array.isArray(body?.culprits) && body.culprits.length > 0
+        ? body.culprits.slice(0, 6).map(String).join(', ')
+        : 'Not specified';
 
       const prompt = [
-        'Evaluate this user and pick their starting habit plan.',
+        `Build a calm ${targetCount}-habit starter calibration plan from the catalog below.`,
         '',
-        'USER ANSWERS (empty fields mean the user skipped that question):',
+        'USER DIAGNOSTIC:',
         `Daily rhythm: ${(answers.selfDescription || '').trim() || 'Not specified'}`,
-        `Max pushups in one set (physical tasks ONLY): ${Number(answers.maxPushups || 0)}`,
+        `Chronotype: ${String(body?.chronotype || 'biphasic')}`,
+        `Main phone culprits: ${culpritsText}`,
+        `Identity hypothesis: ${String(body?.identityHypothesis || '').trim() || 'Not specified'}`,
+        `Max pushups (physical habits ONLY): ${Number(answers.maxPushups || 0)}`,
         `Current focus areas: ${(answers.hobbiesOrSkills || '').trim() || 'Skipped'}`,
         `Strengths: ${(answers.strengths || '').trim() || 'Skipped'}`,
         `Main obstacles: ${(answers.weaknesses || '').trim() || 'Skipped'}`,
-        `Local hour (0-23): ${localHour} (${isAfterNoon ? 'AFTER NOON - prefer anytime/evening so user has doable tasks tonight' : 'MORNING'})`,
+        `Local hour (0-23): ${localHour} (${isAfterNoon ? 'AFTER NOON - prefer anytime/evening' : 'MORNING'})`,
         '',
         'AVAILABLE HABIT CATALOG (select ONLY exact IDs from this list):',
         JSON.stringify(compactCatalog),
@@ -122,12 +133,12 @@ async function startServer() {
         model: 'gemini-helium',
         input: prompt,
         system_instruction:
-          'You are a friendly, direct coach building a personal habit plan. ' +
-          'Follow these strict rules: ' +
-          '1) Set startingElo between 500 and 1300 based on daily rhythm, consistency, strengths, and obstacles. Max pushups must ONLY tune Body & Energy (fitness/physical) habit selection and tier — do NOT let pushups inflate or crash the overall mental/focus starting score. ' +
-          '2) Write primaryBottleneck as one short, human sentence STRICTLY under 9 words. Never use robotic words like "inconsistent execution", "baseline", "fragmented", or "optimization". Good example: "Build steady mornings and protect your focus." ' +
-          '3) Select 4 priority habit IDs strictly from the catalog spanning at least 3 distinct pillars (do not pick 3 Body habits out of 4). At least 2 selected habits MUST have timeWindow "anytime" (or "evening" if localHour >= 12) so late-night users always have doable tasks tonight. ' +
-          '4) Handle skipped/empty fields gracefully without complaining or mentioning they were skipped.',
+          'You are a grounded, calm habit calibration tool. Follow these strict rules: ' +
+          '1) NO sycophancy, NO hype, NO cheerleading, NO guilt-tripping, and NO medical, psychological, or clinical claims (never say cure, diagnose, treat, disorder, addiction therapy, unstoppable, or miracle). ' +
+          '2) Set startingElo between 500 and 1300 based on rhythm and obstacles. Max pushups must ONLY tune Body & Energy habits — never inflate mental focus score. ' +
+          '3) Write primaryBottleneck as one plain, matter-of-fact sentence strictly under 9 words (no "inconsistent execution", "baseline", "fragmented", or "optimization"). ' +
+          `4) Select exactly ${targetCount} distinct habit IDs strictly from the catalog spanning at least 3 pillars, mixing high-friction morning/peak focus (including 1 discomfort/micro-suck habit if picking 6), calm/connection habits, and at least 1 evening bedtime boundary habit. ` +
+          '5) Handle empty fields neutrally without commenting on them.',
         store: false,
         response_format: {
           type: 'text',
@@ -151,7 +162,7 @@ async function startServer() {
       const rawElo = Number(parsed.startingElo);
       const startingElo = Number.isFinite(rawElo)
         ? Math.min(1300, Math.max(500, Math.round(rawElo)))
-        : 800;
+        : 1000;
 
       const uniqueValidIds = Array.from(
         new Set(
@@ -159,7 +170,7 @@ async function startServer() {
             (id): id is string => typeof id === 'string' && validIds.has(id)
           )
         )
-      ).slice(0, 5);
+      ).slice(0, targetCount);
 
       if (uniqueValidIds.length < 3) {
         res.status(502).json({ error: 'Model returned fewer than 3 valid catalog habit IDs.' });
@@ -196,9 +207,11 @@ async function startServer() {
           ? parsed.primaryBottleneck.trim().replace(/\s+/g, ' ')
           : '';
       const wordCount = rawSummary ? rawSummary.split(' ').length : 0;
-      const hasStiffWords = /inconsistent execution|baseline|fragmented|willpower battles/i.test(rawSummary);
+      const hasBadTone = /inconsistent execution|baseline|fragmented|willpower battles|cure|diagnos|clinical|disorder|miracle|unstoppable/i.test(
+        rawSummary
+      );
       const primaryBottleneck =
-        rawSummary && wordCount < 9 && !hasStiffWords
+        rawSummary && wordCount < 9 && !hasBadTone
           ? rawSummary
           : 'Build steady mornings and protect your focus.';
 

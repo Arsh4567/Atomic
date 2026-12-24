@@ -19,11 +19,17 @@ import type {
   AkrasiaState,
   AkrasiaStricterDirection,
   CircadianPreferences,
+  DailyRitualRecord,
+  DailyRhythmsState,
+  FailureResumeEntry,
   FocusSessionRecord,
   Habit,
   InnModeState,
   LimbicFriction,
   MicroSuckTracker,
+  MorningPriority,
+  ShipLogCategory,
+  ShipLogEntry,
   SlipEventType,
   SlipLogEntry,
   ThemePreference,
@@ -126,12 +132,44 @@ function normalizeFocusSessions(raw: unknown): FocusSessionRecord[] {
       Number.isFinite(rec.durationMinutes) &&
       rec.durationMinutes > 0
     ) {
-      out.push({
+      const entry: FocusSessionRecord = {
         id: rec.id,
         completedAt: rec.completedAt,
         durationMinutes: Math.round(rec.durationMinutes),
         intention: typeof rec.intention === 'string' ? rec.intention : '',
-      });
+      };
+      if (rec.status === 'completed' || rec.status === 'abandoned') entry.status = rec.status;
+      if (rec.kind === 'focus' || rec.kind === 'nsdr') entry.kind = rec.kind;
+      if (typeof rec.breakMinutes === 'number' && Number.isFinite(rec.breakMinutes) && rec.breakMinutes >= 0) {
+        entry.breakMinutes = Math.round(rec.breakMinutes);
+      }
+      if (typeof rec.strictMode === 'boolean') entry.strictMode = rec.strictMode;
+      if (typeof rec.tabSwitches === 'number' && Number.isFinite(rec.tabSwitches) && rec.tabSwitches >= 0) {
+        entry.tabSwitches = Math.floor(rec.tabSwitches);
+      }
+      if (
+        typeof rec.estimatedTaxMinutes === 'number' &&
+        Number.isFinite(rec.estimatedTaxMinutes) &&
+        rec.estimatedTaxMinutes >= 0
+      ) {
+        entry.estimatedTaxMinutes = Math.round(rec.estimatedTaxMinutes * 10) / 10;
+      }
+      if (
+        rec.soundPreset === 'none' ||
+        rec.soundPreset === 'brown' ||
+        rec.soundPreset === 'pink' ||
+        rec.soundPreset === 'beta_pulse' ||
+        rec.soundPreset === 'gamma_40hz'
+      ) {
+        entry.soundPreset = rec.soundPreset;
+      }
+      if (rec.gapMode === 'off' || rec.gapMode === 'skill' || rec.gapMode === 'deep') {
+        entry.gapMode = rec.gapMode;
+      }
+      if (typeof rec.resumeNote === 'string' && rec.resumeNote.trim()) {
+        entry.resumeNote = rec.resumeNote.trim().slice(0, 240);
+      }
+      out.push(entry);
     }
   }
   return out.slice(0, 200);
@@ -330,6 +368,124 @@ function normalizeAkrasia(raw: unknown): AkrasiaState {
     : { rules, pendingQueue };
 }
 
+const VALID_SHIP_CATEGORIES = new Set<ShipLogCategory>([
+  'Work/Study',
+  'Body',
+  'Craft',
+  'Connection',
+]);
+
+function normalizeDailyRhythms(raw: unknown): DailyRhythmsState {
+  if (!raw || typeof raw !== 'object') {
+    return { shipLogs: [], failureResumes: [], dailyRituals: {} };
+  }
+  const obj = raw as Record<string, unknown>;
+
+  const shipLogs: ShipLogEntry[] = [];
+  if (Array.isArray(obj.shipLogs)) {
+    for (const item of obj.shipLogs) {
+      if (!item || typeof item !== 'object') continue;
+      const rec = item as Record<string, unknown>;
+      if (
+        typeof rec.id === 'string' &&
+        typeof rec.date === 'string' &&
+        DATE_KEY_RE.test(rec.date) &&
+        typeof rec.summary === 'string' &&
+        rec.summary.trim()
+      ) {
+        const category =
+          typeof rec.category === 'string' && VALID_SHIP_CATEGORIES.has(rec.category as ShipLogCategory)
+            ? (rec.category as ShipLogCategory)
+            : 'Work/Study';
+        const entry: ShipLogEntry = {
+          id: rec.id,
+          date: rec.date,
+          timestamp: typeof rec.timestamp === 'string' ? rec.timestamp : new Date().toISOString(),
+          summary: rec.summary.trim().slice(0, 220),
+          category,
+        };
+        if (typeof rec.minutesLogged === 'number' && Number.isFinite(rec.minutesLogged) && rec.minutesLogged > 0) {
+          entry.minutesLogged = Math.round(rec.minutesLogged);
+        }
+        shipLogs.push(entry);
+      }
+    }
+  }
+
+  const failureResumes: FailureResumeEntry[] = [];
+  if (Array.isArray(obj.failureResumes)) {
+    for (const item of obj.failureResumes) {
+      if (!item || typeof item !== 'object') continue;
+      const rec = item as Record<string, unknown>;
+      if (
+        typeof rec.id === 'string' &&
+        typeof rec.date === 'string' &&
+        DATE_KEY_RE.test(rec.date) &&
+        typeof rec.trigger === 'string' &&
+        typeof rec.ruleUpgrade === 'string'
+      ) {
+        failureResumes.push({
+          id: rec.id,
+          date: rec.date,
+          timestamp: typeof rec.timestamp === 'string' ? rec.timestamp : new Date().toISOString(),
+          trigger: rec.trigger.trim().slice(0, 200),
+          loophole: typeof rec.loophole === 'string' ? rec.loophole.trim().slice(0, 240) : '',
+          ruleUpgrade: rec.ruleUpgrade.trim().slice(0, 240),
+        });
+      }
+    }
+  }
+
+  const dailyRituals: Record<string, DailyRitualRecord> = {};
+  if (obj.dailyRituals && typeof obj.dailyRituals === 'object') {
+    for (const [k, v] of Object.entries(obj.dailyRituals as Record<string, unknown>)) {
+      if (!DATE_KEY_RE.test(k) || !v || typeof v !== 'object') continue;
+      const rec = v as Record<string, unknown>;
+      const priorities: MorningPriority[] = [];
+      if (Array.isArray(rec.priorities)) {
+        for (const p of rec.priorities) {
+          if (!p || typeof p !== 'object') continue;
+          const pr = p as Record<string, unknown>;
+          if (typeof pr.id === 'string' && typeof pr.title === 'string') {
+            priorities.push({
+              id: pr.id,
+              title: pr.title.trim().slice(0, 120),
+              estimatedMinutes:
+                typeof pr.estimatedMinutes === 'number' && Number.isFinite(pr.estimatedMinutes)
+                  ? Math.max(5, Math.round(pr.estimatedMinutes))
+                  : 30,
+            });
+          }
+        }
+      }
+      const ritual: DailyRitualRecord = {
+        date: k,
+        morningCompleted: Boolean(rec.morningCompleted),
+        priorities: priorities.slice(0, 3),
+        microSuckHabitId: typeof rec.microSuckHabitId === 'string' ? rec.microSuckHabitId : null,
+        availableHours:
+          typeof rec.availableHours === 'number' && Number.isFinite(rec.availableHours)
+            ? Math.max(0.5, Math.min(16, rec.availableHours))
+            : 4,
+        phoneConsumeMinutes:
+          typeof rec.phoneConsumeMinutes === 'number' && Number.isFinite(rec.phoneConsumeMinutes)
+            ? Math.max(0, Math.round(rec.phoneConsumeMinutes))
+            : 45,
+        shutdownCompleted: Boolean(rec.shutdownCompleted),
+        tomorrowInbox: typeof rec.tomorrowInbox === 'string' ? rec.tomorrowInbox.slice(0, 500) : '',
+      };
+      if (typeof rec.closedAt === 'string') ritual.closedAt = rec.closedAt;
+      dailyRituals[k] = ritual;
+    }
+  }
+
+  return {
+    shipLogs: shipLogs.slice(0, 365),
+    failureResumes: failureResumes.slice(0, 200),
+    dailyRituals,
+  };
+}
+
 export interface ImportSaveResult {
   valid: boolean;
   state?: UserState;
@@ -448,6 +604,33 @@ export function migrateV1ToV2(
           ? todayRaw.randomChallengeBonusDelta
           : null,
       randomChallengeCompleted: Boolean(todayRaw.randomChallengeCompleted),
+      ...(typeof todayRaw.deepFocusMinutes === 'number' && Number.isFinite(todayRaw.deepFocusMinutes)
+        ? { deepFocusMinutes: Math.max(0, Math.round(todayRaw.deepFocusMinutes)) }
+        : {}),
+      ...(typeof todayRaw.urgesSurfed === 'number' && Number.isFinite(todayRaw.urgesSurfed)
+        ? { urgesSurfed: Math.max(0, Math.floor(todayRaw.urgesSurfed)) }
+        : {}),
+      ...(typeof todayRaw.urgesTotal === 'number' && Number.isFinite(todayRaw.urgesTotal)
+        ? { urgesTotal: Math.max(0, Math.floor(todayRaw.urgesTotal)) }
+        : {}),
+      ...(typeof todayRaw.sacredMorningDone === 'boolean'
+        ? { sacredMorningDone: todayRaw.sacredMorningDone }
+        : {}),
+      ...(typeof todayRaw.sacredEveningDone === 'boolean'
+        ? { sacredEveningDone: todayRaw.sacredEveningDone }
+        : {}),
+      ...(typeof todayRaw.microSuckDone === 'boolean'
+        ? { microSuckDone: todayRaw.microSuckDone }
+        : {}),
+      ...(typeof todayRaw.honestSlipsWithCargo === 'number' && Number.isFinite(todayRaw.honestSlipsWithCargo)
+        ? { honestSlipsWithCargo: Math.max(0, Math.floor(todayRaw.honestSlipsWithCargo)) }
+        : {}),
+      ...(typeof todayRaw.honestSlipsNoCargo === 'number' && Number.isFinite(todayRaw.honestSlipsNoCargo)
+        ? { honestSlipsNoCargo: Math.max(0, Math.floor(todayRaw.honestSlipsNoCargo)) }
+        : {}),
+      ...(typeof todayRaw.lockBypasses === 'number' && Number.isFinite(todayRaw.lockBypasses)
+        ? { lockBypasses: Math.max(0, Math.floor(todayRaw.lockBypasses)) }
+        : {}),
     },
     history: Array.isArray(obj.history) ? (obj.history as UserState['history']) : [],
     eloSeries:
@@ -470,6 +653,7 @@ export function migrateV1ToV2(
       obj.dailyTargetOverride > 0
         ? Math.round(obj.dailyTargetOverride)
         : null,
+    dailyRhythms: normalizeDailyRhythms(obj.dailyRhythms),
   };
 
   return { valid: true, state };

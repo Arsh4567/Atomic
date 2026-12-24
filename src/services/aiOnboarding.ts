@@ -1,6 +1,232 @@
-import type { Habit, HabitPillar, OnboardingAnswers, OnboardingResult } from '../types';
+import type {
+  ChronotypeId,
+  ChronotypeProfile,
+  Habit,
+  HabitPillar,
+  OnboardingAnswers,
+  OnboardingResult,
+  ReclaimedLifeEstimate,
+} from '../types';
 
 const AI_TIMEOUT_MS = 4500;
+
+export const DIGITAL_CULPRITS = [
+  'Instagram Reels',
+  'YouTube Shorts',
+  'TikTok',
+  'X / Reddit',
+  'Mobile Games',
+  'News Feeds',
+] as const;
+
+export const COMMITMENT_STATEMENTS = [
+  'I commit to parking my phone outside reach during 1 daily focus block.',
+  'I commit to logging slips honestly rather than hiding them.',
+  'I commit to aiming for 4 of 6 daily habits instead of all-or-nothing perfection.',
+  'I commit to closing the app once today’s goal is met.',
+] as const;
+
+export interface ChronotypeQuestion {
+  id: string;
+  question: string;
+  options: { label: string; score: number }[];
+}
+
+/** 3-question diagnostic (Dr. Sahar Yousef / Raj Shamani FO559) */
+export const CHRONOTYPE_QUESTIONS: ChronotypeQuestion[] = [
+  {
+    id: 'peak',
+    question: 'When does your mind feel sharpest for hard problem-solving?',
+    options: [
+      { label: 'Early morning, soon after waking', score: -1 },
+      { label: 'Late morning and early evening (two waves)', score: 0 },
+      { label: 'Late afternoon or night', score: 1 },
+    ],
+  },
+  {
+    id: 'natural_wake',
+    question: 'With no alarms on a free weekend, when do you naturally wake?',
+    options: [
+      { label: 'Before 7:00 AM', score: -1 },
+      { label: 'Between 7:00 AM and 8:30 AM', score: 0 },
+      { label: 'After 8:30 AM', score: 1 },
+    ],
+  },
+  {
+    id: 'dip',
+    question: 'When do you usually feel most drained and tempted to scroll?',
+    options: [
+      { label: 'Early evening after work or class', score: -1 },
+      { label: 'Mid-afternoon dip (1 PM to 3 PM)', score: 0 },
+      { label: 'First hour after waking up', score: 1 },
+    ],
+  },
+];
+
+export interface BeliefPreset {
+  belief: string;
+  hypothesis: string;
+}
+
+export const LIMITING_BELIEF_PRESETS: BeliefPreset[] = [
+  {
+    belief: 'I have zero willpower.',
+    hypothesis:
+      'I currently have an automatic stress-scroll habit; for 21 days I am practicing a 60-second pause and 1 daily focus sprint.',
+  },
+  {
+    belief: 'I am always distracted.',
+    hypothesis:
+      'My environment keeps pulling my attention; for 21 days I am practicing phone-out-of-reach deep blocks during my peak window.',
+  },
+  {
+    belief: 'I am lazy in the mornings.',
+    hypothesis:
+      'My wake routine has too much friction; for 21 days I am practicing daylight, water, and a single tiny start within 10 minutes.',
+  },
+  {
+    belief: 'I am awkward offline.',
+    hypothesis:
+      'I have practiced avoiding small social moments; for 21 days I am practicing 1 calm face-to-face greeting or pause each day.',
+  },
+  {
+    belief: 'I ruin everything after one bad day.',
+    hypothesis:
+      'I have treated misses as verdicts; for 21 days I am practicing the 4-of-6 rule and logging honest resets without shame.',
+  },
+  {
+    belief: 'I can only work at midnight.',
+    hypothesis:
+      'Nighttime feels quiet because distractions stop; for 21 days I am creating one quiet distraction-free window earlier in the day.',
+  },
+];
+
+function formatMinutesAsClock(totalMins: number): string {
+  const norm = ((Math.round(totalMins) % 1440) + 1440) % 1440;
+  const h24 = Math.floor(norm / 60);
+  const m = norm % 60;
+  const period = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${String(m).padStart(2, '0')} ${period}`;
+}
+
+function parseClockMinutes(hhmm: string, fallback: number): number {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(hhmm || '').trim());
+  if (!m) return fallback;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+/** Calculate annual time and tangible outputs reclaimed by cutting daily scrolling. */
+export function calculateReclaimedLife(dailyHoursCut: number): ReclaimedLifeEstimate {
+  const safeCut = Math.max(0, Math.min(12, Number.isFinite(dailyHoursCut) ? dailyHoursCut : 0));
+  const yearlyHours = Math.round(safeCut * 365);
+  return {
+    dailyHoursCut: Math.round(safeCut * 10) / 10,
+    yearlyHours,
+    booksRead: Math.floor(yearlyHours / 20), // ~20h per book at calm pace
+    deepWorkSessions: Math.floor(yearlyHours / 3), // 3h-equivalent craft blocks -> wait: use 1.5h? No, prompt says 730h = ~240 deep-work sessions (730/3 = 243)
+    daysReclaimed: Math.round((yearlyHours / 16) * 10) / 10, // 16 waking hours/day
+  };
+}
+
+/** Classify user chronotype from 3 diagnostic question scores (-1, 0, +1). */
+export function classifyChronotype(scores: number[]): ChronotypeId {
+  const sum = scores.reduce((acc, s) => acc + (Number.isFinite(s) ? s : 0), 0);
+  if (sum <= -1) return 'am_shifted';
+  if (sum >= 1) return 'pm_shifted';
+  return 'biphasic';
+}
+
+/**
+ * Compute dynamic Phase 1 / Phase 2 / Phase 3 biological windows from the user's real clock.
+ * Explicitly avoids rigid "5 AM Club" schedules.
+ */
+export function computeCircadianWindows(
+  id: ChronotypeId,
+  wakeTime: string,
+  bedTime: string
+): ChronotypeProfile {
+  const safeWake = /^([01]\d|2[0-3]):[0-5]\d$/.test(wakeTime) ? wakeTime : '07:30';
+  const safeBed = /^([01]\d|2[0-3]):[0-5]\d$/.test(bedTime) ? bedTime : '23:00';
+  const wakeMin = parseClockMinutes(safeWake, 450);
+  const bedMin = parseClockMinutes(safeBed, 1380);
+  const awakeSpan = ((bedMin - wakeMin + 1440) % 1440) || 930;
+
+  const p1EndOffset = id === 'pm_shifted' ? Math.min(awakeSpan * 0.45, 420) : Math.min(awakeSpan * 0.5, 480);
+  const p2EndOffset = Math.max(p1EndOffset + 120, awakeSpan - 180);
+
+  const phase1Window = `${formatMinutesAsClock(wakeMin)} – ${formatMinutesAsClock(wakeMin + p1EndOffset)}`;
+  const phase2Window = `${formatMinutesAsClock(wakeMin + p1EndOffset)} – ${formatMinutesAsClock(wakeMin + p2EndOffset)}`;
+  const phase3Window = `${formatMinutesAsClock(wakeMin + p2EndOffset)} – ${formatMinutesAsClock(bedMin)}`;
+
+  if (id === 'am_shifted') {
+    return {
+      id,
+      label: 'AM-Shifted (Lark)',
+      shortLabel: 'AM-Shifted',
+      wakeTime: safeWake,
+      bedTime: safeBed,
+      phase1Window,
+      phase2Window,
+      phase3Window,
+      peakFocusLabel: `${formatMinutesAsClock(wakeMin + 60)} – ${formatMinutesAsClock(wakeMin + 270)}`,
+      description: 'Your sharpest focus arrives early. Protect your first few awake hours for hard creative work.',
+    };
+  }
+  if (id === 'pm_shifted') {
+    return {
+      id,
+      label: 'PM-Shifted (Night Owl)',
+      shortLabel: 'PM-Shifted',
+      wakeTime: safeWake,
+      bedTime: safeBed,
+      phase1Window,
+      phase2Window,
+      phase3Window,
+      peakFocusLabel: `${formatMinutesAsClock(wakeMin + 210)} – ${formatMinutesAsClock(wakeMin + 450)}`,
+      description: 'No 5 AM dogma needed. Ease into the day calmly and schedule deep work later when your brain lights up.',
+    };
+  }
+  return {
+    id,
+    label: 'Biphasic (Two-Peak)',
+    shortLabel: 'Biphasic',
+    wakeTime: safeWake,
+    bedTime: safeBed,
+    phase1Window,
+    phase2Window,
+    phase3Window,
+    peakFocusLabel: `${formatMinutesAsClock(wakeMin + 90)} – ${formatMinutesAsClock(wakeMin + 270)} & early eve`,
+    description: 'You get two clear waves of energy with a natural mid-day dip built for calm recovery.',
+  };
+}
+
+/** Vinh Giang "Behaviors, Not Personality" reframer for custom or preset beliefs. */
+export function buildIdentityReframe(rawBelief: string): string {
+  const trimmed = rawBelief.trim();
+  if (!trimmed) {
+    return LIMITING_BELIEF_PRESETS[0].hypothesis;
+  }
+  const exact = LIMITING_BELIEF_PRESETS.find(
+    (p) => p.belief.toLowerCase() === trimmed.toLowerCase()
+  );
+  if (exact) return exact.hypothesis;
+
+  const lower = trimmed.toLowerCase();
+  if (/scroll|phone|reel|tiktok|short|youtube/.test(lower)) {
+    return 'I currently have an automatic scrolling loop when bored or stressed; for 21 days I am practicing a 60-second pause and placing my phone out of reach.';
+  }
+  if (/awkward|shy|social|talk|speak|voice/.test(lower)) {
+    return 'I currently avoid brief social friction; for 21 days I am practicing one clear, calm offline interaction every day.';
+  }
+  if (/lazy|morning|wake|sleep|tired/.test(lower)) {
+    return 'My current morning lacks light and clear cues; for 21 days I am practicing one simple wake anchor and a calmer wind-down.';
+  }
+  if (/focus|distract|procrastinat|overthink/.test(lower)) {
+    return 'I currently jump away when a task feels vague; for 21 days I am practicing starting with a 5-minute single-tab focus sprint.';
+  }
+  return `I noticed the label "${trimmed.replace(/[.!?]+$/, '')}" describes a current pattern, not who I am. For 21 days I am practicing one small daily rep to test a calmer alternative.`;
+}
 
 /**
  * Ensures at least 2 selected priority habits can be done right away:
@@ -33,12 +259,7 @@ function ensureDoableTimeWindows(
 
     const targetTier = current?.pillar === 'Body & Energy' ? physicalTier : preferredTier;
     const samePillarPool = catalog
-      .filter(
-        (h) =>
-          !result.includes(h.id) &&
-          h.pillar === current?.pillar &&
-          isDoable(h)
-      )
+      .filter((h) => !result.includes(h.id) && h.pillar === current?.pillar && isDoable(h))
       .sort((a, b) => Math.abs(a.tier - targetTier) - Math.abs(b.tier - targetTier));
 
     const replacement =
@@ -58,7 +279,6 @@ function ensureDoableTimeWindows(
 
 /**
  * Ensures assigned starter habits span at least 3 distinct pillars when the catalog allows.
- * Avoids assigning 3+ habits from the same pillar (e.g. 3 Body habits out of 4).
  */
 function ensurePillarDiversity(
   selectedIds: string[],
@@ -84,7 +304,6 @@ function ensurePillarDiversity(
       : habit.timeWindow === 'anytime';
 
   for (let pass = 0; pass < result.length && getDistinct() < minDistinct; pass++) {
-    // Find the pillar with the highest count in result
     const counts = new Map<HabitPillar, number>();
     for (const id of result) {
       const p = catalogById.get(id)?.pillar;
@@ -132,12 +351,159 @@ function ensurePillarDiversity(
 }
 
 /**
- * Deterministic offline fallback planner.
- * Used when the AI request times out (>4.5s), fails, or is offline.
- * - Max pushups adjusts ONLY physical ('Body & Energy') habit tier selection.
- * - Focus summary stays casual, direct, and under 10 words.
- * - Guarantees at least 2 anytime (or evening after 12:00 PM) habits.
- * - Gracefully handles empty skipped fields ("").
+ * Deterministic 6-habit 21-Day Calibration Pack builder distributed across:
+ *  - Phase 1 (2–3 habits, including at least 1 aMCC Micro-Suck candidate)
+ *  - Phase 2 (2 calm/creative/connection or scroll-replacement habits)
+ *  - Phase 3 (1–2 evening habits anchored by a bedtime phone boundary)
+ */
+export function buildBlueprint6Pack(
+  catalog: Habit[],
+  options?: {
+    preferredIds?: string[];
+    culprits?: string[];
+    identityHypothesis?: string;
+    physicalTier?: number;
+  }
+): string[] {
+  const byId = new Map(catalog.map((h) => [h.id, h]));
+  const picked: string[] = [];
+  const addIfValid = (id: string | undefined) => {
+    if (!id || picked.length >= 6 || picked.includes(id)) return;
+    if (byId.has(id)) picked.push(id);
+  };
+
+  const getPhase = (h: Habit): 1 | 2 | 3 => {
+    if (h.circadianPhase === 1 || h.circadianPhase === 2 || h.circadianPhase === 3) {
+      return h.circadianPhase;
+    }
+    if (h.timeWindow === 'morning') return 1;
+    if (h.timeWindow === 'evening') return 3;
+    return 2;
+  };
+
+  // Honor valid user/AI preferred picks first (up to 6)
+  for (const id of options?.preferredIds ?? []) {
+    addIfValid(id);
+  }
+
+  // Ensure Phase 1 has at least 1 aMCC Micro-Suck candidate
+  const hasMicroSuck = picked.some((id) => Boolean(byId.get(id)?.isMicroSuckCandidate));
+  if (!hasMicroSuck) {
+    const microCandidate =
+      catalog.find((h) => h.isMicroSuckCandidate && getPhase(h) === 1 && !picked.includes(h.id)) ??
+      catalog.find((h) => h.isMicroSuckCandidate && !picked.includes(h.id)) ??
+      byId.get('H002');
+    if (microCandidate) {
+      if (picked.length >= 6) picked[picked.length - 1] = microCandidate.id;
+      else addIfValid(microCandidate.id);
+    }
+  }
+
+  // Ensure Phase 1 has at least 2 habits (e.g., daylight / water / focus)
+  const p1Defaults = ['H006', 'H001', 'H022', 'H047'];
+  for (const id of p1Defaults) {
+    if (picked.filter((pid) => getPhase(byId.get(pid)!) === 1).length >= 2) break;
+    addIfValid(id);
+  }
+
+  // Ensure Phase 2 has at least 2 calm / creative / connection / scroll-replacement habits
+  const hypoLower = (options?.identityHypothesis || '').toLowerCase();
+  const socialBoost = /social|awkward|offline|talk|voice/.test(hypoLower);
+  const p2Defaults = socialBoost
+    ? ['H065', 'H033', 'H074', 'H026', 'H081']
+    : ['H031', 'H065', 'H026', 'H081', 'H033'];
+  for (const id of p2Defaults) {
+    if (picked.filter((pid) => getPhase(byId.get(pid)!) === 2).length >= 2) break;
+    addIfValid(id);
+  }
+
+  // Ensure Phase 3 has at least 1 bedtime phone boundary / wind-down habit
+  const p3Defaults = ['H059', 'H025', 'H044', 'H046'];
+  for (const id of p3Defaults) {
+    if (picked.filter((pid) => getPhase(byId.get(pid)!) === 3).length >= 1) break;
+    addIfValid(id);
+  }
+
+  // Top up to 6 cleanly across remaining phases
+  const targetOrder = ['H044', 'H022', 'H032', 'H003', 'H081', 'H064'];
+  for (const id of targetOrder) {
+    if (picked.length >= 6) break;
+    addIfValid(id);
+  }
+  for (const h of catalog) {
+    if (picked.length >= 6) break;
+    addIfValid(h.id);
+  }
+
+  return picked.slice(0, 6);
+}
+
+export interface AiPayloadValidationResult {
+  valid: boolean;
+  startingElo?: number;
+  primaryBottleneck?: string;
+  selectedHabitIds?: string[];
+  error?: string;
+}
+
+/**
+ * Strict runtime JSON schema validator for /api/onboarding AI responses.
+ * Rejects malformed payloads, hallucinated habit IDs, or unsafe/robotic text.
+ */
+export function validateAiOnboardingPayload(
+  raw: unknown,
+  catalog: Habit[],
+  expectedCount: number = 4
+): AiPayloadValidationResult {
+  if (!raw || typeof raw !== 'object') {
+    return { valid: false, error: 'AI payload is not an object.' };
+  }
+  const obj = raw as Record<string, unknown>;
+  if (!Array.isArray(obj.selectedHabitIds)) {
+    return { valid: false, error: 'Missing selectedHabitIds array.' };
+  }
+
+  const validIds = new Set(catalog.map((h) => h.id));
+  const filteredIds = Array.from(
+    new Set(
+      obj.selectedHabitIds.filter((id): id is string => typeof id === 'string' && validIds.has(id))
+    )
+  ).slice(0, Math.max(expectedCount, 6));
+
+  const minRequired = Math.min(3, catalog.length);
+  if (filteredIds.length < minRequired) {
+    return { valid: false, error: `Fewer than ${minRequired} valid catalog IDs returned.` };
+  }
+
+  const rawElo = Number(obj.startingElo);
+  if (!Number.isFinite(rawElo)) {
+    return { valid: false, error: 'Invalid numeric startingElo.' };
+  }
+  const startingElo = Math.min(1300, Math.max(500, Math.round(rawElo)));
+
+  const rawFocus =
+    typeof obj.primaryBottleneck === 'string'
+      ? obj.primaryBottleneck.trim().replace(/\s+/g, ' ')
+      : '';
+  const hasBadTone =
+    /inconsistent execution|baseline|fragmented|optimization|cure|diagnos|clinical|disorder|miracle|guaranteed|crushing it|unstoppable/i.test(
+      rawFocus
+    );
+  const primaryBottleneck =
+    rawFocus && rawFocus.split(' ').length < 10 && !hasBadTone
+      ? rawFocus
+      : 'Build steady mornings and protect your focus.';
+
+  return {
+    valid: true,
+    startingElo,
+    primaryBottleneck,
+    selectedHabitIds: filteredIds,
+  };
+}
+
+/**
+ * Deterministic offline fallback planner (backward-compatible 4-habit default).
  */
 export function runLocalFallbackOnboarding(
   answers: OnboardingAnswers,
@@ -158,7 +524,6 @@ export function runLocalFallbackOnboarding(
 
   let score = 760;
 
-  // Rhythm & positive consistency signals
   const selfLower = selfDesc.toLowerCase();
   if (/already consistent|pushing higher|steady/.test(selfLower)) score += 190;
   else if (/packed school|packed work/.test(selfLower)) score += 60;
@@ -175,7 +540,6 @@ export function runLocalFallbackOnboarding(
     if (nonPhysicalText.includes(word)) score += 20;
   }
 
-  // Friction / obstacle signals
   const frictionSignals = [
     'procrastinat', 'scroll', 'phone', 'distract', 'late sleep', 'tired',
     'overthink', 'mood', 'weak focus', 'skipping workout', 'low energy',
@@ -191,15 +555,10 @@ export function runLocalFallbackOnboarding(
   if (strengthsText.length > 0) score += 25;
 
   const startingElo = Math.min(1300, Math.max(500, Math.round(score / 10) * 10));
-
-  // Non-physical target tier from mental/daily rhythm score
   const preferredTier = startingElo >= 1060 ? 3 : startingElo >= 820 ? 2 : 1;
-
-  // Physical tier ONLY from maxPushups (never alters the mental/focus starting score)
   const physicalTier =
     pushups >= 31 ? 4 : pushups >= 16 ? 3 : pushups >= 6 ? 2 : 1;
 
-  // Rank pillars based on focus areas + obstacles
   const pillarWeights: Record<HabitPillar, number> = {
     'Body & Energy': 1,
     'Focus & Mind': 1,
@@ -229,7 +588,6 @@ export function runLocalFallbackOnboarding(
     (a, b) => pillarWeights[b] - pillarWeights[a]
   );
 
-  // Pick 4 habits across top 4 pillars; Body & Energy uses physicalTier
   const isAfterNoon = localHour >= 12;
   const selectedIds: string[] = [];
   for (let i = 0; i < orderedPillars.length && selectedIds.length < 4; i++) {
@@ -257,7 +615,6 @@ export function runLocalFallbackOnboarding(
     selectedIds.push(pool[0].id);
   }
 
-  // Fill up to 4 if custom catalog lacked pillars
   for (const h of catalog) {
     if (selectedIds.length >= 4) break;
     if (!selectedIds.includes(h.id)) {
@@ -301,20 +658,42 @@ export function runLocalFallbackOnboarding(
 }
 
 /**
- * Calls server-side /api/onboarding with a strict 4.5s timeout.
- * Falls back cleanly to runLocalFallbackOnboarding on timeout, offline, or bad response.
+ * Calls server-side /api/onboarding with a strict 4.5s timeout and strict JSON schema validation.
+ * Falls back cleanly to deterministic offline calibration so onboarding NEVER blocks or crashes.
  */
 export async function calibrateWithAiOnboarding(
   answers: OnboardingAnswers,
   catalog: Habit[],
-  localHour: number = new Date().getHours()
+  localHour: number = new Date().getHours(),
+  v2Context?: {
+    targetCount?: 4 | 6;
+    culprits?: string[];
+    identityHypothesis?: string;
+    chronotype?: ChronotypeProfile;
+  }
 ): Promise<OnboardingResult> {
+  const targetCount = v2Context?.targetCount ?? 4;
   const safeAnswers: OnboardingAnswers = {
     selfDescription: (answers.selfDescription || '').trim(),
     maxPushups: Math.max(0, Math.round(Number(answers.maxPushups) || 0)),
     hobbiesOrSkills: (answers.hobbiesOrSkills || '').trim(),
     strengths: (answers.strengths || '').trim(),
     weaknesses: (answers.weaknesses || '').trim(),
+  };
+
+  const buildFallback = (): OnboardingResult => {
+    const base = runLocalFallbackOnboarding(safeAnswers, catalog, undefined, localHour);
+    if (targetCount === 6) {
+      return {
+        ...base,
+        selectedHabitIds: buildBlueprint6Pack(catalog, {
+          preferredIds: base.selectedHabitIds,
+          culprits: v2Context?.culprits,
+          identityHypothesis: v2Context?.identityHypothesis,
+        }),
+      };
+    }
+    return base;
   };
 
   const controller = new AbortController();
@@ -328,6 +707,10 @@ export async function calibrateWithAiOnboarding(
       body: JSON.stringify({
         answers: safeAnswers,
         localHour,
+        targetCount,
+        chronotype: v2Context?.chronotype?.id,
+        culprits: v2Context?.culprits,
+        identityHypothesis: v2Context?.identityHypothesis,
         catalog: catalog.map((h) => ({
           id: h.id,
           pillar: h.pillar,
@@ -337,61 +720,57 @@ export async function calibrateWithAiOnboarding(
           fixesProblem: h.fixesProblem,
           timeNeeded: h.timeNeeded,
           timeWindow: h.timeWindow,
+          circadianPhase: h.circadianPhase,
+          isMicroSuckCandidate: h.isMicroSuckCandidate,
         })),
       }),
     });
 
     if (!response.ok) {
-      return runLocalFallbackOnboarding(safeAnswers, catalog, undefined, localHour);
+      return buildFallback();
     }
 
-    const data = (await response.json()) as {
-      startingElo?: number;
-      primaryBottleneck?: string;
-      selectedHabitIds?: string[];
-    };
-
-    const validIds = new Set(catalog.map((h) => h.id));
-    const filteredIds = Array.from(
-      new Set((data.selectedHabitIds ?? []).filter((id) => validIds.has(id)))
-    ).slice(0, 5);
-
-    if (filteredIds.length < 3) {
-      return runLocalFallbackOnboarding(safeAnswers, catalog, undefined, localHour);
+    const rawData: unknown = await response.json();
+    const check = validateAiOnboardingPayload(rawData, catalog, targetCount);
+    if (!check.valid || !check.selectedHabitIds || typeof check.startingElo !== 'number') {
+      return buildFallback();
     }
 
-    const startingElo = Math.min(
-      1300,
-      Math.max(500, Math.round(Number(data.startingElo) || 780))
-    );
-    const preferredTier = startingElo >= 1060 ? 3 : startingElo >= 820 ? 2 : 1;
+    if (targetCount === 6) {
+      const sixIds = buildBlueprint6Pack(catalog, {
+        preferredIds: check.selectedHabitIds,
+        culprits: v2Context?.culprits,
+        identityHypothesis: v2Context?.identityHypothesis,
+      });
+      return {
+        startingElo: check.startingElo,
+        primaryBottleneck: check.primaryBottleneck ?? 'Build steady mornings and protect your focus.',
+        selectedHabitIds: sixIds,
+        source: 'gemini',
+      };
+    }
+
+    const preferredTier = check.startingElo >= 1060 ? 3 : check.startingElo >= 820 ? 2 : 1;
     const pushups = safeAnswers.maxPushups;
     const physicalTier =
       pushups >= 31 ? 4 : pushups >= 16 ? 3 : pushups >= 6 ? 2 : 1;
 
     const balancedIds = ensurePillarDiversity(
-      ensureDoableTimeWindows(filteredIds, catalog, localHour, preferredTier, physicalTier),
+      ensureDoableTimeWindows(check.selectedHabitIds.slice(0, 4), catalog, localHour, preferredTier, physicalTier),
       catalog,
       preferredTier,
       physicalTier,
       localHour
     );
 
-    const rawFocus = (data.primaryBottleneck || '').trim().replace(/\s+/g, ' ');
-    const hasRoboticWords = /inconsistent execution|baseline|fragmented|optimization/i.test(rawFocus);
-    const cleanFocus =
-      rawFocus && rawFocus.split(' ').length < 9 && !hasRoboticWords
-        ? rawFocus
-        : 'Build steady mornings and protect your focus.';
-
     return {
-      startingElo,
-      primaryBottleneck: cleanFocus,
+      startingElo: check.startingElo,
+      primaryBottleneck: check.primaryBottleneck ?? 'Build steady mornings and protect your focus.',
       selectedHabitIds: balancedIds,
       source: 'gemini',
     };
   } catch {
-    return runLocalFallbackOnboarding(safeAnswers, catalog, undefined, localHour);
+    return buildFallback();
   } finally {
     globalThis.clearTimeout(timeoutId);
   }

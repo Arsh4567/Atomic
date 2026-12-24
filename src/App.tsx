@@ -19,6 +19,7 @@ import {
   isHabitLockedForToday,
   processDayRollover,
   removeAssignedHabit,
+  recordSlipEvent,
   rollRandomChallenge,
   STARTING_FREEZES,
   STARTING_HONOR,
@@ -27,14 +28,27 @@ import {
   toggleRandomChallenge,
 } from './engine/eloEngine';
 import { useCircadianTheme } from './hooks/useCircadianTheme';
+import { applyFocusSessionToState, updateFocusResumeNote } from './services/focusService';
+import {
+  addFailureResumeEntry,
+  addShipLogEntry,
+  completeMorningRitual,
+  completeShutdownRitual,
+  toggleSacredBookend,
+  updateTodayConsumerMinutes,
+} from './services/ritualService';
 import { clearUserState, loadUserState, saveUserState } from './services/storage';
 import { clearAllVoiceBlobs } from './services/voiceDb';
 import type {
   CircadianPreferences,
   FocusSessionRecord,
   Habit,
+  MorningPriority,
   OnboardingAnswers,
   OnboardingResult,
+  ShipLogCategory,
+  SlipEventType,
+  UrgeEventRecord,
   UrgeLogEntry,
   UserState,
   VoiceNoteMeta,
@@ -175,12 +189,66 @@ export default function App() {
     [navigate]
   );
 
-  const handleOpenSosFromIntercept = useCallback(
-    (trigger: string) => {
-      setSosInitialTrigger(trigger);
-      navigate({ tab: 'sos', isHonor: false, isIntercept: false });
+  const handleOpenInterceptor = useCallback(() => {
+    navigate({ tab: 'sos', isHonor: false, isIntercept: true });
+  }, [navigate]);
+
+  const handleInterceptUrgeSurfed = useCallback(
+    (_event: UrgeEventRecord, legacyEntry: UrgeLogEntry, _eloCredited: boolean) => {
+      setState((prev) => ({
+        ...prev,
+        today: {
+          ...prev.today,
+          urgesSurfed: (prev.today.urgesSurfed ?? 0) + 1,
+          urgesTotal: (prev.today.urgesTotal ?? 0) + 1,
+        },
+        urgeLogs: [legacyEntry, ...prev.urgeLogs].slice(0, 200),
+      }));
     },
-    [navigate]
+    []
+  );
+
+  const handleInterceptRecordSlip = useCallback(
+    (
+      event: UrgeEventRecord,
+      legacyEntry: UrgeLogEntry,
+      slipType: SlipEventType,
+      positiveCargo?: string,
+      trigger?: string
+    ) => {
+      setState((prev) => {
+        const afterSlip = recordSlipEvent(prev, {
+          id: event.id,
+          type: slipType,
+          positiveCargo,
+          trigger,
+          timestamp: event.timestamp,
+        });
+        return {
+          ...afterSlip,
+          today: {
+            ...afterSlip.today,
+            urgesTotal: (afterSlip.today.urgesTotal ?? 0) + 1,
+          },
+          urgeLogs: [legacyEntry, ...afterSlip.urgeLogs].slice(0, 200),
+        };
+      });
+    },
+    []
+  );
+
+  const handleInterceptBypass = useCallback(
+    (_event: UrgeEventRecord, legacyEntry: UrgeLogEntry) => {
+      setState((prev) => ({
+        ...prev,
+        today: {
+          ...prev.today,
+          urgesTotal: (prev.today.urgesTotal ?? 0) + 1,
+        },
+        urgeLogs: [legacyEntry, ...prev.urgeLogs].slice(0, 200),
+      }));
+    },
+    []
   );
 
   const handleUpdateCircadian = useCallback((patch: Partial<CircadianPreferences>) => {
@@ -204,10 +272,44 @@ export default function App() {
   }, []);
 
   const handleCompleteFocusSession = useCallback((record: FocusSessionRecord) => {
+    setState((prev) => applyFocusSessionToState(prev, record));
+  }, []);
+
+  const handleUpdateFocusResumeNote = useCallback((sessionId: string, note: string) => {
     setState((prev) => ({
       ...prev,
-      focusSessions: [record, ...prev.focusSessions].slice(0, 200),
+      focusSessions: updateFocusResumeNote(prev.focusSessions, sessionId, note),
     }));
+  }, []);
+
+  const handleToggleBookend = useCallback((which: 'morning' | 'evening') => {
+    setState((prev) => toggleSacredBookend(prev, which));
+  }, []);
+
+  const handleSaveMorningRitual = useCallback(
+    (payload: { priorities: MorningPriority[]; microSuckHabitId: string | null; availableHours: number }) => {
+      setState((prev) => completeMorningRitual(prev, payload));
+    },
+    []
+  );
+
+  const handleAddShipLog = useCallback((summary: string, category: ShipLogCategory) => {
+    setState((prev) => addShipLogEntry(prev, { summary, category }));
+  }, []);
+
+  const handleChangeConsumerMinutes = useCallback((minutes: number) => {
+    setState((prev) => updateTodayConsumerMinutes(prev, minutes));
+  }, []);
+
+  const handleAddFailureResume = useCallback(
+    (entry: { trigger: string; loophole: string; ruleUpgrade: string }) => {
+      setState((prev) => addFailureResumeEntry(prev, entry));
+    },
+    []
+  );
+
+  const handleCompleteShutdown = useCallback((tomorrowInbox: string) => {
+    setState((prev) => completeShutdownRitual(prev, { tomorrowInbox }));
   }, []);
 
   const handleLogUrge = useCallback((entry: UrgeLogEntry) => {
@@ -473,7 +575,10 @@ export default function App() {
       <div className={`min-h-[100dvh] obsidian-canvas text-[var(--ink)] ${isMonkActive ? 'monk-desaturate' : ''}`}>
         <div className="obsidian-grain" aria-hidden="true" />
         <InterceptView
-          onOpenSos={handleOpenSosFromIntercept}
+          onUrgeSurfed={handleInterceptUrgeSurfed}
+          onRecordSlip={handleInterceptRecordSlip}
+          onLogBypass={handleInterceptBypass}
+          onOpenVoice={() => handleSelectTab('voice')}
           onOpenFocus={() => handleSelectTab('focus')}
           onReturnToday={() => handleSelectTab('today')}
         />
@@ -589,6 +694,14 @@ export default function App() {
             onRollChallenge={handleRollChallenge}
             onToggleChallenge={handleToggleChallenge}
             onOpenManageHabits={handleOpenManageHabits}
+            onLaunchFocus={() => handleSelectTab('focus')}
+            onOpenIntercept={handleOpenInterceptor}
+            onToggleBookend={handleToggleBookend}
+            onSaveMorningRitual={handleSaveMorningRitual}
+            onAddShipLog={handleAddShipLog}
+            onChangeConsumerMinutes={handleChangeConsumerMinutes}
+            onAddFailureResume={handleAddFailureResume}
+            onCompleteShutdown={handleCompleteShutdown}
           />
         )}
 
@@ -596,6 +709,7 @@ export default function App() {
           <FocusView
             sessions={state.focusSessions}
             onCompleteSession={handleCompleteFocusSession}
+            onUpdateResumeNote={handleUpdateFocusResumeNote}
           />
         )}
 
@@ -605,6 +719,7 @@ export default function App() {
             initialTrigger={sosInitialTrigger}
             onLogUrge={handleLogUrge}
             onGoToFocus={() => handleSelectTab('focus')}
+            onOpenInterceptor={handleOpenInterceptor}
           />
         )}
 
