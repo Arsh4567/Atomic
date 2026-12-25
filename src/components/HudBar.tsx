@@ -188,13 +188,13 @@ const SevenDayRhythmStrip = memo(function SevenDayRhythmStrip({
     <div
       data-testid="rhythm-strip-7d"
       aria-label="Last 7 days rhythm"
-      className="obsidian-card rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3 flex items-center justify-between gap-2"
+      className="bento-tile rounded-[20px] px-3.5 py-3.5 h-full flex sm:flex-col items-center sm:items-start justify-between gap-2"
     >
-      <span className="text-[11px] font-medium tracking-[0.06em] uppercase text-[var(--ink-muted)] whitespace-nowrap shrink-0">
+      <span className="text-[10.5px] font-semibold tracking-[0.08em] uppercase text-[var(--ink-muted)] whitespace-nowrap shrink-0">
         7-day rhythm
       </span>
 
-      <div className="flex items-center gap-2 sm:gap-3">
+      <div className="flex items-center sm:w-full sm:justify-between gap-2 sm:gap-1">
         {days.map((d) => {
           const dotClass =
             d.status === 'consistent'
@@ -305,11 +305,11 @@ export const TelemetryHero = memo(function TelemetryHero({
   }, [infoOpen]);
 
   return (
-    <section aria-label="Today summary" className="space-y-2.5">
-      {/* Unified Calm Hero Card */}
+    <section aria-label="Today summary" className="grid grid-cols-12 gap-2.5 sm:gap-3">
+      {/* Bento Tile 1 (8 cols): Hero Rating */}
       <div
         {...heroTilt.tiltProps}
-        className="obsidian-hero-glow tilt-card rounded-[20px] p-3.5 sm:p-6 space-y-3 sm:space-y-5"
+        className="col-span-12 sm:col-span-8 obsidian-hero-glow tilt-card bento-tile rounded-[22px] p-4 sm:p-6 flex flex-col justify-between gap-3"
       >
         <div className="tilt-glint" aria-hidden="true" />
         <div
@@ -318,124 +318,126 @@ export const TelemetryHero = memo(function TelemetryHero({
           className={`first-habit-pulse-overlay ${pulsing ? 'is-pulsing' : ''}`}
         />
 
-        {/* Top Row: Score + Inline Coaching (Left) | Segmented Daily Ring (Right) */}
-        <div className="relative z-[1] flex items-center justify-between gap-4">
-          <div className="min-w-0 flex-1 space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[12px] font-medium text-[var(--ink-secondary)]">Rating</span>
+        <div className="relative z-[1] flex flex-wrap items-center gap-2">
+          <span className="text-[12px] font-medium text-[var(--ink-secondary)]">Rating</span>
 
-              {isWarmupDay ? (
-                <span className="text-[11px] font-medium text-[var(--slate)]">
-                  · First day
-                </span>
-              ) : provisional ? (
-                <span className="text-[11px] font-medium text-[var(--amber)]">
-                  · Adjusting
-                </span>
-              ) : null}
+          {isWarmupDay ? (
+            <span className="text-[11px] font-medium text-[var(--slate)]">· First day</span>
+          ) : provisional ? (
+            <span className="text-[11px] font-medium text-[var(--amber)]">· Adjusting</span>
+          ) : null}
 
-              {todayDelta !== 0 && (
-                <span
-                  className={`num inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${
-                    todayDelta > 0
-                      ? 'bg-[var(--sage-soft)] text-[var(--sage)]'
-                      : 'bg-[var(--terracotta-soft)] text-[var(--terracotta)]'
-                  }`}
+          {todayDelta !== 0 && (
+            <span
+              className={`num inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${
+                todayDelta > 0
+                  ? 'bg-[var(--sage-soft)] text-[var(--sage)]'
+                  : 'bg-[var(--terracotta-soft)] text-[var(--terracotta)]'
+              }`}
+            >
+              {todayDelta > 0 ? `+${todayDelta}` : todayDelta}
+            </span>
+          )}
+        </div>
+
+        <div className="relative z-[1] flex items-start gap-2" data-testid="hud-elo">
+          <RollingScore
+            rating={elo}
+            allowRoll={scoreActionSeq > 0}
+            className="text-[46px] sm:text-[56px] font-semibold tracking-[-0.04em] text-[var(--ink)] leading-none"
+          />
+          {provisional && (
+            <div ref={popoverRef} className="relative self-start mt-1">
+              <button
+                type="button"
+                aria-label="About adjusting rating"
+                aria-expanded={infoOpen}
+                data-testid="rating-info-btn"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => setInfoOpen((prev) => !prev)}
+                className="w-7 h-7 rounded-full border border-[var(--border-strong)] bg-[var(--elevated)] hover:bg-[var(--surface-hover)] text-[12px] font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink)] flex items-center justify-center transition-ui active:scale-[0.92] cursor-pointer"
+              >
+                ?
+              </button>
+              {infoOpen && (
+                <div
+                  role="note"
+                  data-testid="rating-info-popover"
+                  className="absolute top-8 left-0 z-30 w-[224px] max-w-[min(240px,calc(100vw-48px))] rounded-xl border border-[var(--border-strong)] bg-[var(--surface-solid)] p-3 text-[12px] text-[var(--ink-secondary)] leading-snug shadow-[var(--shadow-modal)]"
                 >
-                  {todayDelta > 0 ? `+${todayDelta}` : todayDelta}
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-start gap-2" data-testid="hud-elo">
-              <RollingScore
-                rating={elo}
-                allowRoll={scoreActionSeq > 0}
-                className="text-[44px] sm:text-[54px] font-semibold tracking-[-0.04em] text-[var(--ink)] leading-none"
-              />
-              {provisional && (
-                <div ref={popoverRef} className="relative self-start mt-1">
-                  <button
-                    type="button"
-                    aria-label="About adjusting rating"
-                    aria-expanded={infoOpen}
-                    data-testid="rating-info-btn"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={() => setInfoOpen((prev) => !prev)}
-                    className="w-7 h-7 rounded-full border border-[var(--border-strong)] bg-[var(--elevated)] hover:bg-[var(--surface-hover)] text-[12px] font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink)] flex items-center justify-center transition-colors duration-150 cursor-pointer"
-                  >
-                    ?
-                  </button>
-                  {infoOpen && (
-                    <div
-                      role="note"
-                      data-testid="rating-info-popover"
-                      className="absolute top-8 left-0 z-30 w-[224px] max-w-[min(240px,calc(100vw-48px))] rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-3 text-[12px] text-[var(--ink-secondary)] leading-snug shadow-[var(--shadow-modal)]"
-                    >
-                      Still adjusting during your first week so your rating settles fast.
-                    </div>
-                  )}
+                  Still adjusting during your first week so your rating settles fast.
                 </div>
               )}
             </div>
-
-            <p
-              data-testid="hero-coaching-line"
-              className={`text-[13px] leading-snug max-w-[38ch] ${
-                allDone ? 'text-[var(--sage)] font-medium' : 'text-[var(--ink-secondary)]'
-              }`}
-            >
-              {statusLine}
-            </p>
-          </div>
-
-          <SegmentedDailyRing done={doneCount} total={activeCount} />
+          )}
         </div>
 
-        {/* Integrated Compact Bottom Telemetry Strip (Streak Left | 5 Save Shields Right) */}
-        <div className="relative z-[1] pt-3 sm:pt-3.5 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <AppEmoji name="streak" size={34} active={streak > 0} />
-            <div className="min-w-0">
-              <div
-                data-testid="hud-streak"
-                className="num text-[14px] sm:text-[15px] font-semibold text-[var(--ink)] leading-tight whitespace-nowrap"
-              >
-                {streak}d streak
-              </div>
-              <div className="text-[11px] text-[var(--ink-muted)] leading-tight mt-0.5 whitespace-nowrap">
-                {freezes >= MAX_FREEZES
-                  ? 'Freezes full'
-                  : 'Missions unlock freezes'}
-              </div>
-            </div>
+        <p
+          data-testid="hero-coaching-line"
+          className={`relative z-[1] text-[13px] leading-snug ${
+            allDone ? 'text-[var(--sage)] font-medium' : 'text-[var(--ink-secondary)]'
+          }`}
+        >
+          {statusLine}
+        </p>
+      </div>
+
+      {/* Bento Tile 2 (4 cols): Segmented Daily Goal Ring */}
+      <div className="col-span-12 sm:col-span-4 bento-tile rounded-[22px] p-4 sm:p-5 flex sm:flex-col items-center justify-between sm:justify-center gap-3">
+        <div className="sm:hidden min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-muted)]">
+            Daily Goal
+          </p>
+          <p className="text-[13px] font-medium text-[var(--ink)] mt-0.5">
+            {allDone ? 'All done' : `${leftCount} remaining`}
+          </p>
+        </div>
+        <SegmentedDailyRing done={doneCount} total={activeCount} />
+        <span className="hidden sm:inline text-[11px] font-medium tracking-[0.06em] uppercase text-[var(--ink-muted)]">
+          Daily progress
+        </span>
+      </div>
+
+      {/* Bento Tile 3 (4 cols / 6 mobile): Streak */}
+      <div className="col-span-6 sm:col-span-4 bento-tile rounded-[20px] px-3.5 py-3.5 flex items-center gap-2.5 min-w-0">
+        <AppEmoji name="streak" size={32} active={streak > 0} />
+        <div className="min-w-0">
+          <div
+            data-testid="hud-streak"
+            className="num text-[14px] sm:text-[15px] font-semibold text-[var(--ink)] leading-tight whitespace-nowrap"
+          >
+            {streak}d streak
           </div>
-
-          <div className="flex items-center gap-2.5 shrink-0">
-            <div className="hidden sm:flex items-center gap-1.5 text-[11px] font-medium text-[var(--ink-secondary)] whitespace-nowrap">
-              <Shield className="w-3.5 h-3.5 text-[var(--slate)]" strokeWidth={2} aria-hidden="true" />
-              <span>Saves</span>
-              <span data-testid="hud-freezes" className="num font-semibold text-[var(--ink)]">
-                {freezes}/{MAX_FREEZES}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <SaveShieldRow saves={freezes} max={MAX_FREEZES} interactive />
-              <span className="sm:hidden num text-[12px] font-semibold text-[var(--ink-secondary)] whitespace-nowrap">
-                {freezes}/{MAX_FREEZES}
-              </span>
-            </div>
+          <div className="text-[10.5px] text-[var(--ink-muted)] leading-tight mt-0.5 truncate">
+            {freezes >= MAX_FREEZES ? 'Freezes full' : 'Earn in Missions'}
           </div>
         </div>
       </div>
 
-      {/* Slim 7-Day Rhythm Strip */}
-      <SevenDayRhythmStrip
-        todayDate={todayDate}
-        history={history}
-        isTodayConsistent={doneCount >= 1}
-      />
+      {/* Bento Tile 4 (4 cols / 6 mobile): Saves */}
+      <div className="col-span-6 sm:col-span-4 bento-tile rounded-[20px] px-3.5 py-3.5 flex flex-col justify-center gap-1.5 min-w-0">
+        <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-[var(--ink-secondary)]">
+          <span className="inline-flex items-center gap-1">
+            <Shield className="w-3.5 h-3.5 text-[var(--sage)]" strokeWidth={2} aria-hidden="true" />
+            Saves
+          </span>
+          <span data-testid="hud-freezes" className="num font-semibold text-[var(--ink)]">
+            {freezes}/{MAX_FREEZES}
+          </span>
+        </div>
+        <SaveShieldRow saves={freezes} max={MAX_FREEZES} interactive />
+      </div>
+
+      {/* Bento Tile 5 (4 cols / 12 mobile): 7-Day Rhythm */}
+      <div className="col-span-12 sm:col-span-4 flex">
+        <div className="w-full">
+          <SevenDayRhythmStrip
+            todayDate={todayDate}
+            history={history}
+            isTodayConsistent={doneCount >= 1}
+          />
+        </div>
+      </div>
     </section>
   );
 });

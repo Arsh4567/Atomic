@@ -41,13 +41,19 @@ export const ShipLogCard = memo(function ShipLogCard({
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
+  const [shipSaved, setShipSaved] = useState(false);
   const shareTimerRef = useRef<number | null>(null);
+  const shipTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       if (shareTimerRef.current !== null) {
         window.clearTimeout(shareTimerRef.current);
         shareTimerRef.current = null;
+      }
+      if (shipTimerRef.current !== null) {
+        window.clearTimeout(shipTimerRef.current);
+        shipTimerRef.current = null;
       }
     };
   }, []);
@@ -79,6 +85,12 @@ export const ShipLogCard = memo(function ShipLogCard({
     if (!summary.trim()) return;
     onAddShipLog(summary.trim(), category);
     setSummary('');
+    setShipSaved(true);
+    if (shipTimerRef.current !== null) window.clearTimeout(shipTimerRef.current);
+    shipTimerRef.current = window.setTimeout(() => {
+      setShipSaved(false);
+      shipTimerRef.current = null;
+    }, 1500);
   };
 
   const handleShareMilestone = async () => {
@@ -224,15 +236,33 @@ export const ShipLogCard = memo(function ShipLogCard({
 
         <button
           type="submit"
-          disabled={!summary.trim()}
+          disabled={!shipSaved && !summary.trim()}
           data-testid="ship-log-submit"
-          className={`w-full min-h-[44px] px-4 rounded-xl text-[13px] font-semibold transition-colors ${
-            summary.trim()
-              ? 'calm-btn-primary cursor-pointer'
+          className={`w-full min-h-[44px] px-4 rounded-xl text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-ui active:scale-[0.94] ${
+            shipSaved
+              ? 'bg-[var(--sage-soft)] border border-[var(--sage-border)] text-[var(--sage)] action-morph-success cursor-default'
+              : summary.trim()
+              ? 'btn-shimmer calm-btn-primary cursor-pointer'
               : 'bg-[var(--inset-well)] border border-[var(--border)] text-[var(--ink-muted)] cursor-not-allowed'
           }`}
         >
-          Log proof of work
+          {shipSaved ? (
+            <>
+              <svg viewBox="0 0 20 20" className="w-4 h-4 shrink-0" fill="none" aria-hidden="true">
+                <path
+                  d="M4.5 10.5L8.2 14.2L15.8 6.5"
+                  stroke="currentColor"
+                  strokeWidth="2.3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="action-check-path"
+                />
+              </svg>
+              <span>Logged</span>
+            </>
+          ) : (
+            'Log proof of work'
+          )}
         </button>
       </form>
 

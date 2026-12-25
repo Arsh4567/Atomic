@@ -15,6 +15,7 @@ import { fetchLeaderboardFromSupabase } from '../services/supabaseSync';
 import type { LeaderboardEntry, MissionDifficulty, UserState } from '../types';
 import { AppEmoji } from './ui/AppEmoji';
 import { PageHeader } from './ui/PageHeader';
+import { ScrollReveal } from './ui/ScrollReveal';
 
 interface MissionsViewProps {
   state: UserState;
@@ -91,15 +92,15 @@ export const MissionsView = memo(function MissionsView({
         }
       />
 
-      {/* Quiet Progression Summary Strip */}
-      <section className="obsidian-card rounded-2xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
-        <div className="flex items-center gap-3">
-          <AppEmoji name="xp" size={30} />
-          <div className="flex-1 min-w-0 space-y-1.5">
-            <div className="flex items-center justify-between text-[12px]">
+      {/* Bento Progression Summary Grid */}
+      <section className="grid grid-cols-12 gap-2.5 sm:gap-3">
+        <div className="col-span-12 sm:col-span-6 bento-tile obsidian-hero-glow rounded-[22px] p-4 sm:p-5 flex items-center gap-3.5">
+          <AppEmoji name="xp" size={34} />
+          <div className="flex-1 min-w-0 space-y-2">
+            <div className="flex items-center justify-between text-[12.5px]">
               <span className="font-semibold text-[var(--ink)]">Lvl {levelInfo.level}</span>
               <span className="num text-[var(--ink-muted)]">
-                {prog.xp} / {levelInfo.nextLevelXp}
+                {prog.xp} / {levelInfo.nextLevelXp} XP
               </span>
             </div>
             <div className="h-1.5 rounded-full bg-[var(--inset-well)] overflow-hidden">
@@ -111,24 +112,24 @@ export const MissionsView = memo(function MissionsView({
           </div>
         </div>
 
-        <div className="flex items-center justify-between sm:justify-center gap-2.5 sm:border-x sm:border-[var(--border-subtle)] sm:px-4">
-          <AppEmoji name="coin" size={28} />
-          <div>
-            <p className="text-[11px] text-[var(--ink-muted)] leading-none">Coins</p>
-            <p className="num text-[18px] font-semibold text-[var(--ink)] mt-0.5 leading-none">
-              {prog.coins}
-            </p>
+        <div className="col-span-6 sm:col-span-3 bento-tile rounded-[22px] p-4 flex flex-col justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--ink-secondary)]">
+            <AppEmoji name="coin" size={20} staticIcon />
+            <span>Coins</span>
           </div>
+          <p className="num text-[24px] font-semibold text-[var(--ink)] leading-none">
+            {prog.coins}
+          </p>
         </div>
 
-        <div className="flex items-center justify-between sm:justify-end gap-2.5">
-          <Shield className="w-5 h-5 text-[var(--slate)] shrink-0" aria-hidden="true" />
-          <div className="sm:text-right">
-            <p className="text-[11px] text-[var(--ink-muted)] leading-none">Freezes</p>
-            <p className="num text-[18px] font-semibold text-[var(--ink)] mt-0.5 leading-none">
-              {state.freezes}/{MAX_FREEZES}
-            </p>
+        <div className="col-span-6 sm:col-span-3 bento-tile rounded-[22px] p-4 flex flex-col justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--ink-secondary)]">
+            <Shield className="w-4 h-4 text-[var(--sage)] shrink-0" aria-hidden="true" />
+            <span>Freezes</span>
           </div>
+          <p className="num text-[24px] font-semibold text-[var(--ink)] leading-none">
+            {state.freezes}/{MAX_FREEZES}
+          </p>
         </div>
       </section>
 
@@ -178,11 +179,9 @@ export const MissionsView = memo(function MissionsView({
             const meta = DIFF_META[mission.difficulty];
 
             return (
+              <ScrollReveal key={mission.id} delayMs={Math.min(idx * 40, 160)}>
               <article
-                key={mission.id}
-                className={`obsidian-card rounded-2xl p-4 sm:p-5 space-y-3 stagger-in ${
-                  idx < 4 ? `stagger-${idx + 1}` : ''
-                }`}
+                className="bento-tile card-hover-lift rounded-[20px] p-4 sm:p-5 space-y-3"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1 min-w-0 flex-1">
@@ -246,6 +245,7 @@ export const MissionsView = memo(function MissionsView({
                   </div>
                 </div>
               </article>
+              </ScrollReveal>
             );
           })}
         </div>

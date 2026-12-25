@@ -23,6 +23,7 @@ interface HabitPhaseListProps {
   todayDate: string;
   onStartHabit: (habit: Habit) => void;
   onOpenManageHabits: () => void;
+  onOpenBlueprints?: () => void;
   onOpenImport: () => void;
   onPreviewPlayer: () => void;
   onAddCustomHabit?: (habit: Habit) => void;
@@ -243,6 +244,7 @@ export const HabitPhaseList = memo(function HabitPhaseList({
   todayDate,
   onStartHabit,
   onOpenManageHabits,
+  onOpenBlueprints,
   onOpenImport,
   onPreviewPlayer,
   onAddCustomHabit,
@@ -256,14 +258,15 @@ export const HabitPhaseList = memo(function HabitPhaseList({
           </h1>
           <button
             type="button"
-            onClick={onOpenManageHabits}
+            onClick={onOpenBlueprints ?? onOpenManageHabits}
             className="text-[12px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] transition-ui cursor-pointer whitespace-nowrap"
           >
-            Manage
+            Blueprints
           </button>
         </div>
 
         <SystemEmptyCard
+          onOpenBlueprints={onOpenBlueprints}
           onOpenImport={onOpenImport}
           onPreviewPlayer={onPreviewPlayer}
           onAddCustomHabit={onAddCustomHabit}

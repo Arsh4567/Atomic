@@ -21,6 +21,7 @@ import { ShutdownRitualModal } from './today/ShutdownRitualModal';
 import { SurpriseExtraCard } from './today/SurpriseExtraCard';
 import { SystemImportModal } from './today/SystemImportModal';
 import { FeatureGate } from './ui/FeatureGate';
+import { ScrollReveal } from './ui/ScrollReveal';
 import type { SystemMeta } from '../types';
 
 const PREVIEW_SAMPLE_HABIT: Habit = {
@@ -75,6 +76,7 @@ interface TodayViewProps {
   onRollChallenge: () => void;
   onToggleChallenge: () => void;
   onOpenManageHabits: () => void;
+  onOpenBlueprints?: () => void;
   onOpenGuardrails?: () => void;
   onLaunchFocus?: () => void;
   onOpenIntercept?: () => void;
@@ -107,6 +109,7 @@ export function TodayView({
   onRollChallenge,
   onToggleChallenge,
   onOpenManageHabits,
+  onOpenBlueprints,
   onOpenGuardrails = () => {},
   onLaunchFocus = () => {},
   onOpenIntercept = () => {},
@@ -252,20 +255,22 @@ export function TodayView({
         </div>
       )}
 
-      <SacredBookendsCard
-        localHour={localHour}
-        phaseInfo={phaseInfo}
-        doneCount={completedHabits.length}
-        activeCount={activeList.length}
-        sacredMorningDone={Boolean(state.today.sacredMorningDone)}
-        sacredEveningDone={Boolean(state.today.sacredEveningDone)}
-        morningRitualDone={ritual.morningCompleted}
-        shutdownDone={ritual.shutdownCompleted}
-        onToggleBookend={onToggleBookend}
-        onOpenMorning={() => setMorningOpen(true)}
-        onOpenShutdown={() => setShutdownOpen(true)}
-        onOpenFailureResume={() => setFailureResumeOpen(true)}
-      />
+      <ScrollReveal delayMs={40}>
+        <SacredBookendsCard
+          localHour={localHour}
+          phaseInfo={phaseInfo}
+          doneCount={completedHabits.length}
+          activeCount={activeList.length}
+          sacredMorningDone={Boolean(state.today.sacredMorningDone)}
+          sacredEveningDone={Boolean(state.today.sacredEveningDone)}
+          morningRitualDone={ritual.morningCompleted}
+          shutdownDone={ritual.shutdownCompleted}
+          onToggleBookend={onToggleBookend}
+          onOpenMorning={() => setMorningOpen(true)}
+          onOpenShutdown={() => setShutdownOpen(true)}
+          onOpenFailureResume={() => setFailureResumeOpen(true)}
+        />
+      </ScrollReveal>
 
       {/* Morning Ritual Priorities & Available Window */}
       {ritual.morningCompleted && ritual.priorities.length > 0 && (
@@ -302,7 +307,7 @@ export function TodayView({
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
-        <div className="lg:col-span-8">
+        <ScrollReveal className="lg:col-span-8" delayMs={60}>
           <HabitPhaseList
             systemName={state.systemMeta?.name}
             activeList={activeList}
@@ -312,15 +317,17 @@ export function TodayView({
             todayDate={state.today.date}
             onStartHabit={(habit) => setActiveSession({ habit, isPreview: false })}
             onOpenManageHabits={onOpenManageHabits}
+            onOpenBlueprints={onOpenBlueprints}
             onOpenImport={() => setImportOpen(true)}
             onPreviewPlayer={() =>
               setActiveSession({ habit: PREVIEW_SAMPLE_HABIT, isPreview: true })
             }
             onAddCustomHabit={onAddCustomHabit}
           />
-        </div>
+        </ScrollReveal>
 
-        <aside className="lg:col-span-4 space-y-3.5 lg:pt-7">
+        <ScrollReveal className="lg:col-span-4 space-y-3.5 lg:pt-7" delayMs={110}>
+          <aside className="space-y-3.5">
           {microHabit && (
             <section
               data-testid="micro-suck-quick-card"
@@ -404,7 +411,8 @@ export function TodayView({
               onToggleChallenge={onToggleChallenge}
             />
           )}
-        </aside>
+          </aside>
+        </ScrollReveal>
       </div>
 
       {/* Drawers / Modals / Guided Session Player */}

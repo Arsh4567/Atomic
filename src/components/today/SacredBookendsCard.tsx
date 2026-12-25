@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { BookOpen, Check, Moon, Sun, Sunrise, Sunset } from 'lucide-react';
+import { BookOpen, Moon, Sun, Sunrise, Sunset } from 'lucide-react';
 import type { CircadianPhaseInfo } from '../../hooks/useCircadianTheme';
 import { BASELINE_HABIT_THRESHOLD } from '../../services/ritualService';
 
@@ -127,13 +127,24 @@ export const SacredBookendsCard = memo(function SacredBookendsCard({
           </span>
           <span
             aria-hidden="true"
-            className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 ${
+            className={`w-4.5 h-4.5 rounded-md border flex items-center justify-center shrink-0 transition-ui ${
               sacredMorningDone
-                ? 'bg-[var(--sage)] border-[var(--sage)] text-[var(--ink-on-accent)]'
+                ? 'bg-[var(--sage)] border-[var(--sage)] text-[var(--ink-on-accent)] micro-check-pop'
                 : 'border-[var(--border-strong)]'
             }`}
           >
-            {sacredMorningDone && <Check className="w-2.5 h-2.5" strokeWidth={2.8} />}
+            {sacredMorningDone && (
+              <svg viewBox="0 0 20 20" className="w-3 h-3" fill="none">
+                <path
+                  d="M4.5 10.5L8.2 14.2L15.8 6.5"
+                  stroke="currentColor"
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="action-check-path"
+                />
+              </svg>
+            )}
           </span>
         </button>
 
@@ -142,7 +153,7 @@ export const SacredBookendsCard = memo(function SacredBookendsCard({
           aria-pressed={sacredEveningDone}
           onClick={() => onToggleBookend('evening')}
           data-testid="bookend-evening-btn"
-          className={`min-h-[42px] px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 text-[12px] font-medium cursor-pointer transition-ui ${
+          className={`min-h-[42px] px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 text-[12px] font-medium cursor-pointer transition-ui active:scale-[0.97] ${
             sacredEveningDone
               ? 'bg-[var(--sage-soft)] border-[var(--sage-border)] text-[var(--ink)]'
               : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:border-[var(--border-strong)]'
@@ -154,13 +165,24 @@ export const SacredBookendsCard = memo(function SacredBookendsCard({
           </span>
           <span
             aria-hidden="true"
-            className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 ${
+            className={`w-4.5 h-4.5 rounded-md border flex items-center justify-center shrink-0 transition-ui ${
               sacredEveningDone
-                ? 'bg-[var(--sage)] border-[var(--sage)] text-[var(--ink-on-accent)]'
+                ? 'bg-[var(--sage)] border-[var(--sage)] text-[var(--ink-on-accent)] micro-check-pop'
                 : 'border-[var(--border-strong)]'
             }`}
           >
-            {sacredEveningDone && <Check className="w-2.5 h-2.5" strokeWidth={2.8} />}
+            {sacredEveningDone && (
+              <svg viewBox="0 0 20 20" className="w-3 h-3" fill="none">
+                <path
+                  d="M4.5 10.5L8.2 14.2L15.8 6.5"
+                  stroke="currentColor"
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="action-check-path"
+                />
+              </svg>
+            )}
           </span>
         </button>
       </div>

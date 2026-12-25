@@ -14,6 +14,7 @@ import type {
 import { formatCompactTime, formatDifficultyLabel, PillarBadge, WindowBadge } from './habitVisuals';
 import { FeatureGate } from './ui/FeatureGate';
 import { PageHeader } from './ui/PageHeader';
+import { ScrollReveal } from './ui/ScrollReveal';
 
 interface ProgressViewProps {
   state: UserState;
@@ -540,52 +541,61 @@ export function ProgressView({
         }
       />
 
-      {/* 4 Mini Metric Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="obsidian-card rounded-2xl p-4">
-          <div className="text-[12px] font-medium text-[var(--ink-secondary)]">Current Rating</div>
-          <div className="num text-[26px] font-semibold tracking-[-0.03em] text-[var(--ink)] mt-1 leading-none">
+      {/* Asymmetric Bento Metrics Grid */}
+      <div className="grid grid-cols-2 lg:grid-cols-12 gap-3">
+        <div className="col-span-2 lg:col-span-6 bento-tile obsidian-hero-glow rounded-[22px] p-5 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between text-[12px] font-medium text-[var(--ink-secondary)]">
+            <span>Current Rating</span>
+            <span className="num text-[11px] text-[var(--sage)]">
+              {Math.round(state.elo - state.startingElo) >= 0 ? '+' : ''}
+              {Math.round(state.elo - state.startingElo)} net
+            </span>
+          </div>
+          <div className="num text-[42px] sm:text-[48px] font-semibold tracking-[-0.04em] text-[var(--ink)] leading-none">
             {formatEloDisplay(state.elo, state.daysElapsed)}
           </div>
         </div>
-        <div className="obsidian-card rounded-2xl p-4">
-          <div className="text-[12px] font-medium text-[var(--ink-secondary)]">Best Streak</div>
-          <div className="num text-[26px] font-semibold tracking-[-0.03em] text-[var(--ink)] mt-1 leading-none">
+        <div className="col-span-1 lg:col-span-2 bento-tile rounded-[22px] p-4 flex flex-col justify-between gap-2">
+          <div className="text-[11.5px] font-medium text-[var(--ink-secondary)]">Best Streak</div>
+          <div className="num text-[28px] font-semibold tracking-[-0.03em] text-[var(--ink)] leading-none">
             {state.longestStreak}d
           </div>
         </div>
-        <div className="obsidian-card rounded-2xl p-4">
-          <div className="text-[12px] font-medium text-[var(--ink-secondary)]">Consistent</div>
-          <div className="num text-[26px] font-semibold tracking-[-0.03em] mt-1 leading-none text-[var(--sage)]">
+        <div className="col-span-1 lg:col-span-2 bento-tile rounded-[22px] p-4 flex flex-col justify-between gap-2">
+          <div className="text-[11.5px] font-medium text-[var(--ink-secondary)]">Consistent</div>
+          <div className="num text-[28px] font-semibold tracking-[-0.03em] leading-none text-[var(--sage)]">
             {consistentDaysTotal}d
           </div>
         </div>
-        <div className="obsidian-card rounded-2xl p-4">
-          <div className="text-[12px] font-medium text-[var(--ink-secondary)]">Catalog Size</div>
-          <div className="num text-[26px] font-semibold tracking-[-0.03em] text-[var(--ink)] mt-1 leading-none">
+        <div className="col-span-2 lg:col-span-2 bento-tile rounded-[22px] p-4 flex flex-col justify-between gap-2">
+          <div className="text-[11.5px] font-medium text-[var(--ink-secondary)]">Protocols</div>
+          <div className="num text-[28px] font-semibold tracking-[-0.03em] text-[var(--ink)] leading-none">
             {state.catalog.length}
           </div>
         </div>
       </div>
 
-      {/* Charts Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <section className="lg:col-span-7 obsidian-card rounded-2xl p-4 sm:p-5">
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <h2 className="text-[14px] font-semibold text-[var(--ink)]">Rating history</h2>
-            <span className="text-[11px] text-[var(--ink-muted)]">Hover, touch, or use arrow keys</span>
-          </div>
-          <EloChart points={state.eloSeries} currentElo={Math.round(state.elo)} />
-        </section>
+      {/* Bento Charts Row */}
+      <ScrollReveal>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+          <section className="lg:col-span-7 bento-tile rounded-[22px] p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h2 className="text-[14px] font-semibold text-[var(--ink)]">Rating history</h2>
+              <span className="text-[11px] text-[var(--ink-muted)]">Hover or arrow keys</span>
+            </div>
+            <EloChart points={state.eloSeries} currentElo={Math.round(state.elo)} />
+          </section>
 
-        <section className="lg:col-span-5 obsidian-card rounded-2xl p-4 sm:p-5">
-          <HeatmapGrid history={state.history} anchorDate={anchorDate} />
-        </section>
-      </div>
+          <section className="lg:col-span-5 bento-tile rounded-[22px] p-4 sm:p-5">
+            <HeatmapGrid history={state.history} anchorDate={anchorDate} />
+          </section>
+        </div>
+      </ScrollReveal>
 
       {/* Recent Activity Timeline */}
       {recentHistory.length > 0 && (
-        <section className="obsidian-card rounded-2xl overflow-hidden">
+        <ScrollReveal delayMs={60}>
+        <section className="obsidian-card rounded-[22px] overflow-hidden">
           <div className="px-4 sm:px-5 py-3.5 border-b border-[var(--border-subtle)]">
             <h2 className="text-[14px] font-semibold text-[var(--ink)]">Recent activity</h2>
           </div>
@@ -659,6 +669,7 @@ export function ProgressView({
             })}
           </ul>
         </section>
+        </ScrollReveal>
       )}
 
       {/* Manage My Habits */}

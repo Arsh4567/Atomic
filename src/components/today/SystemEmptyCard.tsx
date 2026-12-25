@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Play, Plus, Upload } from 'lucide-react';
+import { Layers, Play, Plus, Upload } from 'lucide-react';
 import type { Habit, HabitPillar, HabitTier, HabitTimeWindow } from '../../types';
 import { HABIT_PILLARS, TIER_TO_ELO, TIER_TO_LABEL } from '../../data/habitsCatalog';
 import { AppEmoji } from '../ui/AppEmoji';
 import { Modal } from '../ui/Modal';
 
 interface SystemEmptyCardProps {
+  onOpenBlueprints?: () => void;
   onOpenImport: () => void;
   onPreviewPlayer: () => void;
   onAddCustomHabit?: (habit: Habit) => void;
@@ -30,6 +31,7 @@ const SLOTS = [
 ] as const;
 
 export function SystemEmptyCard({
+  onOpenBlueprints,
   onOpenImport,
   onPreviewPlayer,
   onAddCustomHabit,
@@ -85,7 +87,7 @@ export function SystemEmptyCard({
               System
             </h2>
             <p className="text-[12.5px] text-[var(--ink-secondary)]">
-              No file loaded
+              Pick a blueprint or import JSON
             </p>
           </div>
         </div>
@@ -113,11 +115,27 @@ export function SystemEmptyCard({
 
       {/* Action bar */}
       <div className="flex flex-wrap items-center gap-2.5 pt-1">
+        {onOpenBlueprints && (
+          <button
+            type="button"
+            onClick={onOpenBlueprints}
+            data-testid="system-open-blueprints-btn"
+            className="btn-shimmer min-h-[42px] px-4 rounded-xl calm-btn-primary text-[13px] font-semibold inline-flex items-center gap-2 cursor-pointer"
+          >
+            <Layers className="w-4 h-4" aria-hidden="true" />
+            Choose Blueprint
+          </button>
+        )}
+
         <button
           type="button"
           onClick={onOpenImport}
           data-testid="system-import-btn"
-          className="btn-shimmer min-h-[42px] px-4 rounded-xl calm-btn-primary text-[13px] font-semibold inline-flex items-center gap-2 cursor-pointer"
+          className={`min-h-[42px] px-4 rounded-xl text-[13px] inline-flex items-center gap-2 cursor-pointer ${
+            onOpenBlueprints
+              ? 'calm-btn-secondary font-medium'
+              : 'btn-shimmer calm-btn-primary font-semibold'
+          }`}
         >
           <Upload className="w-4 h-4" aria-hidden="true" />
           Import JSON

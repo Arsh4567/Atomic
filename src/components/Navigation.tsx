@@ -3,6 +3,7 @@ import {
   BarChart3,
   Cloud,
   CloudOff,
+  Layers,
   Loader2,
   LogOut,
   Settings,
@@ -19,6 +20,7 @@ import { GoogleGlyph } from './ui/FeatureGate';
 
 export type AppTab =
   | 'today'
+  | 'systems'
   | 'focus'
   | 'sos'
   | 'voice'
@@ -62,6 +64,7 @@ const DAILY_TABS: TabDef[] = [
 ];
 
 const PLAN_TABS: TabDef[] = [
+  { id: 'systems', label: 'Blueprints', shortLabel: 'Plans', icon: Layers },
   { id: 'progress', label: 'Stats', shortLabel: 'Stats', icon: BarChart3 },
   { id: 'guardrails', label: 'Rules', shortLabel: 'Rules', icon: ShieldCheck },
 ];
@@ -143,7 +146,7 @@ export const Navigation = memo(function Navigation({
         type="button"
         onClick={() => onSelectTab(id)}
         aria-current={active ? 'page' : undefined}
-        className={`w-full min-h-[34px] px-2.5 rounded-xl flex items-center gap-2.5 text-[13px] font-medium transition-ui cursor-pointer active:scale-[0.98] ${
+        className={`w-full min-h-[32px] px-2.5 rounded-xl flex items-center gap-2.5 text-[13px] font-medium transition-ui cursor-pointer active:scale-[0.98] ${
           active
             ? 'nav-active-rail bg-[var(--elevated)] text-[var(--ink)] border border-[var(--border)]'
             : 'text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] border border-transparent'
@@ -191,7 +194,7 @@ export const Navigation = memo(function Navigation({
           onClick={() => onSelectTab('sos')}
           data-testid="hud-sos-trigger-desktop"
           aria-current={activeTab === 'sos' ? 'page' : undefined}
-          className={`mt-3 w-full min-h-[36px] px-3 rounded-xl flex items-center justify-center gap-2 text-[13px] font-semibold border transition-ui cursor-pointer active:scale-[0.98] ${
+          className={`mt-2.5 w-full min-h-[34px] px-3 rounded-xl flex items-center justify-center gap-2 text-[13px] font-semibold border transition-ui cursor-pointer active:scale-[0.98] ${
             activeTab === 'sos'
               ? 'bg-[var(--terracotta)] text-[var(--ink-on-accent)] border-[var(--terracotta)]'
               : 'calm-btn-sos'
@@ -202,7 +205,7 @@ export const Navigation = memo(function Navigation({
         </button>
 
         {/* Grouped Navigation */}
-        <nav aria-label="Primary navigation" className="mt-3 flex-1 flex flex-col gap-2.5 overflow-y-auto sidebar-scroll">
+        <nav aria-label="Primary navigation" className="mt-2.5 flex-1 flex flex-col gap-1.5 overflow-y-auto sidebar-scroll">
           <div className="space-y-0.5">
             <p className="px-2.5 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--ink-muted)]">
               Daily
@@ -226,7 +229,7 @@ export const Navigation = memo(function Navigation({
               type="button"
               onClick={onOpenAssistant}
               data-testid="assistant-trigger-desktop"
-              className="w-full min-h-[34px] px-2.5 rounded-xl flex items-center gap-2.5 text-[13px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] border border-transparent transition-ui cursor-pointer active:scale-[0.98]"
+              className="w-full min-h-[32px] px-2.5 rounded-xl flex items-center gap-2.5 text-[13px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] border border-transparent transition-ui cursor-pointer active:scale-[0.98]"
             >
               <AppEmoji name="ai" size={20} staticIcon />
               <span className="truncate">AI</span>
@@ -242,7 +245,7 @@ export const Navigation = memo(function Navigation({
               onClick={onToggleMonkMode}
               aria-pressed={monkModeActive}
               data-testid="monk-toggle-desktop"
-              className={`w-full min-h-[34px] px-2.5 rounded-xl flex items-center gap-2.5 text-[13px] font-medium border transition-ui cursor-pointer active:scale-[0.98] ${
+              className={`w-full min-h-[32px] px-2.5 rounded-xl flex items-center gap-2.5 text-[13px] font-medium border transition-ui cursor-pointer active:scale-[0.98] ${
                 monkModeActive
                   ? 'bg-[var(--elevated)] text-[var(--ink)] border-[var(--border-strong)]'
                   : 'text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] border-transparent'

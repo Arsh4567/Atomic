@@ -10,6 +10,7 @@ import { getHonorBand, MiniHonorRing } from './HonorWaterRing';
 import { AppEmoji } from './ui/AppEmoji';
 import { GoogleGlyph } from './ui/FeatureGate';
 import { PageHeader } from './ui/PageHeader';
+import { ScrollReveal } from './ui/ScrollReveal';
 
 interface ProfileViewProps {
   state: UserState;
@@ -199,7 +200,7 @@ export const ProfileView = memo(function ProfileView({
 
         {/* 2-Column Quick Stat Strip (Streak, Freezes) */}
         <div className="grid grid-cols-2 gap-3 pt-4 border-t border-[var(--border-subtle)]">
-          <div className="rounded-xl bg-[var(--elevated)] border border-[var(--border)] px-4 py-3 flex items-center justify-between gap-2">
+          <div className="bento-tile card-hover-lift rounded-2xl px-4 py-3.5 flex items-center justify-between gap-2">
             <div>
               <div className="text-[11px] font-medium text-[var(--ink-secondary)]">Streak</div>
               <div className="num text-[22px] font-semibold tracking-[-0.03em] text-[var(--ink)] mt-0.5 leading-none">
@@ -209,7 +210,7 @@ export const ProfileView = memo(function ProfileView({
             <AppEmoji name="streak" size={30} active={state.streak > 0} />
           </div>
 
-          <div className="rounded-xl bg-[var(--elevated)] border border-[var(--border)] px-4 py-3 flex items-center justify-between gap-2">
+          <div className="bento-tile card-hover-lift rounded-2xl px-4 py-3.5 flex items-center justify-between gap-2">
             <div>
               <div className="text-[11px] font-medium text-[var(--ink-secondary)]">Saves left</div>
               <div className="num text-[22px] font-semibold tracking-[-0.03em] text-[var(--ink)] mt-0.5 leading-none">
@@ -224,68 +225,75 @@ export const ProfileView = memo(function ProfileView({
       </section>
 
       {/* Interactive Honor Preview Card */}
-      <HonorPreviewButton
-        displayedHonor={displayedHonor}
-        isPreviewingHonor={isPreviewingHonor}
-        bandLabel={band.label}
-        bandPillClasses={band.pillClasses}
-        onOpenHonorPage={onOpenHonorPage}
-      />
+      <ScrollReveal delayMs={40}>
+        <HonorPreviewButton
+          displayedHonor={displayedHonor}
+          isPreviewingHonor={isPreviewingHonor}
+          bandLabel={band.label}
+          bandPillClasses={band.pillClasses}
+          onOpenHonorPage={onOpenHonorPage}
+        />
+      </ScrollReveal>
 
-      {/* Circadian Rhythm Snapshot */}
-      <section className="obsidian-card rounded-2xl p-4 sm:p-5 space-y-2.5">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2">
-            <SunMedium className="w-4 h-4 text-[var(--amber)] shrink-0" strokeWidth={1.9} aria-hidden="true" />
-            <h2 className="text-[13px] font-semibold text-[var(--ink)]">{phaseInfo.label}</h2>
-          </div>
-          <div className="flex items-center gap-2.5">
-            <span className="num text-[11px] text-[var(--ink-muted)]">
-              {phaseInfo.hoursSinceWake}h awake
-            </span>
-            <button
-              type="button"
-              onClick={onOpenDeepCalibration}
-              data-testid="open-deep-calibration-btn"
-              className="min-h-[34px] px-3 rounded-full calm-btn-secondary text-[11.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-[var(--sage)]" aria-hidden="true" />
-              Recalibrate clock &amp; identity
-            </button>
-          </div>
+      {/* Circadian & Focus Bento Row */}
+      <ScrollReveal delayMs={80}>
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
+          <section className="md:col-span-7 bento-tile card-hover-lift rounded-2xl p-4 sm:p-5 space-y-2.5">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-2">
+                <SunMedium className="w-4 h-4 text-[var(--amber)] shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                <h2 className="text-[13px] font-semibold text-[var(--ink)]">{phaseInfo.label}</h2>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <span className="num text-[11px] text-[var(--ink-muted)]">
+                  {phaseInfo.hoursSinceWake}h awake
+                </span>
+                <button
+                  type="button"
+                  onClick={onOpenDeepCalibration}
+                  data-testid="open-deep-calibration-btn"
+                  className="min-h-[34px] px-3 rounded-full calm-btn-secondary text-[11.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap active:scale-[0.95]"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[var(--sage)]" aria-hidden="true" />
+                  Recalibrate clock &amp; identity
+                </button>
+              </div>
+            </div>
+            <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
+              {phaseInfo.guidance}
+            </p>
+            {state.onboardingMeta?.identityHypothesis && (
+              <p className="text-[12.5px] text-[var(--ink)] rounded-xl border border-[var(--sage-border)] bg-[var(--sage-soft)] px-3.5 py-2 leading-relaxed">
+                <span className="font-semibold text-[var(--sage)]">Identity experiment: </span>
+                {state.onboardingMeta.identityHypothesis}
+              </p>
+            )}
+          </section>
+
+          <section className="md:col-span-5 bento-tile card-hover-lift rounded-2xl p-4 sm:p-5 space-y-2.5 flex flex-col justify-between">
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Target className="w-4 h-4 text-[var(--ink-secondary)] shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                  <h2 className="text-[13px] font-semibold text-[var(--ink)]">Current focus</h2>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onEditPlan}
+                  className="min-h-[36px] px-3 py-1 rounded-full calm-btn-secondary text-[12px] font-medium cursor-pointer whitespace-nowrap active:scale-[0.95]"
+                >
+                  Edit plan
+                </button>
+              </div>
+
+              <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
+                {state.primaryBottleneck || 'Build daily consistency across your active habits.'}
+              </p>
+            </div>
+          </section>
         </div>
-        <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
-          {phaseInfo.guidance}
-        </p>
-        {state.onboardingMeta?.identityHypothesis && (
-          <p className="text-[12.5px] text-[var(--ink)] rounded-xl border border-[var(--sage-border)] bg-[var(--sage-soft)] px-3.5 py-2 leading-relaxed">
-            <span className="font-semibold text-[var(--sage)]">Identity experiment: </span>
-            {state.onboardingMeta.identityHypothesis}
-          </p>
-        )}
-      </section>
-
-      {/* Short Focus Snapshot Card */}
-      <section className="obsidian-card rounded-2xl p-4 sm:p-5 space-y-2.5">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Target className="w-4 h-4 text-[var(--ink-secondary)] shrink-0" strokeWidth={1.9} aria-hidden="true" />
-            <h2 className="text-[13px] font-semibold text-[var(--ink)]">Current focus</h2>
-          </div>
-
-          <button
-            type="button"
-            onClick={onEditPlan}
-            className="min-h-[36px] px-3 py-1 rounded-full calm-btn-secondary text-[12px] font-medium cursor-pointer whitespace-nowrap"
-          >
-            Edit plan
-          </button>
-        </div>
-
-        <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
-          {state.primaryBottleneck || 'Build daily consistency across your active habits.'}
-        </p>
-      </section>
+      </ScrollReveal>
     </div>
   );
 });

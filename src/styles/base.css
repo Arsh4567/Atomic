@@ -86,14 +86,14 @@
   }
 }
 
-/* Precision obsidian canvas with studio top light and subtle emerald depth */
+/* Deep slate atmospheric canvas with soft multi-point gradient mesh for Liquid Glass refraction */
 .obsidian-canvas {
   background-color: var(--canvas);
   color: var(--ink);
   background-image:
-    radial-gradient(ellipse 75% 42% at 52% -8%, var(--ambient-tint), transparent 66%),
-    radial-gradient(ellipse 46% 36% at 88% 4%, rgba(52, 211, 153, 0.042), transparent 72%),
-    radial-gradient(ellipse 48% 36% at 14% 96%, rgba(143, 178, 217, 0.028), transparent 72%);
+    radial-gradient(ellipse 72% 48% at 18% -6%, rgba(56, 189, 248, 0.095), transparent 64%),
+    radial-gradient(ellipse 62% 46% at 86% 6%, rgba(16, 185, 129, 0.115), transparent 62%),
+    radial-gradient(ellipse 58% 48% at 52% 96%, rgba(99, 102, 241, 0.075), transparent 68%);
   background-repeat: no-repeat;
   background-attachment: fixed;
   position: relative;
@@ -101,8 +101,9 @@
 
 .obsidian-canvas[data-ambient='complete'] {
   background-image:
-    radial-gradient(ellipse 84% 46% at 50% -10%, var(--ambient-complete), transparent 70%),
-    radial-gradient(ellipse 56% 40% at 85% 12%, rgba(52, 211, 153, 0.065), transparent 72%);
+    radial-gradient(ellipse 84% 50% at 50% -10%, var(--ambient-complete), transparent 68%),
+    radial-gradient(ellipse 62% 44% at 85% 14%, rgba(52, 211, 153, 0.14), transparent 66%),
+    radial-gradient(ellipse 56% 44% at 15% 92%, rgba(56, 189, 248, 0.08), transparent 70%);
 }
 
 .obsidian-grain {
@@ -115,35 +116,70 @@
   background-size: 180px 180px;
 }
 
-/* Soft drifting ambient backdrop layer (GPU transform-only, zero grid clutter) */
+/* Soft drifting ambient backdrop orbs (GPU transform-only) */
 .ambient-drift-layer {
   position: fixed;
   inset: -15%;
   pointer-events: none;
   z-index: 0;
   background:
-    radial-gradient(circle at 26% 18%, rgba(255, 255, 255, 0.02) 0%, transparent 40%),
-    radial-gradient(circle at 74% 68%, rgba(52, 211, 153, 0.026) 0%, transparent 44%);
+    radial-gradient(circle at 24% 20%, rgba(56, 189, 248, 0.055) 0%, transparent 42%),
+    radial-gradient(circle at 76% 64%, rgba(16, 185, 129, 0.06) 0%, transparent 44%);
   animation: ambientDrift 28s ease-in-out infinite alternate;
   will-change: transform;
 }
 
-/* Semantic calm cards & rows */
+/* Liquid Glass Bento cards & surfaces */
 .obsidian-card,
 .calm-card {
   background-color: var(--surface);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   border: 1px solid var(--border);
   box-shadow: var(--shadow-card);
-  transition: border-color 180ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease;
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 200ms ease;
+}
+
+.bento-tile {
+  background-color: var(--surface);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bento-tile:hover,
+.card-hover-lift:hover {
+  transform: translate3d(0, -2px, 0);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.card-hover-lift:active {
+  transform: translate3d(0, 0, 0) scale3d(0.99, 0.99, 1);
 }
 
 .obsidian-hero-glow {
   background-color: var(--surface);
   background-image:
-    radial-gradient(ellipse 84% 72% at 6% -18%, rgba(52, 211, 153, 0.06), transparent 68%),
-    radial-gradient(ellipse 68% 60% at 94% 0%, rgba(255, 255, 255, 0.03), transparent 72%);
+    radial-gradient(ellipse 84% 72% at 6% -18%, rgba(52, 211, 153, 0.12), transparent 64%),
+    radial-gradient(ellipse 68% 60% at 96% 4%, rgba(56, 189, 248, 0.06), transparent 68%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   border: 1px solid var(--border);
   box-shadow: var(--shadow-card);
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms ease,
+    box-shadow 220ms ease;
 }
 
 .obsidian-row {
@@ -154,7 +190,8 @@
 
 .obsidian-row:hover {
   background-color: var(--surface-hover);
-  border-color: var(--border);
+  border-color: var(--border-strong);
+  transform: translate3d(0, -1px, 0);
 }
 
 .obsidian-row-done {
@@ -175,18 +212,24 @@
 .calm-btn-primary {
   background-color: var(--btn-primary-bg);
   color: var(--btn-primary-fg);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 2px rgba(0, 0, 0, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 4px 14px rgba(16, 185, 129, 0.20);
   position: relative;
   overflow: hidden;
-  transition: background-color 150ms ease, box-shadow 150ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease;
+  transition:
+    background-color 150ms ease,
+    box-shadow 180ms ease,
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 150ms ease;
 }
 
 .calm-btn-primary:hover:not(:disabled) {
   background-color: var(--btn-primary-bg-hover);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), 0 6px 20px rgba(52, 211, 153, 0.30);
+  transform: translate3d(0, -1px, 0);
 }
 
 .calm-btn-primary:active:not(:disabled) {
-  transform: scale3d(0.975, 0.975, 1);
+  transform: scale3d(0.95, 0.95, 1);
 }
 
 .calm-btn-secondary {
@@ -307,14 +350,20 @@
 
 .desktop-header-surface {
   background-color: var(--surface-glass);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
 }
 
 .mobile-bar-surface {
   background-color: var(--surface-glass);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
 }
 
 .mobile-dock-surface {
   background-color: var(--dock-surface);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-dock);
 }

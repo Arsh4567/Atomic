@@ -24,6 +24,7 @@ import { GoogleDriveSync } from './GoogleDriveSync';
 import { getHonorBand, MiniHonorRing } from './HonorWaterRing';
 import { SaveShieldRow } from './SaveShieldRow';
 import { FeatureGate, GoogleGlyph } from './ui/FeatureGate';
+import { ActionCheckButton } from './ui/ActionCheckButton';
 import { Modal } from './ui/Modal';
 import { PageHeader } from './ui/PageHeader';
 import {
@@ -522,14 +523,15 @@ export function SettingsView({
             </p>
           </div>
           <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto sm:shrink-0">
-            <button
-              type="button"
+            <ActionCheckButton
+              label="Export JSON"
+              successLabel="Exported"
+              variant="secondary"
+              icon={<Download className="w-4 h-4 text-[var(--ink-secondary)]" />}
               onClick={handleExportSave}
-              className="min-h-[44px] px-3.5 py-2 rounded-xl calm-btn-secondary text-[13px] font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <Download className="w-4 h-4 text-[var(--ink-secondary)]" />
-              Export JSON
-            </button>
+              resetMs={1600}
+              className="min-h-[44px] px-3.5 py-2 text-[13px] font-medium"
+            />
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}

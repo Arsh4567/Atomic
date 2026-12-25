@@ -65,6 +65,10 @@ html[data-theme='daylight'] {
   --ambient-tint: rgba(46, 94, 78, 0.06);
   --ambient-complete: rgba(46, 94, 78, 0.09);
   --shadow-card: 0 1px 2px rgba(28, 27, 24, 0.05), 0 4px 16px rgba(28, 27, 24, 0.04);
+  --shadow-card-hover: 0 6px 20px rgba(28, 27, 24, 0.09), 0 0 0 1px rgba(46, 94, 78, 0.14);
+  --surface-solid: #FFFFFF;
+  --glass-blur: 14px;
+  --glass-saturate: 120%;
   --shadow-dock: 0 8px 28px rgba(28, 27, 24, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.75);
   --shadow-modal: 0 20px 56px rgba(28, 27, 24, 0.18);
   --backdrop-scrim: rgba(28, 27, 24, 0.42);
@@ -76,62 +80,72 @@ html[data-theme='daylight'] {
 html[data-theme='dusk'] {
   color-scheme: dark;
 
-  --canvas: #060608;
-  --surface: #0C0C10;
-  --elevated: #15151B;
-  --surface-hover: #1C1C24;
-  --surface-glass: rgba(8, 8, 11, 0.86);
-  --dock-surface: rgba(12, 12, 16, 0.94);
-  --inset-well: #09090C;
+  /* Polished deep slate surfaces (reduces OLED glare, enables Liquid Glass refraction) */
+  --canvas: #0B0F17;
+  --surface: rgba(18, 24, 38, 0.72);
+  --surface-solid: #121826;
+  --elevated: rgba(27, 36, 54, 0.78);
+  --surface-hover: rgba(35, 47, 70, 0.86);
+  --surface-glass: rgba(11, 15, 23, 0.68);
+  --dock-surface: rgba(15, 21, 34, 0.78);
+  --inset-well: rgba(9, 13, 21, 0.62);
 
-  --ink: #F2F2F5;
-  --ink-secondary: #9898A3;
-  --ink-muted: #767682;
-  --ink-on-accent: #04120C;
-  --ink-on-primary: #04120C;
+  /* Crisp high-contrast slate typography */
+  --ink: #F1F5F9;
+  --ink-secondary: #9FB0C7;
+  --ink-muted: #7C8DA6;
+  --ink-on-accent: #042016;
+  --ink-on-primary: #042016;
 
-  --border: rgba(255, 255, 255, 0.075);
-  --border-strong: rgba(255, 255, 255, 0.145);
-  --border-subtle: rgba(255, 255, 255, 0.042);
-  --rail-line: rgba(255, 255, 255, 0.09);
+  /* Luminous hairline borders for Liquid Glass */
+  --border: rgba(148, 163, 184, 0.14);
+  --border-strong: rgba(148, 163, 184, 0.25);
+  --border-subtle: rgba(148, 163, 184, 0.085);
+  --rail-line: rgba(148, 163, 184, 0.16);
 
+  /* ONE bold accent color (Emerald) guiding the eye */
   --sage: #34D399;
   --sage-strong: #6EE7B7;
-  --sage-soft: rgba(52, 211, 153, 0.09);
-  --sage-border: rgba(52, 211, 153, 0.24);
+  --sage-soft: rgba(52, 211, 153, 0.12);
+  --sage-border: rgba(52, 211, 153, 0.32);
 
-  --amber: #EBB554;
-  --amber-soft: rgba(235, 181, 84, 0.09);
-  --amber-border: rgba(235, 181, 84, 0.24);
+  /* Restrained semantic status tones (never competing with emerald) */
+  --amber: #D9B066;
+  --amber-soft: rgba(217, 176, 102, 0.10);
+  --amber-border: rgba(217, 176, 102, 0.24);
 
-  --slate: #8FB2D9;
-  --slate-soft: rgba(143, 178, 217, 0.09);
-  --slate-border: rgba(143, 178, 217, 0.24);
+  --slate: #8FAED4;
+  --slate-soft: rgba(143, 174, 212, 0.10);
+  --slate-border: rgba(143, 174, 212, 0.24);
 
-  --terracotta: #EC7662;
-  --terracotta-strong: #F59B8C;
-  --terracotta-soft: rgba(236, 118, 98, 0.09);
-  --terracotta-border: rgba(236, 118, 98, 0.26);
+  --terracotta: #E07A6B;
+  --terracotta-strong: #EE9B8F;
+  --terracotta-soft: rgba(224, 122, 107, 0.10);
+  --terracotta-border: rgba(224, 122, 107, 0.26);
 
-  /* Refined satin emerald CTA (high AAA contrast, zero blinding white flash) */
-  --btn-primary-bg: #2CC890;
-  --btn-primary-bg-hover: #3CD49D;
-  --btn-primary-fg: #04120C;
+  /* Bold single emerald primary CTA */
+  --btn-primary-bg: #10B981;
+  --btn-primary-bg-hover: #34D399;
+  --btn-primary-fg: #031A12;
 
-  /* Active segmented tab surface */
-  --segment-active-bg: #1E1E26;
-  --segment-active-fg: #F2F2F5;
-  --segment-active-border: rgba(255, 255, 255, 0.12);
+  /* Active frosted segment surface */
+  --segment-active-bg: rgba(41, 54, 78, 0.88);
+  --segment-active-fg: #F8FAFC;
+  --segment-active-border: rgba(148, 163, 184, 0.24);
 
-  --ambient-tint: rgba(255, 255, 255, 0.045);
-  --ambient-complete: rgba(52, 211, 153, 0.09);
-  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.055), 0 10px 30px rgba(0, 0, 0, 0.45);
-  --shadow-dock: 0 18px 44px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  --shadow-modal: 0 28px 72px rgba(0, 0, 0, 0.84), inset 0 1px 0 rgba(255, 255, 255, 0.07);
-  --backdrop-scrim: rgba(0, 0, 0, 0.78);
-  --ring-track: rgba(255, 255, 255, 0.08);
-  --glint-color: rgba(255, 255, 255, 0.05);
-  --grain-opacity: 0.018;
+  /* Liquid Glass lighting & elevation */
+  --glass-blur: 18px;
+  --glass-saturate: 145%;
+  --ambient-tint: rgba(56, 189, 248, 0.08);
+  --ambient-complete: rgba(52, 211, 153, 0.12);
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 12px 34px rgba(2, 6, 14, 0.36);
+  --shadow-card-hover: inset 0 1px 0 rgba(255, 255, 255, 0.13), 0 18px 42px rgba(2, 6, 14, 0.48), 0 0 0 1px rgba(52, 211, 153, 0.14);
+  --shadow-dock: 0 20px 48px rgba(2, 6, 14, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.11);
+  --shadow-modal: 0 32px 80px rgba(2, 6, 14, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  --backdrop-scrim: rgba(5, 9, 17, 0.72);
+  --ring-track: rgba(148, 163, 184, 0.14);
+  --glint-color: rgba(255, 255, 255, 0.06);
+  --grain-opacity: 0.016;
 }
 
 html[data-theme='monk'] {
@@ -186,6 +200,10 @@ html[data-theme='monk'] {
   --ambient-tint: rgba(255, 255, 255, 0.025);
   --ambient-complete: rgba(255, 255, 255, 0.05);
   --shadow-card: inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
+  --shadow-card-hover: inset 0 1px 0 0 rgba(255, 255, 255, 0.09), 0 10px 26px rgba(0, 0, 0, 0.40);
+  --surface-solid: #1F1F1F;
+  --glass-blur: 12px;
+  --glass-saturate: 100%;
   --shadow-dock: 0 12px 32px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.72);
   --backdrop-scrim: rgba(0, 0, 0, 0.72);

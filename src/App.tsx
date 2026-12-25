@@ -6,6 +6,7 @@ import { FocusView } from './components/FocusView';
 import { GuardrailsView } from './components/GuardrailsView';
 import { MissionsView } from './components/MissionsView';
 import { ProfileView } from './components/ProfileView';
+import { SystemsView } from './components/SystemsView';
 import { ViewErrorBoundary } from './components/ui/ViewErrorBoundary';
 
 const AuthLandingView = lazy(() =>
@@ -132,6 +133,7 @@ interface ResolvedRoute {
 
 const VALID_TABS: ReadonlySet<string> = new Set([
   'today',
+  'systems',
   'focus',
   'sos',
   'voice',
@@ -1295,6 +1297,7 @@ export default function App() {
               onRollChallenge={handleRollChallenge}
               onToggleChallenge={handleToggleChallenge}
               onOpenManageHabits={handleOpenManageHabits}
+              onOpenBlueprints={() => handleSelectTab('systems')}
               onOpenGuardrails={() => handleSelectTab('guardrails')}
               onLaunchFocus={() => handleSelectTab('focus')}
               onOpenIntercept={handleOpenInterceptor}
@@ -1305,6 +1308,17 @@ export default function App() {
               onAddFailureResume={handleAddFailureResume}
               onCompleteShutdown={handleCompleteShutdown}
               onRateMicroSuck={handleRateMicroSuck}
+            />
+          )}
+
+          {route.tab === 'systems' && (
+            <SystemsView
+              state={state}
+              onActivateSystem={(habits, meta) => {
+                handleImportSystem(habits, meta);
+                handleSelectTab('today');
+              }}
+              onNotify={(msg) => triggerRewardToast(msg)}
             />
           )}
 

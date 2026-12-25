@@ -768,3 +768,80 @@
   background-color: var(--sage);
   box-shadow: 0 0 8px rgba(52, 211, 153, 0.45);
 }
+
+/* ============================================================================
+   Micro-interactions: Save/Confirm pulse + SVG checkmark morph + Scroll reveal
+   ============================================================================ */
+@keyframes actionPulseRing {
+  0% {
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.52);
+    transform: scale3d(0.93, 0.93, 1);
+  }
+  45% {
+    transform: scale3d(1.03, 1.03, 1);
+  }
+  100% {
+    box-shadow: 0 0 0 12px rgba(52, 211, 153, 0);
+    transform: scale3d(1, 1, 1);
+  }
+}
+
+@keyframes checkDrawStroke {
+  0% {
+    stroke-dashoffset: 24;
+    opacity: 0.25;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes microCheckPop {
+  0% { transform: scale3d(0.75, 0.75, 1); }
+  55% { transform: scale3d(1.16, 1.16, 1); }
+  100% { transform: scale3d(1, 1, 1); }
+}
+
+.action-morph-success {
+  animation: actionPulseRing 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.action-check-path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 0;
+  animation: checkDrawStroke 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.micro-check-pop {
+  animation: microCheckPop 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Scroll-Driven Reveal (paired with ScrollReveal IntersectionObserver) */
+.scroll-reveal {
+  opacity: 0;
+  transform: translate3d(0, 18px, 0) scale3d(0.99, 0.99, 1);
+  transition:
+    opacity 540ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 560ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.scroll-reveal.is-revealed {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  will-change: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .action-morph-success,
+  .action-check-path,
+  .micro-check-pop {
+    animation: none !important;
+  }
+}
