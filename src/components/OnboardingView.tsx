@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Check, ChevronLeft, Clock, Moon, Sun } from 'lucide-react';
-import { calibrateWithAiOnboarding } from '../services/aiOnboarding';
+import { calibrateWithAiOnboarding, runLocalFallbackOnboarding } from '../services/aiOnboarding';
+import type { AuthRole } from '../services/permissions';
 import type { Habit, OnboardingAnswers, OnboardingResult } from '../types';
 import { PillarBadge } from './habitVisuals';
 
@@ -11,6 +12,8 @@ interface OnboardingViewProps {
   existingRating?: number;
   simulatedHour?: number | null;
   canCancel?: boolean;
+  role?: AuthRole;
+  onSignIn?: () => void;
   onCancel?: () => void;
   onComplete: (result: OnboardingResult, answers: OnboardingAnswers) => void;
 }
@@ -157,9 +160,10 @@ export function OnboardingView({
   const [pushupValue, setPushupValue] = useState<number | null>(() => {
     if (!initialAnswers) return null;
     const raw = initialAnswers.maxPushups;
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) return null;
     const exact = PUSHUP_OPTIONS.find((o) => o.value === raw);
     if (exact) return exact.value;
-    if (raw === 0) return 0;
+    if (raw <= 0) return 0;
     if (raw <= 5) return 3;
     if (raw <= 15) return 10;
     if (raw <= 30) return 22;
@@ -466,12 +470,18 @@ export function OnboardingView({
       buildTimersRef.current.push(id);
     });
 
-    const apiPromise = calibrateWithAiOnboarding(answers, catalog, effectiveHour).then((res) => {
+    let builtResult: OnboardingResult;
+    try {
+      const apiPromise = calibrateWithAiOnboarding(answers, catalog, effectiveHour).then((res) => {
+        apiDone = true;
+        return res;
+      });
+      [builtResult] = await Promise.all([apiPromise, minDone]);
+    } catch {
       apiDone = true;
-      return res;
-    });
-
-    const [builtResult] = await Promise.all([apiPromise, minDone]);
+      await minDone;
+      builtResult = runLocalFallbackOnboarding(answers, catalog, 'Calibration request failed', effectiveHour);
+    }
     if (!mountedRef.current) return;
 
     setBuildHolding(false);
@@ -564,7 +574,7 @@ export function OnboardingView({
 
           <div
             className={`w-full pt-8 ${
-              hookSettled ? 'animate-ob-up opacity-100' : 'opacity-0'
+              hookSettled ? 'animate-ob-up opacity-100' : 'opacity-0 pointer-events-none'
             }`}
           >
             <button
@@ -925,6 +935,7 @@ export function OnboardingView({
                     <textarea
                       rows={2}
                       value={rhythmCustom}
+                      aria-label="Describe a normal day in your own words"
                       onFocus={handleInputFocus}
                       onChange={(e) => handleRhythmCustomChange(e.target.value)}
                       placeholder="Describe a normal day in a few words..."
@@ -1052,6 +1063,7 @@ export function OnboardingView({
                     <input
                       type="text"
                       value={focusCustom}
+                      aria-label="Custom focus area"
                       onFocus={handleInputFocus}
                       onChange={(e) => setFocusCustom(e.target.value)}
                       placeholder="e.g. Learning guitar, writing"
@@ -1118,6 +1130,7 @@ export function OnboardingView({
                     <input
                       type="text"
                       value={strengthCustom}
+                      aria-label="Custom strength"
                       onFocus={handleInputFocus}
                       onChange={(e) => setStrengthCustom(e.target.value)}
                       placeholder="e.g. Stay calm, bounce back fast"
@@ -1186,6 +1199,7 @@ export function OnboardingView({
                     <input
                       type="text"
                       value={obstacleCustom}
+                      aria-label="Custom obstacle holding you back"
                       onFocus={handleInputFocus}
                       onChange={(e) => setObstacleCustom(e.target.value)}
                       placeholder="e.g. Late gaming, skipping lunch"
@@ -1198,7 +1212,7 @@ export function OnboardingView({
           )}
         </div>
 
-        <footer className="sticky bottom-0 pt-6 pb-safe">
+        <footer className="sticky bottom-0 pt-5 pb-safe bg-[var(--canvas)]">
           {step === 1 && rhythmCustomOpen && (
             <button
               type="button"

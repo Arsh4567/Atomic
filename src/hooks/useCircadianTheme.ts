@@ -26,9 +26,11 @@ export function parseTimeToMinutes(hhmm: string, fallbackMinutes: number): numbe
  */
 export function computeCircadianPhase(
   prefs: CircadianPreferences,
-  nowMinutes: number
+  nowMinutes: number,
+  todayDate?: string
 ): CircadianPhaseInfo {
-  const clampedNow = ((Math.round(nowMinutes) % 1440) + 1440) % 1440;
+  const safeNow = Number.isFinite(nowMinutes) ? nowMinutes : 9 * 60;
+  const clampedNow = ((Math.round(safeNow) % 1440) + 1440) % 1440;
   const wakeMins = parseTimeToMinutes(prefs.wakeTime, 7 * 60);
   const bedMins = parseTimeToMinutes(prefs.bedTime, 22 * 60 + 30);
 
@@ -36,12 +38,13 @@ export function computeCircadianPhase(
   const hoursSinceWake = minsSinceWake / 60;
   const minutesUntilBed = (bedMins - clampedNow + 1440) % 1440;
   const isPreBedWindow = minutesUntilBed <= 120 || minsSinceWake >= 15.5 * 60;
+  const isShutdownTonight = Boolean(todayDate && prefs.shutdownDuskDate === todayDate);
 
   let phase: BiologicalPhase;
   let label: string;
   let guidance: string;
 
-  if (isPreBedWindow || hoursSinceWake >= 15) {
+  if (isPreBedWindow || hoursSinceWake >= 15 || isShutdownTonight) {
     phase = 3;
     label = 'Phase 3 · Wind-down';
     guidance = 'Dim screens and protect melatonin for deep recovery.';
@@ -58,6 +61,8 @@ export function computeCircadianPhase(
   let resolvedTheme: CircadianThemeMode;
   if (prefs.monkModeActive || prefs.themePreference === 'monk') {
     resolvedTheme = 'monk';
+  } else if (isShutdownTonight) {
+    resolvedTheme = 'dusk';
   } else if (prefs.themePreference === 'daylight') {
     resolvedTheme = prefs.autoCircadian && isPreBedWindow ? 'dusk' : 'daylight';
   } else if (prefs.themePreference === 'dusk') {
@@ -84,7 +89,8 @@ export function computeCircadianPhase(
  */
 export function useCircadianTheme(
   prefs: CircadianPreferences,
-  simulatedHour: number | null
+  simulatedHour: number | null,
+  todayDate?: string
 ): CircadianPhaseInfo {
   const [nowMinutes, setNowMinutes] = useState<number>(() => {
     const dt = new Date();
@@ -92,23 +98,36 @@ export function useCircadianTheme(
   });
 
   useEffect(() => {
+    if (typeof simulatedHour === 'number' && simulatedHour >= 0 && simulatedHour <= 23) {
+      return;
+    }
     const tick = () => {
+      if (document.visibilityState === 'hidden') return;
       const dt = new Date();
       setNowMinutes(dt.getHours() * 60 + dt.getMinutes());
     };
-    tick();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') tick();
+    };
     const id = window.setInterval(tick, 60_000);
-    return () => window.clearInterval(id);
-  }, []);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [simulatedHour]);
 
   const effectiveMinutes =
-    typeof simulatedHour === 'number' && simulatedHour >= 0 && simulatedHour <= 23
+    typeof simulatedHour === 'number' &&
+    Number.isFinite(simulatedHour) &&
+    simulatedHour >= 0 &&
+    simulatedHour <= 23
       ? simulatedHour * 60
       : nowMinutes;
 
   const info = useMemo(
-    () => computeCircadianPhase(prefs, effectiveMinutes),
-    [prefs, effectiveMinutes]
+    () => computeCircadianPhase(prefs, effectiveMinutes, todayDate),
+    [prefs, effectiveMinutes, todayDate]
   );
 
   useEffect(() => {

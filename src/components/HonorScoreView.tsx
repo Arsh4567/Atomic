@@ -20,7 +20,10 @@ export const HonorScoreView = memo(function HonorScoreView({
   return (
     <div className="min-h-[100dvh] obsidian-canvas text-[var(--ink)] flex flex-col animate-subpage-in">
       {/* Focused Sub-Page Header */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border)] mobile-bar-surface md:backdrop-blur-md">
+      <header
+        className="sticky top-0 z-30 border-b border-[var(--border)] mobile-bar-surface md:backdrop-blur-md"
+        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+      >
         <div className="mx-auto max-w-2xl px-3 sm:px-6 h-14 flex items-center justify-between gap-2">
           <div className="w-24 flex justify-start shrink-0">
             <button
@@ -72,26 +75,32 @@ export const HonorScoreView = memo(function HonorScoreView({
 
         <section className="obsidian-card rounded-2xl p-5 sm:p-6 space-y-5">
           <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
-            Your Honor score grows when you stay consistent with your habits. High Honor boosts your rating gains, while missed days without Saves slow them down.
+            Honor tracks reliability using an exponential moving average (EMA). Consistent habits, deep focus, and surfed urges pull Honor gently upward toward 100, while lock bypasses lower it immediately (floor 10).
           </p>
 
           <ul className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)]">
             <li className="py-3 flex items-center justify-between gap-4 text-[13px]">
-              <span className="text-[var(--ink)]">Complete at least 1 habit today</span>
+              <span className="text-[var(--ink)]">Steady day (habits, focus, urges)</span>
               <span className="num px-2.5 py-0.5 rounded-full border border-[var(--sage-border)] bg-[var(--sage-soft)] text-[12px] font-semibold text-[var(--sage)] shrink-0">
-                +2
+                EMA ↑
               </span>
             </li>
             <li className="py-3 flex items-center justify-between gap-4 text-[13px]">
-              <span className="text-[var(--ink)]">Miss a day with a Save left</span>
+              <span className="text-[var(--ink)]">Inn Mode rest or Save Shield used</span>
               <span className="num px-2.5 py-0.5 rounded-full border border-[var(--slate-border)] bg-[var(--slate-soft)] text-[12px] font-semibold text-[var(--slate)] shrink-0">
                 0
               </span>
             </li>
+            <li className="py-3 flex items-center justify-between gap-4 text-[13px]">
+              <span className="text-[var(--ink)]">Honest slip with Positive Cargo</span>
+              <span className="num px-2.5 py-0.5 rounded-full border border-[var(--amber-border)] bg-[var(--amber-soft)] text-[12px] font-semibold text-[var(--amber)] shrink-0">
+                0 (-1.5 Elo)
+              </span>
+            </li>
             <li className="pt-3 flex items-center justify-between gap-4 text-[13px]">
-              <span className="text-[var(--ink)]">Miss a day with no Saves left</span>
+              <span className="text-[var(--ink)]">Lock bypass / strict focus quit</span>
               <span className="num px-2.5 py-0.5 rounded-full border border-[var(--terracotta-border)] bg-[var(--terracotta-soft)] text-[12px] font-semibold text-[var(--terracotta)] shrink-0">
-                -5
+                -4 (-5 Elo)
               </span>
             </li>
           </ul>

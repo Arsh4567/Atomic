@@ -60,7 +60,7 @@ export function pickNextGapRestDelaySeconds(
 /** Return the local YYYY-MM-DD key from an ISO timestamp. */
 export function getSessionLocalDate(session: FocusSessionRecord): string {
   const d = new Date(session.completedAt);
-  if (Number.isNaN(d.getTime())) return formatDateKey();
+  if (Number.isNaN(d.getTime())) return '';
   return formatDateKey(d);
 }
 
@@ -115,11 +115,12 @@ export function createFocusRecord(params: {
   now?: Date;
 }): FocusSessionRecord {
   const now = params.now ?? new Date();
-  const switches = Math.max(0, Math.floor(params.tabSwitches ?? 0));
+  const switches = Math.max(0, Math.floor(Number.isFinite(params.tabSwitches) ? params.tabSwitches! : 0));
+  const safeDuration = Number.isFinite(params.durationMinutes) ? params.durationMinutes : 1;
   return {
     id: `${params.kind === 'nsdr' ? 'nsdr' : 'focus'}-${now.getTime()}-${Math.random().toString(36).slice(2, 6)}`,
     completedAt: now.toISOString(),
-    durationMinutes: Math.max(1, Math.round(params.durationMinutes)),
+    durationMinutes: Math.max(1, Math.round(safeDuration)),
     intention: params.intention.trim() || (params.kind === 'nsdr' ? 'NSDR Recovery' : 'Focused work block'),
     status: params.status,
     kind: params.kind ?? 'focus',
@@ -143,6 +144,10 @@ export function applyFocusSessionToState(
   state: UserState,
   record: FocusSessionRecord
 ): UserState {
+  if (state.focusSessions.some((s) => s.id === record.id)) {
+    return state;
+  }
+
   const nextSessions = [record, ...state.focusSessions].slice(0, 200);
 
   if (record.kind === 'nsdr') {

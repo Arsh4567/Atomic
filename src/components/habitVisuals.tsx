@@ -146,15 +146,24 @@ export const BrandMark = memo(function BrandMark({ size = 24 }: { size?: number 
       aria-hidden="true"
       className="shrink-0"
     >
-      <rect width="28" height="28" rx="8" fill="var(--ink)" />
+      <rect
+        x="0.75"
+        y="0.75"
+        width="26.5"
+        height="26.5"
+        rx="7.5"
+        fill="var(--elevated)"
+        stroke="var(--border-strong)"
+        strokeWidth="1.2"
+      />
       <path
-        d="M7 18.5L11.5 13.5L15 16L21 9.5"
-        stroke="var(--canvas)"
-        strokeWidth="2.4"
+        d="M7 18.2L11.4 13.4L14.8 16L20.8 9.6"
+        stroke="var(--ink)"
+        strokeWidth="2.1"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <circle cx="21" cy="9.5" r="2" fill="var(--sage)" />
+      <circle cx="20.8" cy="9.6" r="2.1" fill="var(--sage)" />
     </svg>
   );
 });

@@ -77,6 +77,16 @@ export class FocusAudioEngine {
   private currentMode: SoundscapeMode | 'none' = 'none';
   private volume = 0.45;
   private intensity: FocusAudioIntensity = 'medium';
+  private noiseBufferCache = new Map<string, AudioBuffer>();
+
+  private getNoiseBuffer(ctx: AudioContext, type: 'brown' | 'pink', seconds = 4): AudioBuffer {
+    const key = `${ctx.sampleRate}:${type}:${seconds}`;
+    const existing = this.noiseBufferCache.get(key);
+    if (existing) return existing;
+    const buffer = createNoiseBuffer(ctx, type, seconds);
+    this.noiseBufferCache.set(key, buffer);
+    return buffer;
+  }
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -87,6 +97,7 @@ export class FocusAudioEngine {
       if (!AudioCtx) return null;
       if (!this.ctx || this.ctx.state === 'closed') {
         this.ctx = new AudioCtx();
+        this.noiseBufferCache.clear();
         this.masterGain = this.ctx.createGain();
         this.masterGain.gain.value = 0.0001;
         this.masterGain.connect(this.ctx.destination);
@@ -126,13 +137,15 @@ export class FocusAudioEngine {
       const cfg = INTENSITY_CONFIG[intensity];
       const now = this.ctx.currentTime;
       this.lfoOsc.frequency.setTargetAtTime(cfg.modFreq, now, 0.15);
-      this.lfoDepthGain.gain.setTargetAtTime(cfg.modDepth, now, 0.15);
+      this.lfoDepthGain.gain.setTargetAtTime(cfg.modDepth * 0.5, now, 0.15);
       this.carrierOffsetGain.gain.setTargetAtTime(1 - cfg.modDepth * 0.5, now, 0.15);
     }
   }
 
   startSoundscape(mode: SoundscapeMode | 'none', volume?: number, intensity?: FocusAudioIntensity): void {
-    if (typeof volume === 'number') this.volume = Math.max(0, Math.min(1, volume));
+    if (typeof volume === 'number' && Number.isFinite(volume)) {
+      this.volume = Math.max(0, Math.min(1, volume));
+    }
     if (intensity) this.intensity = intensity;
 
     if (mode === 'none') {
@@ -154,7 +167,7 @@ export class FocusAudioEngine {
 
     if (mode === 'brown') {
       const src = ctx.createBufferSource();
-      src.buffer = createNoiseBuffer(ctx, 'brown', 4);
+      src.buffer = this.getNoiseBuffer(ctx, 'brown', 4);
       src.loop = true;
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
@@ -166,7 +179,7 @@ export class FocusAudioEngine {
       this.activeNodes.push(filter);
     } else if (mode === 'pink') {
       const src = ctx.createBufferSource();
-      src.buffer = createNoiseBuffer(ctx, 'pink', 4);
+      src.buffer = this.getNoiseBuffer(ctx, 'pink', 4);
       src.loop = true;
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
@@ -199,7 +212,7 @@ export class FocusAudioEngine {
 
       // Filtered pink masking carrier
       const noise = ctx.createBufferSource();
-      noise.buffer = createNoiseBuffer(ctx, 'pink', 4);
+      noise.buffer = this.getNoiseBuffer(ctx, 'pink', 4);
       noise.loop = true;
       const nFilter = ctx.createBiquadFilter();
       nFilter.type = 'bandpass';
@@ -273,7 +286,7 @@ export class FocusAudioEngine {
 
       // Gentle low-passed pink bed so tones feel organic rather than stark
       const bed = ctx.createBufferSource();
-      bed.buffer = createNoiseBuffer(ctx, 'pink', 4);
+      bed.buffer = this.getNoiseBuffer(ctx, 'pink', 4);
       bed.loop = true;
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
@@ -293,16 +306,29 @@ export class FocusAudioEngine {
     this.masterGain.gain.linearRampToValueAtTime(Math.max(0.0001, this.volume * 0.45), now + 0.35);
   }
 
+  private stopTimerId: ReturnType<typeof setTimeout> | null = null;
+
   stopSoundscape(): void {
     this.currentMode = 'none';
+    if (this.stopTimerId !== null) {
+      clearTimeout(this.stopTimerId);
+      this.stopTimerId = null;
+    }
     if (this.ctx && this.masterGain) {
       const now = this.ctx.currentTime;
       try {
         this.masterGain.gain.cancelScheduledValues(now);
-        this.masterGain.gain.setTargetAtTime(0.0001, now, 0.08);
+        this.masterGain.gain.setTargetAtTime(0.0001, now, 0.045);
       } catch {
         // Ignore if context already closed
       }
+      this.stopTimerId = setTimeout(() => {
+        this.stopTimerId = null;
+        if (this.currentMode === 'none') {
+          this.disconnectActiveGraph();
+        }
+      }, 180);
+      return;
     }
     this.disconnectActiveGraph();
   }
@@ -395,6 +421,7 @@ export class FocusAudioEngine {
         // Ignore
       });
     }
+    this.noiseBufferCache.clear();
     this.ctx = null;
   }
 }

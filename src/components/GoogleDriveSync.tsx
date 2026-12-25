@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   CloudUpload,
@@ -28,6 +28,7 @@ import {
 } from '../services/googleDrive';
 import { exportUserStateJson, importUserStateJson } from '../services/storage';
 import type { Habit, UserState } from '../types';
+import { Modal } from './ui/Modal';
 
 interface GoogleDriveSyncProps {
   state: UserState;
@@ -144,28 +145,37 @@ export function GoogleDriveSync({
   const [codeProgress, setCodeProgress] = useState<{ done: number; total: number; file: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
+  const mountedRef = useRef(true);
+  const autoLoadedTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
+    mountedRef.current = true;
     const unsub = initDriveAuth(
       (signedInUser, accessToken) => {
+        if (!mountedRef.current) return;
         setUser(signedInUser);
         setToken(accessToken);
         setNeedsAuth(false);
         setIsCheckingAuth(false);
       },
       () => {
+        if (!mountedRef.current) return;
         setUser(null);
         setToken(null);
         setNeedsAuth(true);
         setIsCheckingAuth(false);
       }
     );
-    return unsub;
+    return () => {
+      mountedRef.current = false;
+      unsub();
+    };
   }, []);
 
   function handleAuthExpiry(err: unknown) {
     if (err instanceof DriveAuthError) {
       clearCachedDriveToken();
+      if (!mountedRef.current) return true;
       setToken(null);
       setNeedsAuth(true);
       setActiveFolder(null);
@@ -177,50 +187,73 @@ export function GoogleDriveSync({
   }
 
   async function refreshFolder(accessToken: string, targetName: string) {
+    if (!mountedRef.current) return;
     setIsLoadingFiles(true);
     setError(null);
     try {
       const folder = await findOrCreateDriveFolder(accessToken, targetName);
+      if (!mountedRef.current) return;
       setActiveFolder(folder);
       const list = await listDriveFolderFiles(accessToken, folder.id);
+      if (!mountedRef.current) return;
       setFiles(list);
     } catch (err) {
-      if (!handleAuthExpiry(err)) {
+      if (!handleAuthExpiry(err) && mountedRef.current) {
         setError(err instanceof Error ? err.message : 'Failed to load Google Drive folder.');
       }
     } finally {
-      setIsLoadingFiles(false);
+      if (mountedRef.current) setIsLoadingFiles(false);
     }
   }
+
+  useEffect(() => {
+    if (token && !needsAuth && autoLoadedTokenRef.current !== token) {
+      autoLoadedTokenRef.current = token;
+      void refreshFolder(token, folderNameInput);
+    }
+  }, [token, needsAuth, folderNameInput]);
 
   async function handleSignIn() {
     setIsSigningIn(true);
     setError(null);
     try {
       const res = await signInToGoogleDrive();
+      if (!mountedRef.current) return;
       setUser(res.user);
       setToken(res.accessToken);
       setNeedsAuth(false);
+      autoLoadedTokenRef.current = res.accessToken;
       await refreshFolder(res.accessToken, folderNameInput);
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Sign-in was cancelled or blocked. Allow pop-ups and try again.'
-      );
+      if (mountedRef.current) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Sign-in was cancelled or blocked. Allow pop-ups and try again.'
+        );
+      }
     } finally {
-      setIsSigningIn(false);
+      if (mountedRef.current) setIsSigningIn(false);
     }
   }
 
   async function handleSignOut() {
-    await signOutGoogleDrive();
+    setError(null);
+    try {
+      await signOutGoogleDrive();
+    } catch (err) {
+      if (mountedRef.current) {
+        setError(err instanceof Error ? err.message : 'Could not sign out of Google Drive.');
+      }
+      return;
+    }
+    autoLoadedTokenRef.current = null;
+    if (!mountedRef.current) return;
     setUser(null);
     setToken(null);
     setNeedsAuth(true);
     setActiveFolder(null);
     setFiles([]);
-    setError(null);
   }
 
   async function performSaveBackup(existingFileId?: string) {
@@ -434,7 +467,7 @@ export function GoogleDriveSync({
             <span>
               Signed in as <span className="text-[var(--ink)] font-medium">{user?.email || user?.displayName}</span>
             </span>
-            {activeFolder?.webViewLink && (
+            {activeFolder?.webViewLink && /^https:\/\//i.test(activeFolder.webViewLink) && (
               <a
                 href={activeFolder.webViewLink}
                 target="_blank"
@@ -579,7 +612,7 @@ export function GoogleDriveSync({
                           </div>
 
                           <div className="flex items-center gap-1.5 shrink-0">
-                            {file.webViewLink && (
+                            {file.webViewLink && /^https:\/\//i.test(file.webViewLink) && (
                               <a
                                 href={file.webViewLink}
                                 target="_blank"
@@ -623,35 +656,33 @@ export function GoogleDriveSync({
         </div>
       )}
 
-      {confirmAction && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="drive-confirm-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--backdrop-scrim)] md:backdrop-blur-md p-4 overscroll-contain-sheet"
-        >
-          <div className="w-full max-w-md obsidian-card rounded-2xl p-5 space-y-4 animate-panel-in">
-            <div className="space-y-1.5">
-              <h3 id="drive-confirm-title" className="text-[15px] font-semibold text-[var(--ink)]">
-                {confirmAction.kind === 'delete-file'
-                  ? 'Delete file from Google Drive?'
-                  : confirmAction.kind === 'restore-file'
-                  ? 'Restore from Google Drive?'
-                  : 'Overwrite existing Drive file?'}
-              </h3>
-              <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
-                {confirmAction.kind === 'delete-file'
-                  ? `This will permanently delete "${confirmAction.file.name}" from your Google Drive folder.`
-                  : confirmAction.kind === 'restore-file'
-                  ? `This will replace your current local ${
-                      confirmAction.file.name.toLowerCase().includes('habit') &&
-                      !confirmAction.file.name.toLowerCase().includes('backup')
-                        ? 'habit catalog'
-                        : 'save data'
-                    } with "${confirmAction.file.name}".`
-                  : `This will overwrite "${confirmAction.file.name}" in your Google Drive folder with your current data.`}
-              </p>
-            </div>
+      <Modal
+        open={Boolean(confirmAction)}
+        onClose={() => setConfirmAction(null)}
+        titleId="drive-confirm-title"
+        title={
+          confirmAction?.kind === 'delete-file'
+            ? 'Delete file from Google Drive?'
+            : confirmAction?.kind === 'restore-file'
+            ? 'Restore from Google Drive?'
+            : 'Overwrite existing Drive file?'
+        }
+        maxWidthClass="sm:max-w-md"
+      >
+        {confirmAction && (
+          <div className="space-y-4">
+            <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
+              {confirmAction.kind === 'delete-file'
+                ? `This will permanently delete "${confirmAction.file.name}" from your Google Drive folder.`
+                : confirmAction.kind === 'restore-file'
+                ? `This will replace your current local ${
+                    confirmAction.file.name.toLowerCase().includes('habit') &&
+                    !confirmAction.file.name.toLowerCase().includes('backup')
+                      ? 'habit catalog'
+                      : 'save data'
+                  } with "${confirmAction.file.name}".`
+                : `This will overwrite "${confirmAction.file.name}" in your Google Drive folder with your current data.`}
+            </p>
 
             <div className="flex justify-end gap-2">
               <button
@@ -678,8 +709,8 @@ export function GoogleDriveSync({
               </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
     </section>
   );
 }

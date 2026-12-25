@@ -130,8 +130,11 @@ export function calculateProducerConsumerRatio(params: {
   habitCreationMinutes: number;
   consumerMinutes: number;
 }): ProducerConsumerRatio {
-  const producer = Math.max(0, Math.round(params.focusMinutes + params.habitCreationMinutes));
-  const consumer = Math.max(0, Math.round(params.consumerMinutes));
+  const safeFocus = Number.isFinite(params.focusMinutes) ? params.focusMinutes : 0;
+  const safeHabit = Number.isFinite(params.habitCreationMinutes) ? params.habitCreationMinutes : 0;
+  const safeConsumer = Number.isFinite(params.consumerMinutes) ? params.consumerMinutes : 0;
+  const producer = Math.max(0, Math.round(safeFocus + safeHabit));
+  const consumer = Math.max(0, Math.round(safeConsumer));
   const total = producer + consumer;
 
   if (total === 0) {
@@ -255,20 +258,29 @@ export function completeMorningRitual(
       .map((p) => ({
         id: p.id,
         title: p.title.trim().slice(0, 120),
-        estimatedMinutes: Math.max(5, Math.min(240, Math.round(p.estimatedMinutes))),
+        estimatedMinutes: Math.max(
+          5,
+          Math.min(240, Math.round(Number.isFinite(p.estimatedMinutes) ? p.estimatedMinutes : 25))
+        ),
       })),
     microSuckHabitId: input.microSuckHabitId,
-    availableHours: Math.max(0.5, Math.min(16, input.availableHours)),
+    availableHours: Math.max(
+      0.5,
+      Math.min(16, Number.isFinite(input.availableHours) ? input.availableHours : 4)
+    ),
   };
+
+  const prevTracker = state.microSuckTracker;
+  const switchedHabit = prevTracker?.habitId !== input.microSuckHabitId;
 
   return {
     ...state,
     microSuckTracker: {
       habitId: input.microSuckHabitId,
-      consecutiveLowResistanceDays: state.microSuckTracker?.consecutiveLowResistanceDays ?? 0,
-      lastRatedDate: state.microSuckTracker?.lastRatedDate ?? null,
-      lastResistance: state.microSuckTracker?.lastResistance ?? null,
-      graduationPrompted: state.microSuckTracker?.graduationPrompted ?? false,
+      consecutiveLowResistanceDays: switchedHabit ? 0 : prevTracker?.consecutiveLowResistanceDays ?? 0,
+      lastRatedDate: switchedHabit ? null : prevTracker?.lastRatedDate ?? null,
+      lastResistance: switchedHabit ? null : prevTracker?.lastResistance ?? null,
+      graduationPrompted: switchedHabit ? false : prevTracker?.graduationPrompted ?? false,
     },
     dailyRhythms: {
       ...rhythms,
@@ -404,8 +416,7 @@ export function completeShutdownRitual(
     ...state,
     circadian: {
       ...state.circadian,
-      themePreference: 'dusk',
-      autoCircadian: false,
+      shutdownDuskDate: dateKey,
     },
     dailyRhythms: {
       ...rhythms,

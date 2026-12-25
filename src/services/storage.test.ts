@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_HABITS_CATALOG } from '../data/habitsCatalog';
+import { SAMPLE_TEST_HABITS as DEFAULT_HABITS_CATALOG } from '../test/fixtures/sampleHabits';
 import { createFreshState } from '../engine/eloEngine';
 import {
   clearUserState,
@@ -39,7 +39,7 @@ test('split v2 storage omits default catalog from user-state key for tiny daily 
   const store = installMemoryLocalStorage();
   clearUserState();
 
-  const state = createFreshState(DEFAULT_HABITS_CATALOG, '2026-12-23');
+  const state = createFreshState([], '2026-12-23');
   state.onboarded = true;
   state.elo = 912;
   saveUserState(state);
@@ -55,7 +55,7 @@ test('split v2 storage omits default catalog from user-state key for tiny daily 
   const reloaded = loadUserState('2026-12-23');
   assert.equal(reloaded.schemaVersion, 2);
   assert.equal(reloaded.elo, 912);
-  assert.equal(reloaded.catalog.length, DEFAULT_HABITS_CATALOG.length);
+  assert.equal(reloaded.catalog.length, 0);
 });
 
 test('legacy v1 single-key save migrates cleanly to v2 with custom catalog preserved', () => {
@@ -133,7 +133,7 @@ test('legacy v1 single-key save migrates cleanly to v2 with custom catalog prese
   assert.deepEqual(migrated.voiceNotes, []);
   assert.equal(migrated.circadian.wakeTime, '07:00');
   assert.equal(migrated.circadian.bedTime, '22:30');
-  assert.equal(migrated.circadian.autoCircadian, true);
+  assert.equal(migrated.circadian.autoCircadian, false);
   assert.equal(migrated.circadian.monkModeActive, false);
 
   const rawV2After = JSON.parse(store.get('elohabit.state.v2')!);
@@ -189,8 +189,8 @@ test('migrateV1ToV2 is pure, idempotent, and normalizes malformed v2 fields safe
   assert.ok(pass1.state);
   assert.equal(pass1.state.circadian.wakeTime, '07:00');
   assert.equal(pass1.state.circadian.bedTime, '22:30');
-  assert.equal(pass1.state.circadian.autoCircadian, true);
-  assert.equal(pass1.state.circadian.themePreference, 'auto');
+  assert.equal(pass1.state.circadian.autoCircadian, false);
+  assert.equal(pass1.state.circadian.themePreference, 'dusk');
   assert.equal(pass1.state.circadian.monkModeActive, true);
   assert.equal(pass1.state.focusSessions.length, 1);
   assert.equal(pass1.state.urgeLogs.length, 1);
@@ -294,3 +294,73 @@ test('migrateV1ToV2 preserves 6 active habits and normalizes Inn Mode, Akrasia, 
   assert.equal(res.state.slipLogs?.length, 1);
 });
 
+test('storage v2 preserves fractional Elo/Honor, deduplicates habits, rejects invalid dates, preserves Phase 4 urge metadata, and clears auxiliary keys on reset', () => {
+  const store = installMemoryLocalStorage();
+  clearUserState();
+
+  const ids = DEFAULT_HABITS_CATALOG.slice(0, 4).map((h) => h.id);
+  const raw = {
+    version: 2,
+    schemaVersion: 2,
+    onboarded: true,
+    elo: 848.5,
+    startingElo: 850.25,
+    honor: 98.5,
+    streak: 1,
+    freezes: 5,
+    daysElapsed: 2,
+    assignedHabitIds: [ids[0], ids[0], ids[1], ids[2], ids[3]],
+    today: {
+      date: '2026-99-99',
+      completedDeltas: { [ids[0]]: 12, __proto__: 999 },
+      randomChallengeHabitId: 'NON_EXISTENT',
+      randomChallengeBonusDelta: Number.NaN,
+      randomChallengeCompleted: false,
+      microSuckResistance: 2,
+      flowSurgeTriggered: true,
+      surgeBonus: 4.5,
+    },
+    history: [],
+    eloSeries: [{ date: '2026-12-23', elo: 848.5 }],
+    urgeLogs: [
+      {
+        id: 'u-p4',
+        timestamp: '2026-12-23T12:00:00.000Z',
+        trigger: 'Bored',
+        outcome: 'redirected',
+        durationSeconds: 45,
+        targetApp: 'Instagram',
+        interventionType: 'physiological_sigh',
+        eventOutcome: 'bypassed',
+        positiveCargoAction: 'Water',
+        note: 'Conscious pause',
+      },
+    ],
+  };
+
+  const migrated = migrateV1ToV2(raw, DEFAULT_HABITS_CATALOG);
+  assert.equal(migrated.valid, true);
+  assert.ok(migrated.state);
+  assert.equal(migrated.state.elo, 848.5);
+  assert.equal(migrated.state.startingElo, 850.25);
+  assert.equal(migrated.state.honor, 98.5);
+  assert.deepEqual(migrated.state.assignedHabitIds, ids);
+  assert.notEqual(migrated.state.today.date, '2026-99-99');
+  assert.equal(migrated.state.today.randomChallengeHabitId, null);
+  assert.equal(migrated.state.today.randomChallengeBonusDelta, null);
+  assert.equal(migrated.state.today.microSuckResistance, 2);
+  assert.equal(migrated.state.today.flowSurgeTriggered, true);
+  assert.equal(migrated.state.today.surgeBonus, 4.5);
+  assert.equal(migrated.state.urgeLogs[0]?.targetApp, 'Instagram');
+  assert.equal(migrated.state.urgeLogs[0]?.eventOutcome, 'bypassed');
+
+  store.set('elohabit.urgeEvents.v2', '[]');
+  store.set('elohabit.urgeSettings.v2', '{}');
+  store.set('elohabit.urgeReminder.v2', '{}');
+  store.set('elohabit.haptics.v1', '1');
+  clearUserState();
+  assert.equal(store.has('elohabit.urgeEvents.v2'), false);
+  assert.equal(store.has('elohabit.urgeSettings.v2'), false);
+  assert.equal(store.has('elohabit.urgeReminder.v2'), false);
+  assert.equal(store.has('elohabit.haptics.v1'), false);
+});

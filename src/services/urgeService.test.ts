@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createFreshState, recordSlipEvent } from '../engine/eloEngine';
-import { DEFAULT_HABITS_CATALOG } from '../data/habitsCatalog';
+import { SAMPLE_TEST_HABITS as DEFAULT_HABITS_CATALOG } from '../test/fixtures/sampleHabits';
 import {
   canCreditUrgeForElo,
   computeEscalatedPauseSeconds,

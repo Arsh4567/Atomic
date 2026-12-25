@@ -28,6 +28,22 @@ export interface HabitPackDefinition {
   habitIds: string[];
 }
 
+export interface HabitSystemStep {
+  id: string;
+  title: string;
+  instruction: string;
+  durationSeconds: number;
+}
+
+export interface SystemMeta {
+  id: string;
+  name: string;
+  description: string;
+  source: 'imported' | 'custom' | 'empty';
+  loadedAt: string; // ISO string
+  targetDailyCount?: number;
+}
+
 export interface Habit {
   id: string;
   pillar: HabitPillar;
@@ -51,6 +67,10 @@ export interface Habit {
   estimatedMinutes?: number;
   creatorOrigin?: CreatorOrigin;
   category?: string;
+  /** Optional System guided session metadata */
+  durationSeconds?: number;
+  systemTag?: string;
+  steps?: HabitSystemStep[];
 }
 
 export interface OnboardingAnswers {
@@ -163,6 +183,8 @@ export interface CircadianPreferences {
   autoCircadian: boolean;
   themePreference: ThemePreference;
   monkModeActive: boolean;
+  /** Date-scoped YYYY-MM-DD override so Shutdown Ritual dims to Dusk only for tonight */
+  shutdownDuskDate?: string | null;
 }
 
 export type FocusSoundPreset = 'none' | 'brown' | 'pink' | 'beta_pulse' | 'gamma_40hz';
@@ -285,6 +307,7 @@ export interface VoiceNoteMeta {
   durationSeconds: number;
   hasAudio: boolean;
   mimeType: string;
+  storagePath?: string;
 }
 
 export type SlipEventType = 'honestSlipWithCargo' | 'honestSlipNoCargo' | 'lockBypassCheat';
@@ -450,6 +473,81 @@ export interface DailyRhythmsState {
   dailyRituals: Record<string, DailyRitualRecord>;
 }
 
+export interface OnboardingMeta {
+  chronotypeId?: ChronotypeId;
+  identityHypothesis?: string;
+  culprits?: string[];
+  dailyScrollHours?: number;
+  dailyHoursCut?: number;
+  habitFrictions?: Record<string, LimbicFriction>;
+}
+
+export type MissionDifficulty = 'easy' | 'moderate' | 'hard';
+export type MissionCadence = 'daily' | 'weekly' | 'milestone';
+
+export type MissionMetric =
+  | 'sessions_today'
+  | 'focus_minutes_today'
+  | 'focus_minutes_total'
+  | 'ship_logs_today'
+  | 'morning_ritual_today'
+  | 'streak_days'
+  | 'urges_surfed_total'
+  | 'clean_days_no_bypass';
+
+export interface MissionDefinition {
+  id: string;
+  title: string;
+  description: string;
+  difficulty: MissionDifficulty;
+  cadence: MissionCadence;
+  metric: MissionMetric;
+  target: number;
+  xpReward: number;
+  coinReward: number;
+  freezeReward: number;
+}
+
+export interface CoinLedgerEntry {
+  id: string;
+  timestamp: string; // ISO string
+  amount: number; // positive earn or negative spend
+  reason: string;
+  source: 'habit' | 'consistency' | 'mission' | 'shop';
+}
+
+export interface ProgressionState {
+  xp: number;
+  level: number;
+  coins: number;
+  claimedMissionIds: string[];
+  lastConsistencyCoinDate?: string | null;
+  unlockedItems: string[];
+  coinLedger: CoinLedgerEntry[];
+  leaderboardOptIn: boolean;
+}
+
+export interface LeaderboardEntry {
+  userId: string;
+  displayName: string;
+  elo: number;
+  xp: number;
+  level: number;
+  streak: number;
+  isCurrentUser?: boolean;
+  isPreview?: boolean;
+}
+
+export interface AssistantMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  createdAt: string; // ISO string
+  source?: 'gemini' | 'local';
+}
+
+export type SyncStatus = 'guest' | 'idle' | 'syncing' | 'synced' | 'offline' | 'error';
+
 export interface UserState {
   version: 1 | 2;
   schemaVersion: 2;
@@ -461,6 +559,7 @@ export interface UserState {
   primaryBottleneck: string;
   onboardingSource: 'gemini' | 'local-fallback' | null;
   onboardingAnswers: OnboardingAnswers | null;
+  onboardingMeta?: OnboardingMeta;
   elo: number;
   startingElo: number;
   honor: number; // 0 to 100
@@ -487,4 +586,8 @@ export interface UserState {
   dailyTargetOverride?: number | null;
   /** Optional Phase 6 Daily Rhythms (Ship Log, Failure Resume, Morning/Shutdown Rituals) */
   dailyRhythms?: DailyRhythmsState;
+  /** Optional loaded high-productivity System metadata */
+  systemMeta?: SystemMeta | null;
+  /** Optional side-feature progression (XP, Coins, Missions, Leaderboard opt-in) */
+  progression?: ProgressionState;
 }

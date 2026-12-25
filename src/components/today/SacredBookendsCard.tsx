@@ -1,9 +1,11 @@
 import { memo } from 'react';
 import { BookOpen, Check, Moon, Sun, Sunrise, Sunset } from 'lucide-react';
+import type { CircadianPhaseInfo } from '../../hooks/useCircadianTheme';
 import { BASELINE_HABIT_THRESHOLD } from '../../services/ritualService';
 
 interface SacredBookendsCardProps {
   localHour: number;
+  phaseInfo?: CircadianPhaseInfo;
   doneCount: number;
   activeCount: number;
   sacredMorningDone: boolean;
@@ -16,11 +18,17 @@ interface SacredBookendsCardProps {
   onOpenFailureResume: () => void;
 }
 
-function getBiologicalPhaseInfo(hour: number): {
-  phaseLabel: string;
-  sublabel: string;
-  Icon: typeof Sun;
-} {
+function getBiologicalPhaseDisplay(
+  hour: number,
+  phaseInfo?: CircadianPhaseInfo
+): { phaseLabel: string; sublabel: string; Icon: typeof Sun } {
+  if (phaseInfo) {
+    return {
+      phaseLabel: phaseInfo.label,
+      sublabel: phaseInfo.guidance,
+      Icon: phaseInfo.phase === 1 ? Sunrise : phaseInfo.phase === 2 ? Sun : Sunset,
+    };
+  }
   if (hour >= 5 && hour < 12) {
     return {
       phaseLabel: 'Phase 1 · Peak Effort',
@@ -44,6 +52,7 @@ function getBiologicalPhaseInfo(hour: number): {
 
 export const SacredBookendsCard = memo(function SacredBookendsCard({
   localHour,
+  phaseInfo,
   doneCount,
   activeCount,
   sacredMorningDone,
@@ -55,7 +64,7 @@ export const SacredBookendsCard = memo(function SacredBookendsCard({
   onOpenShutdown,
   onOpenFailureResume,
 }: SacredBookendsCardProps) {
-  const phase = getBiologicalPhaseInfo(localHour);
+  const phase = getBiologicalPhaseDisplay(localHour, phaseInfo);
   const PhaseIcon = phase.Icon;
   const target = Math.min(BASELINE_HABIT_THRESHOLD, Math.max(1, activeCount || BASELINE_HABIT_THRESHOLD));
   const progressPct = Math.min(1, doneCount / target);
@@ -67,8 +76,8 @@ export const SacredBookendsCard = memo(function SacredBookendsCard({
     >
       {/* Circadian phase header + live 4-of-6 baseline progress */}
       <div className="flex items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2 min-w-0 flex-1">
-          <span className="w-8 h-8 rounded-xl bg-[var(--sage-soft)] border border-[var(--sage-border)] flex items-center justify-center shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <span className="w-8 h-8 rounded-xl bg-[var(--elevated)] border border-[var(--border)] flex items-center justify-center shrink-0">
             <PhaseIcon className="w-4 h-4 text-[var(--sage)]" aria-hidden="true" />
           </span>
           <div className="min-w-0">
@@ -92,7 +101,7 @@ export const SacredBookendsCard = memo(function SacredBookendsCard({
       </div>
 
       {/* Hairline progress meter */}
-      <div className="h-1.5 w-full rounded-full bg-[var(--inset-well)] overflow-hidden" aria-hidden="true">
+      <div className="h-1 w-full rounded-full bg-[var(--elevated)] overflow-hidden" aria-hidden="true">
         <div
           className="h-full bg-[var(--sage)] origin-left transition-transform duration-300 ease-out"
           style={{ transform: `scaleX(${progressPct.toFixed(3)})` }}
@@ -106,25 +115,25 @@ export const SacredBookendsCard = memo(function SacredBookendsCard({
           aria-pressed={sacredMorningDone}
           onClick={() => onToggleBookend('morning')}
           data-testid="bookend-morning-btn"
-          className={`min-h-[44px] px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 text-[12px] font-medium cursor-pointer transition-colors ${
+          className={`min-h-[42px] px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 text-[12px] font-medium cursor-pointer transition-ui ${
             sacredMorningDone
               ? 'bg-[var(--sage-soft)] border-[var(--sage-border)] text-[var(--ink)]'
-              : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+              : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:border-[var(--border-strong)]'
           }`}
         >
           <span className="flex items-center gap-2 min-w-0">
-            <Sun className="w-3.5 h-3.5 text-[var(--amber)] shrink-0" aria-hidden="true" />
+            <Sun className="w-3.5 h-3.5 text-[var(--ink-muted)] shrink-0" aria-hidden="true" />
             <span className="truncate">Wake 30m phone-free</span>
           </span>
           <span
             aria-hidden="true"
-            className={`w-4.5 h-4.5 rounded-md border flex items-center justify-center shrink-0 ${
+            className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 ${
               sacredMorningDone
                 ? 'bg-[var(--sage)] border-[var(--sage)] text-[var(--ink-on-accent)]'
                 : 'border-[var(--border-strong)]'
             }`}
           >
-            {sacredMorningDone && <Check className="w-3 h-3" strokeWidth={2.6} />}
+            {sacredMorningDone && <Check className="w-2.5 h-2.5" strokeWidth={2.8} />}
           </span>
         </button>
 
@@ -133,41 +142,45 @@ export const SacredBookendsCard = memo(function SacredBookendsCard({
           aria-pressed={sacredEveningDone}
           onClick={() => onToggleBookend('evening')}
           data-testid="bookend-evening-btn"
-          className={`min-h-[44px] px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 text-[12px] font-medium cursor-pointer transition-colors ${
+          className={`min-h-[42px] px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 text-[12px] font-medium cursor-pointer transition-ui ${
             sacredEveningDone
               ? 'bg-[var(--sage-soft)] border-[var(--sage-border)] text-[var(--ink)]'
-              : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+              : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:border-[var(--border-strong)]'
           }`}
         >
           <span className="flex items-center gap-2 min-w-0">
-            <Moon className="w-3.5 h-3.5 text-[var(--slate)] shrink-0" aria-hidden="true" />
+            <Moon className="w-3.5 h-3.5 text-[var(--ink-muted)] shrink-0" aria-hidden="true" />
             <span className="truncate">Sleep 30m phone-free</span>
           </span>
           <span
             aria-hidden="true"
-            className={`w-4.5 h-4.5 rounded-md border flex items-center justify-center shrink-0 ${
+            className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 ${
               sacredEveningDone
                 ? 'bg-[var(--sage)] border-[var(--sage)] text-[var(--ink-on-accent)]'
                 : 'border-[var(--border-strong)]'
             }`}
           >
-            {sacredEveningDone && <Check className="w-3 h-3" strokeWidth={2.6} />}
+            {sacredEveningDone && <Check className="w-2.5 h-2.5" strokeWidth={2.8} />}
           </span>
         </button>
       </div>
 
-      {/* Quick Ritual Actions */}
+      {/* Unified Quick Ritual Actions */}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-0.5 text-[12px]">
         <button
           type="button"
           onClick={onOpenMorning}
           data-testid="open-morning-ritual-btn"
-          className={`min-h-[40px] px-3 rounded-xl border font-medium cursor-pointer transition-colors whitespace-nowrap flex items-center justify-center ${
+          className={`min-h-[38px] px-3 rounded-xl border font-medium cursor-pointer transition-ui whitespace-nowrap flex items-center justify-center gap-1.5 ${
             morningRitualDone
-              ? 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-secondary)]'
-              : 'border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage)]'
+              ? 'border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage)]'
+              : 'calm-btn-secondary text-[var(--ink)]'
           }`}
         >
+          <span
+            aria-hidden="true"
+            className={`w-1.5 h-1.5 rounded-full ${morningRitualDone ? 'bg-[var(--sage)]' : 'bg-[var(--sage)] opacity-70'}`}
+          />
           {morningRitualDone ? 'Morning plan ✓' : 'Morning plan'}
         </button>
 
@@ -175,12 +188,16 @@ export const SacredBookendsCard = memo(function SacredBookendsCard({
           type="button"
           onClick={onOpenShutdown}
           data-testid="open-shutdown-ritual-btn"
-          className={`min-h-[40px] px-3 rounded-xl border font-medium cursor-pointer transition-colors whitespace-nowrap flex items-center justify-center ${
+          className={`min-h-[38px] px-3 rounded-xl border font-medium cursor-pointer transition-ui whitespace-nowrap flex items-center justify-center gap-1.5 ${
             shutdownDone
-              ? 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-secondary)]'
-              : 'border-[var(--slate-border)] bg-[var(--slate-soft)] text-[var(--slate)]'
+              ? 'border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage)]'
+              : 'calm-btn-secondary text-[var(--ink-secondary)] hover:text-[var(--ink)]'
           }`}
         >
+          <span
+            aria-hidden="true"
+            className={`w-1.5 h-1.5 rounded-full ${shutdownDone ? 'bg-[var(--sage)]' : 'bg-[var(--slate)] opacity-70'}`}
+          />
           {shutdownDone ? 'Day closed ✓' : 'Shutdown ritual'}
         </button>
 
@@ -188,9 +205,9 @@ export const SacredBookendsCard = memo(function SacredBookendsCard({
           type="button"
           onClick={onOpenFailureResume}
           data-testid="open-failure-resume-btn"
-          className="col-span-2 sm:col-span-1 min-h-[40px] px-3 rounded-xl border border-[var(--border)] bg-[var(--inset-well)] text-[var(--ink-secondary)] hover:text-[var(--ink)] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+          className="col-span-2 sm:col-span-1 min-h-[38px] px-3 rounded-xl calm-btn-secondary text-[var(--ink-secondary)] hover:text-[var(--ink)] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer transition-ui whitespace-nowrap"
         >
-          <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+          <BookOpen className="w-3.5 h-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
           <span>Failure Resume</span>
         </button>
       </div>

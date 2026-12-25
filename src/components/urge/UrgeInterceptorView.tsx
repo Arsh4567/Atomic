@@ -57,6 +57,7 @@ export interface UrgeInterceptorViewProps {
     trigger?: string
   ) => void;
   onLogBypass: (event: UrgeEventRecord, legacyEntry: UrgeLogEntry) => void;
+  onAddFailureResume?: (entry: { trigger: string; loophole: string; ruleUpgrade: string }) => void;
   onOpenVoice: () => void;
   onOpenFocus: () => void;
   onReturnToday: () => void;
@@ -69,6 +70,7 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
   onUrgeSurfed,
   onRecordSlip,
   onLogBypass,
+  onAddFailureResume,
   onOpenVoice,
   onOpenFocus,
   onReturnToday,
@@ -181,10 +183,10 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
     setCompletedView('surfed');
     setLastOutcomeSummary({
       title: newEvent.eloCredited
-        ? 'Urge surfed (+1 Elo credit)'
-        : 'Urge surfed (daily Elo cap 3/3 reached)',
+        ? 'Urge surfed · counted for today'
+        : 'Urge surfed (daily cap 3/3 reached)',
       detail: newEvent.eloCredited
-        ? `Logged privately on your device. ${Math.max(0, creditSummary.remainingCredits - 1)} credited urge slot(s) left today.`
+        ? `Logged privately on your device. Counts toward today's urge-surf ratio (${Math.max(0, creditSummary.remainingCredits - 1)} credited slot(s) left today).`
         : 'Still counted in your daily urges surfed — zero farming, full real-world momentum.',
     });
   };
@@ -225,10 +227,19 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
 
   const handleSubmitCargoSlip = () => {
     if (!selectedCargo) return;
+    const trimmedResume = resumeLine.trim();
     const finalCargo =
-      selectedCargo === 'Write 1 Failure-Resume Line' && resumeLine.trim()
-        ? `Failure-Resume: ${resumeLine.trim()}`
+      selectedCargo === 'Write 1 Failure-Resume Line' && trimmedResume
+        ? `Failure-Resume: ${trimmedResume}`
         : selectedCargo;
+
+    if (selectedCargo === 'Write 1 Failure-Resume Line' && trimmedResume && onAddFailureResume) {
+      onAddFailureResume({
+        trigger: selectedTrigger || 'Autopilot Habit',
+        loophole: parsedParams.app,
+        ruleUpgrade: trimmedResume,
+      });
+    }
 
     const newEvent = createUrgeEvent({
       targetApp: parsedParams.app,
@@ -518,7 +529,7 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
                         isLastOdd ? 'col-span-2 sm:col-span-1' : ''
                       } ${
                         active
-                          ? 'bg-[var(--btn-primary-bg)] border-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)]'
+                          ? 'segment-active text-[var(--sage)]'
                           : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
                       }`}
                     >
@@ -830,7 +841,7 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
                     value={resumeLine}
                     onChange={(e) => setResumeLine(e.target.value)}
                     placeholder="e.g., Scrolling hit right when I felt stuck on a draft."
-                    className="w-full min-h-[44px] px-3.5 rounded-xl border border-[var(--border)] bg-[var(--inset-well)] text-[14px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:border-[var(--sage)]"
+                    className="calm-input w-full min-h-[44px] px-3.5 rounded-xl text-[14px]"
                   />
                 </div>
               )}

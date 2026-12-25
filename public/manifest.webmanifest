@@ -1,0 +1,19 @@
+{
+  "name": "EloHabit — Daily System & Focus",
+  "short_name": "EloHabit",
+  "description": "Elo-rated daily habit system, guided focus timer, Honor score, and urge-surfing workspace.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#060608",
+  "theme_color": "#060608",
+  "orientation": "portrait-primary",
+  "categories": ["productivity", "lifestyle", "health"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

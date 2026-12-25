@@ -76,6 +76,8 @@ export const NsdrDock = memo(function NsdrDock({
   const lastCueIdxRef = useRef<number>(-1);
   const endTimeRef = useRef<number | null>(null);
   const completedRef = useRef(false);
+  const secondsLeftRef = useRef(secondsLeft);
+  secondsLeftRef.current = secondsLeft;
 
   const totalSeconds = durationMinutes * 60;
   const elapsedFraction = Math.min(1, Math.max(0, (totalSeconds - secondsLeft) / totalSeconds));
@@ -138,7 +140,7 @@ export const NsdrDock = memo(function NsdrDock({
   useEffect(() => {
     if (!running) return;
     if (endTimeRef.current === null) {
-      endTimeRef.current = Date.now() + secondsLeft * 1000;
+      endTimeRef.current = Date.now() + secondsLeftRef.current * 1000;
     }
     const id = window.setInterval(() => {
       if (endTimeRef.current === null) return;
@@ -154,7 +156,7 @@ export const NsdrDock = memo(function NsdrDock({
       }
     }, 300);
     return () => window.clearInterval(id);
-  }, [running, secondsLeft]);
+  }, [running]);
 
   useEffect(() => {
     if (completed && !completedRef.current) {

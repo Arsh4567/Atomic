@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_HABITS_CATALOG } from '../data/habitsCatalog';
+import { SAMPLE_TEST_HABITS as DEFAULT_HABITS_CATALOG } from '../test/fixtures/sampleHabits';
 import {
   calculateExpectedScore,
   calculateHabitEloGain,
@@ -52,7 +52,10 @@ test('provisional 7 days locks K=32 and ? display, Day 8 switches to Honor K tab
 });
 
 test('checking and unchecking a habit reverses exact stored Elo delta', () => {
-  const s0 = createAutostartDemoState(DEFAULT_HABITS_CATALOG, '2026-12-23');
+  const s0 = {
+    ...createAutostartDemoState(DEFAULT_HABITS_CATALOG, '2026-12-23'),
+    assignedHabitIds: ['T001', 'T003', 'T007', 'T006'],
+  };
   const startElo = s0.elo;
   // Seeded starter habits span at least 3 distinct pillars
   const pillarSet = new Set(
@@ -60,27 +63,27 @@ test('checking and unchecking a habit reverses exact stored Elo delta', () => {
   );
   assert.ok(pillarSet.size >= 3);
 
-  // Check H044 (Discipline, evening) and H001 (Body, morning)
-  const s1 = toggleMainHabit(s0, 'H044');
-  const gain1 = s1.today.completedDeltas['H044'];
+  // Check T007 (Discipline, evening) and T001 (Body, morning)
+  const s1 = toggleMainHabit(s0, 'T007');
+  const gain1 = s1.today.completedDeltas['T007'];
   assert.equal(s1.elo, startElo + gain1);
 
-  const s2 = toggleMainHabit(s1, 'H001');
-  const gain2 = s2.today.completedDeltas['H001'];
+  const s2 = toggleMainHabit(s1, 'T001');
+  const gain2 = s2.today.completedDeltas['T001'];
   assert.equal(s2.elo, startElo + gain1 + gain2);
 
-  // Uncheck H044 FIRST (out of order!) must subtract its EXACT stored gain1
-  const s3 = toggleMainHabit(s2, 'H044');
+  // Uncheck T007 FIRST (out of order!) must subtract its EXACT stored gain1
+  const s3 = toggleMainHabit(s2, 'T007');
   assert.equal(s3.elo, startElo + gain2);
-  assert.equal('H044' in s3.today.completedDeltas, false);
+  assert.equal('T007' in s3.today.completedDeltas, false);
 
-  // Uncheck H001 returns exactly to startElo
-  const s4 = toggleMainHabit(s3, 'H001');
+  // Uncheck T001 returns exactly to startElo
+  const s4 = toggleMainHabit(s3, 'T001');
   assert.equal(s4.elo, startElo);
 });
 
 test('random challenge grants flat +3 Elo and NEVER counts as a consistent day', () => {
-  let state = createAutostartDemoState(DEFAULT_HABITS_CATALOG, '2026-12-23');
+  let state = { ...createAutostartDemoState(DEFAULT_HABITS_CATALOG, '2026-12-23'), freezes: 5 };
   state = rollRandomChallenge(state, () => 0.1);
   assert.ok(state.today.randomChallengeHabitId);
   assert.equal(state.assignedHabitIds.includes(state.today.randomChallengeHabitId!), false);
@@ -125,56 +128,64 @@ test('7-day streak awards +1 Freeze capped strictly at 5, missed day with 0 free
   assert.equal(state.freezes, 5);
   assert.equal(state.history[13].freezeAwarded, false);
 
-  // Simulate 6 missed days in a row via multi-day gap catchUpMissedDays
+  // Simulate 6 missed days in a row via multi-day gap catchUpMissedDays (Elo v2 rollover)
   const beforeGapElo = state.elo;
   const targetDate = '2026-12-21'; // 6 days after 2026-12-15
   const afterGap = catchUpMissedDays(state, targetDate);
-  // First 5 missed days spend 5 freezes (keeping streak 14 and honor 100)
-  // 6th missed day has 0 freezes -> resets streak to 0 and drops honor by -5 (to 95)
+  // First 5 missed days consume 5 Save Shields (keeping streak 14, Elo loss capped at <= 5/day)
+  // 6th missed day has 0 shields -> resets streak to 0 and pulls Honor smoothly via EMA (< 100, >= 10)
   assert.equal(afterGap.freezes, 0);
   assert.equal(afterGap.streak, 0);
-  assert.equal(afterGap.honor, 95);
-  assert.equal(afterGap.elo, beforeGapElo); // Never drop Elo on missed day
+  assert.ok(afterGap.honor < 100 && afterGap.honor >= 10);
+  assert.ok(afterGap.elo <= beforeGapElo && afterGap.elo >= 400);
   assert.equal(afterGap.history.slice(-6).filter((h) => h.outcome === 'freeze').length, 5);
   assert.equal(afterGap.history.slice(-1)[0].outcome, 'missed');
+
+  // Direct v1 processDayRollover still applies the legacy -5 Honor / zero Elo drop contract
+  const v1Missed = processDayRollover({ ...state, freezes: 0, honor: 90 });
+  assert.equal(v1Missed.streak, 0);
+  assert.equal(v1Missed.honor, 85);
+  assert.equal(v1Missed.elo, state.elo);
 });
 
 test('swapping a completed habit reverses its delta cleanly to prevent farming', () => {
   const s0 = createAutostartDemoState(DEFAULT_HABITS_CATALOG, '2026-12-23');
-  const s1 = toggleMainHabit(s0, 'H001');
+  const s1 = toggleMainHabit(s0, 'T001');
   assert.ok(s1.elo >= s0.elo);
-  const s2 = swapAssignedHabit(s1, 'H001', 'H003');
+  const s2 = swapAssignedHabit(s1, 'T001', 'T005');
   assert.equal(s2.elo, s0.elo);
-  assert.equal(s2.assignedHabitIds.includes('H003'), true);
-  assert.equal(s2.assignedHabitIds.includes('H001'), false);
+  assert.equal(s2.assignedHabitIds.includes('T005'), true);
+  assert.equal(s2.assignedHabitIds.includes('T001'), false);
 });
 
 test('Day 0 warmup locks morning habits after 12:00 PM while keeping anytime/evening active', () => {
   const s0 = {
     ...createAutostartDemoState(DEFAULT_HABITS_CATALOG, '2026-12-23'),
+    assignedHabitIds: ['T001', 'T003', 'T007', 'T006'],
     isWarmupDay: true,
     simulatedHour: 22, // 10:00 PM
   };
 
-  // H001 is morning -> locked at 22:00, cannot toggle
-  const afterLockedTry = toggleMainHabit(s0, 'H001');
+  // T001 is morning -> locked at 22:00, cannot toggle
+  const afterLockedTry = toggleMainHabit(s0, 'T001');
   assert.equal(afterLockedTry.elo, s0.elo);
-  assert.equal('H001' in afterLockedTry.today.completedDeltas, false);
+  assert.equal('T001' in afterLockedTry.today.completedDeltas, false);
 
-  // H001 unlocked before noon (hour 9)
-  const afterMorningTry = toggleMainHabit(s0, 'H001', 9);
+  // T001 unlocked before noon (hour 9)
+  const afterMorningTry = toggleMainHabit(s0, 'T001', 9);
   assert.ok(afterMorningTry.elo > s0.elo);
 
-  // H044 is evening and H022 is anytime -> both unlocked at 22:00
-  const afterEvening = toggleMainHabit(s0, 'H044');
+  // T007 is evening and T003 is anytime -> both unlocked at 22:00
+  const afterEvening = toggleMainHabit(s0, 'T007');
   assert.ok(afterEvening.elo > s0.elo);
-  const afterAnytime = toggleMainHabit(afterEvening, 'H022');
+  const afterAnytime = toggleMainHabit(afterEvening, 'T003');
   assert.ok(afterAnytime.elo > afterEvening.elo);
 });
 
 test('Day 0 rollover is strictly zero-penalty with 0 habits and transitions cleanly with 1+ habits', () => {
   const s0 = {
     ...createAutostartDemoState(DEFAULT_HABITS_CATALOG, '2026-12-23'),
+    assignedHabitIds: ['T001', 'T003', 'T007', 'T006'],
     isWarmupDay: true,
     simulatedHour: 22,
     freezes: 5,
@@ -194,7 +205,7 @@ test('Day 0 rollover is strictly zero-penalty with 0 habits and transitions clea
   assert.equal(missedWarmup.history[0].outcome, 'warmup');
 
   // Case B: 1 habit completed on Day 0 -> streak 1, honor 100, daysElapsed 1, isWarmupDay false
-  const withEvening = toggleMainHabit(s0, 'H044');
+  const withEvening = toggleMainHabit(s0, 'T007');
   const activeWarmup = processDayRollover(withEvening, '2026-12-24');
   assert.equal(activeWarmup.isWarmupDay, false);
   assert.equal(activeWarmup.simulatedHour, null);
@@ -267,11 +278,11 @@ test('Elo v2: 4-of-6 permission-to-fail threshold and max 6 active habits', () =
 
   let s = createAutostartDemoState(DEFAULT_HABITS_CATALOG, '2026-12-23');
   assert.equal(s.assignedHabitIds.length, 4);
-  s = addAssignedHabit(s, 'H003');
-  s = addAssignedHabit(s, 'H004');
+  s = addAssignedHabit(s, 'T005');
+  s = addAssignedHabit(s, 'T006');
   assert.equal(s.assignedHabitIds.length, MAX_ACTIVE_HABITS);
   // 7th habit rejected
-  s = addAssignedHabit(s, 'H005');
+  s = addAssignedHabit(s, 'T008');
   assert.equal(s.assignedHabitIds.length, MAX_ACTIVE_HABITS);
 });
 
@@ -351,7 +362,7 @@ test('Elo v2: Flow Surge is deterministic, 1.45x on clean positive days, and hit
 
 test('Elo v2: Honest Slip + Positive Cargo vs No Cargo vs Lock Bypass and zero double-counting', () => {
   let s = createAutostartDemoState(DEFAULT_HABITS_CATALOG, '2026-12-23');
-  s = { ...s, elo: 900, honor: 80 };
+  s = { ...s, elo: 900, honor: 80, freezes: 5 };
 
   // Honest slip WITH positive cargo: -1.5 ELO, 0 Honor
   const withCargo = recordSlipEvent(s, {
@@ -605,7 +616,7 @@ test('Elo v2 90-day archetype simulations: all 5 archetypes stay calibrated and 
   }));
   assert.ok(builder.elo > 1300, `Consistent Builder should climb strongly, got ${builder.elo}`);
   assert.ok(builder.honor >= 95, `Consistent Builder Honor should converge high, got ${builder.honor}`);
-  assert.equal(builder.freezes, MAX_FREEZES);
+  assert.equal(builder.freezes, 3); // Freezes now come strictly from Moderate/Hard Missions
   assert.equal(builder.streak, 90);
   assert.ok(builder.surgeCount > 5 && builder.surgeCount < 40);
 
@@ -692,3 +703,43 @@ test('Elo v2 90-day archetype simulations: all 5 archetypes stay calibrated and 
   assert.ok(honest.elo > bypasser.elo);
   assert.ok(honest.honor > bypasser.honor + 30);
 });
+
+test('Elo v2 regressions: clamped floor slip delta, random challenge +3 preservation, and bypassed urges excluded', () => {
+  // Clamped floor slip delta must record actual applied delta (0 when already at floor)
+  let floorState = createAutostartDemoState(DEFAULT_HABITS_CATALOG, '2026-12-23');
+  floorState = { ...floorState, isWarmupDay: false, elo: ELO_FLOOR_V2, honor: MIN_HONOR_V2 };
+  floorState = recordSlipEvent(floorState, { id: 'slip-floor', type: 'lockBypassCheat' });
+  assert.equal(floorState.elo, ELO_FLOOR_V2);
+  assert.equal(floorState.honor, MIN_HONOR_V2);
+  assert.equal(floorState.slipLogs?.[0]?.eloDelta, 0);
+  assert.equal(floorState.slipLogs?.[0]?.honorDelta, 0);
+
+  // Random challenge bonus (+3) must survive applyDailyRolloverV2
+  let baseState = createAutostartDemoState(DEFAULT_HABITS_CATALOG, '2026-12-23');
+  baseState = { ...baseState, isWarmupDay: false, elo: 1000, honor: 80, daysElapsed: 10 };
+  const rolledWithoutBonus = applyDailyRolloverV2(baseState, '2026-12-24', { rng: () => 0.99 });
+
+  let withBonus = rollRandomChallenge(baseState, () => 0.1);
+  withBonus = toggleRandomChallenge(withBonus);
+  assert.equal(withBonus.elo, 1003);
+  const rolledWithBonus = applyDailyRolloverV2(withBonus, '2026-12-24', { rng: () => 0.99 });
+  assert.equal(rolledWithBonus.elo, Number((rolledWithoutBonus.elo + 3).toFixed(2)));
+
+  // Bypassed urges mapped to legacy 'redirected' must NOT be credited as surfed
+  const withBypass = {
+    ...baseState,
+    urgeLogs: [
+      {
+        id: 'u-b',
+        timestamp: '2026-12-23T12:00:00.000Z',
+        trigger: 'Bored',
+        outcome: 'redirected' as const,
+        eventOutcome: 'bypassed' as const,
+        durationSeconds: 30,
+      },
+    ],
+  };
+  const rolledBypass = applyDailyRolloverV2(withBypass, '2026-12-24', { rng: () => 0.99 });
+  assert.equal(rolledBypass.elo, rolledWithoutBonus.elo);
+});
+

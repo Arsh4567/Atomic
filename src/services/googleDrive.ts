@@ -9,19 +9,7 @@ import {
 import firebaseConfig from '../../firebase-applet-config.json';
 
 export const DRIVE_SCOPES = [
-  'https://www.googleapis.com/auth/drive',
-  'https://www.googleapis.com/auth/drive.activity',
-  'https://www.googleapis.com/auth/drive.activity.readonly',
-  'https://www.googleapis.com/auth/drive.appdata',
-  'https://www.googleapis.com/auth/drive.apps.readonly',
   'https://www.googleapis.com/auth/drive.file',
-  'https://www.googleapis.com/auth/drive.install',
-  'https://www.googleapis.com/auth/drive.meet.readonly',
-  'https://www.googleapis.com/auth/drive.metadata',
-  'https://www.googleapis.com/auth/drive.metadata.readonly',
-  'https://www.googleapis.com/auth/drive.photos.readonly',
-  'https://www.googleapis.com/auth/drive.readonly',
-  'https://www.googleapis.com/auth/drive.scripts',
 ] as const;
 
 const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
@@ -170,19 +158,23 @@ export async function listDriveFolderFiles(
   folderId: string
 ): Promise<DriveFileItem[]> {
   const query = `'${escapeDriveQueryValue(folderId)}' in parents and trashed = false`;
-  const url =
-    `https://www.googleapis.com/drive/v3/files?` +
-    `q=${encodeURIComponent(query)}` +
-    `&orderBy=${encodeURIComponent('folder,modifiedTime desc')}` +
-    `&fields=${encodeURIComponent('files(id,name,mimeType,modifiedTime,size,webViewLink)')}` +
-    `&pageSize=50`;
-
-  const res = await driveFetch(token, url);
-  if (!res.ok) {
-    throw new Error(`Failed to list files in folder (${res.status}).`);
+  const files: DriveFileItem[] = [];
+  let pageToken = '';
+  for (let page = 0; page < 10; page++) {
+    const tokenPart = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
+    const res = await driveFetch(
+      token,
+      `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(query)}&orderBy=${encodeURIComponent('folder,modifiedTime desc')}&fields=${encodeURIComponent('nextPageToken,files(id,name,mimeType,modifiedTime,size,webViewLink)')}&pageSize=100${tokenPart}`
+    );
+    if (!res.ok) {
+      throw new Error(`Failed to list files in folder (${res.status}).`);
+    }
+    const data = (await res.json()) as { files?: DriveFileItem[]; nextPageToken?: string };
+    if (Array.isArray(data.files)) files.push(...data.files);
+    if (!data.nextPageToken) break;
+    pageToken = data.nextPageToken;
   }
-  const data = (await res.json()) as { files?: DriveFileItem[] };
-  return data.files ?? [];
+  return files;
 }
 
 function buildMultipartBody(
@@ -191,13 +183,14 @@ function buildMultipartBody(
   mimeType: string,
   boundary: string
 ): string {
+  const safeMime = mimeType.replace(/[\r\n]+/g, '').trim() || 'text/plain';
   return [
     `--${boundary}`,
     'Content-Type: application/json; charset=UTF-8',
     '',
     JSON.stringify(metadata),
     `--${boundary}`,
-    `Content-Type: ${mimeType}; charset=UTF-8`,
+    `Content-Type: ${safeMime}; charset=UTF-8`,
     '',
     content,
     `--${boundary}--`,
@@ -212,7 +205,11 @@ export async function uploadDriveFile(
   mimeType: string,
   existingFileId?: string
 ): Promise<DriveFileItem> {
-  const boundary = `elohabit_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+  const uuid =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now()}_${Math.random().toString(36).slice(2)}`;
+  const boundary = `elohabit_${uuid}`;
   const metadata: Record<string, unknown> = existingFileId
     ? { name: fileName }
     : { name: fileName, parents: [folderId] };
@@ -278,6 +275,7 @@ export async function exportSourceCodeToDrive(
 
   const rootCodeFolder = await findOrCreateDriveFolder(token, codeFolderName, parentFolderId);
   const folderIdCache = new Map<string, string>();
+  const folderFilesCache = new Map<string, Map<string, string>>();
   folderIdCache.set('', rootCodeFolder.id);
 
   async function ensureSubfolder(relDir: string): Promise<string> {
@@ -301,29 +299,42 @@ export async function exportSourceCodeToDrive(
     return parent;
   }
 
-  for (let i = 0; i < files.length; i++) {
-    const file = files[i];
-    onProgress?.(i + 1, files.length, file.path);
-    const slashIdx = file.path.lastIndexOf('/');
-    const dirPath = slashIdx >= 0 ? file.path.slice(0, slashIdx) : '';
-    const fileName = slashIdx >= 0 ? file.path.slice(slashIdx + 1) : file.path;
-    const targetFolderId = await ensureSubfolder(dirPath);
-
-    // Check if same file already exists in this subfolder to update instead of duplicating
-    const query =
-      `name = '${escapeDriveQueryValue(fileName)}' and ` +
-      `'${escapeDriveQueryValue(targetFolderId)}' in parents and trashed = false`;
-    const existingRes = await driveFetch(
-      token,
-      `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(query)}&fields=files(id)&pageSize=1`
-    );
-    const existingData = existingRes.ok
-      ? ((await existingRes.json()) as { files?: { id: string }[] })
-      : { files: [] };
-    const existingId = existingData.files?.[0]?.id;
-
-    await uploadDriveFile(token, targetFolderId, fileName, file.content, file.mimeType, existingId);
+  // Resolve all distinct subfolders and prefetch their existing file maps once (no N+1 per-file queries)
+  const uniqueDirs = Array.from(
+    new Set(files.map((f) => (f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : '')))
+  );
+  for (const dir of uniqueDirs) {
+    const folderId = await ensureSubfolder(dir);
+    const items = await listDriveFolderFiles(token, folderId);
+    const map = new Map<string, string>();
+    for (const item of items) {
+      if (item.mimeType !== 'application/vnd.google-apps.folder') {
+        map.set(item.name, item.id);
+      }
+    }
+    folderFilesCache.set(folderId, map);
   }
 
+  // Upload files with bounded concurrency (4 in flight)
+  const CONCURRENCY = 4;
+  let completed = 0;
+  let cursor = 0;
+
+  async function worker() {
+    while (cursor < files.length) {
+      const idx = cursor++;
+      const file = files[idx];
+      const slashIdx = file.path.lastIndexOf('/');
+      const dirPath = slashIdx >= 0 ? file.path.slice(0, slashIdx) : '';
+      const fileName = slashIdx >= 0 ? file.path.slice(slashIdx + 1) : file.path;
+      const targetFolderId = folderIdCache.get(dirPath) ?? rootCodeFolder.id;
+      const existingId = folderFilesCache.get(targetFolderId)?.get(fileName);
+      await uploadDriveFile(token, targetFolderId, fileName, file.content, file.mimeType, existingId);
+      completed += 1;
+      onProgress?.(completed, files.length, file.path);
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, files.length) }, () => worker()));
   return { folder: rootCodeFolder, count: files.length };
 }

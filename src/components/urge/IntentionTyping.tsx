@@ -63,13 +63,13 @@ export const IntentionTyping = memo(function IntentionTyping({
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="e.g., reply to Sam's message"
-            className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-[var(--border)] bg-[var(--inset-well)] text-[14px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:border-[var(--sage)]"
+            className="calm-input flex-1 min-h-[44px] px-3.5 rounded-xl text-[14px]"
           />
           <select
             aria-label="Intended minutes"
             value={minutes}
             onChange={(e) => setMinutes(e.target.value)}
-            className="min-h-[44px] px-3 rounded-xl border border-[var(--border)] bg-[var(--inset-well)] text-[14px] text-[var(--ink)] num focus:outline-none focus:border-[var(--sage)]"
+            className="calm-input min-h-[44px] px-3 rounded-xl text-[14px] num"
           >
             <option value="2">2 min</option>
             <option value="5">5 min</option>
@@ -96,7 +96,7 @@ export const IntentionTyping = memo(function IntentionTyping({
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
-          className="w-full min-h-[44px] px-3.5 rounded-xl border border-[var(--border)] bg-[var(--inset-well)] text-[14px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:border-[var(--sage)]"
+          className="calm-input w-full min-h-[44px] px-3.5 rounded-xl text-[14px]"
         />
       </div>
 

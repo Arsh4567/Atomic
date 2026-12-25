@@ -293,13 +293,16 @@ export function applyMatureAkrasiaChanges(
       continue;
     }
 
-    appliedCount += 1;
     if (item.kind === 'delete') {
+      const prevLen = rules.length;
       rules = rules.filter((r) => r.id !== item.ruleId);
-    } else if (item.kind === 'weaken' && typeof item.proposedValue === 'number') {
+      if (rules.length < prevLen) appliedCount += 1;
+    } else if (item.kind === 'weaken' && typeof item.proposedValue === 'number' && Number.isFinite(item.proposedValue)) {
       const targetIso = new Date(nowMs).toISOString();
+      let matched = false;
       rules = rules.map((r) => {
         if (r.id !== item.ruleId) return r;
+        matched = true;
         const val =
           r.stricterDirection === 'boolean'
             ? item.proposedValue! >= 1
@@ -308,6 +311,7 @@ export function applyMatureAkrasiaChanges(
             : Math.max(0, item.proposedValue!);
         return { ...r, value: val, updatedAt: targetIso };
       });
+      if (matched) appliedCount += 1;
     }
   }
 

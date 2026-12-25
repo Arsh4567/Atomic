@@ -1,12 +1,10 @@
-import { memo, useEffect, useRef, useState } from 'react';
-import { ChevronDown, Lock, Play, ShieldCheck } from 'lucide-react';
+import { memo, useState } from 'react';
+import { Check, ChevronDown, Lock, Play, ShieldCheck, Timer } from 'lucide-react';
+import { getHabitSessionSeconds } from '../../data/habitsCatalog';
 import { useTiltPress } from '../../hooks/useTiltPress';
 import {
   BASELINE_HABIT_THRESHOLD,
   getHabitBiologicalPhase,
-  IGNITION_DURATION_SECONDS,
-  nextIgnitionState,
-  type IgnitionPhase,
 } from '../../services/ritualService';
 import type { Habit } from '../../types';
 import {
@@ -14,36 +12,36 @@ import {
   formatDifficultyLabel,
   PillarBadge,
 } from '../habitVisuals';
-import { PointRevealPill } from '../PointRevealPill';
+import { SystemEmptyCard } from './SystemEmptyCard';
 
 interface HabitPhaseListProps {
+  systemName?: string;
   activeList: Habit[];
   lockedList: Habit[];
   completedDeltas: Record<string, number>;
-  habitTapSeqs: Record<string, number>;
   microSuckHabitId: string | null;
   todayDate: string;
-  onToggleHabit: (habitId: string) => void;
-  onLaunchFocus: () => void;
+  onStartHabit: (habit: Habit) => void;
   onOpenManageHabits: () => void;
+  onOpenImport: () => void;
+  onPreviewPlayer: () => void;
+  onAddCustomHabit?: (habit: Habit) => void;
 }
-
-const PARTICLE_SPECS = [
-  { px: '-22px', py: '-16px', size: 4, color: 'var(--sage)', delay: 0 },
-  { px: '0px', py: '-24px', size: 3.5, color: 'var(--sage)', delay: 18 },
-  { px: '22px', py: '-15px', size: 4, color: 'var(--slate)', delay: 10 },
-  { px: '24px', py: '4px', size: 3, color: 'var(--sage)', delay: 24 },
-  { px: '17px', py: '21px', size: 3.5, color: 'var(--amber)', delay: 12 },
-  { px: '-1px', py: '24px', size: 3, color: 'var(--sage)', delay: 28 },
-  { px: '-19px', py: '19px', size: 3.5, color: 'var(--sage)', delay: 8 },
-  { px: '-24px', py: '2px', size: 3, color: 'var(--slate)', delay: 20 },
-] as const;
 
 const PHASE_META: Record<1 | 2 | 3, { title: string; subtitle: string; dotClass: string }> = {
   1: { title: 'Phase 1 · Morning Peak', subtitle: 'High friction & early effort', dotClass: 'bg-[var(--sage)]' },
-  2: { title: 'Phase 2 · Calm Flow', subtitle: 'Creative, connection & steady reps', dotClass: 'bg-[var(--slate)]' },
+  2: { title: 'Phase 2 · Calm Flow', subtitle: 'Execution, craft & deep reps', dotClass: 'bg-[var(--slate)]' },
   3: { title: 'Phase 3 · Evening Wind-Down', subtitle: 'Low light & sleep protection', dotClass: 'bg-[var(--amber)]' },
 };
+
+function formatDurationBadge(seconds: number): string {
+  if (seconds < 60) return `${seconds}s`;
+  const mins = Math.round(seconds / 60);
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem > 0 ? `${hrs}h ${rem}m` : `${hrs}h`;
+}
 
 interface PhaseHabitCardProps {
   habit: Habit;
@@ -51,9 +49,7 @@ interface PhaseHabitCardProps {
   isLocked: boolean;
   isMicroSuck: boolean;
   earnedDelta: number | null;
-  tapSeq: number;
-  onToggle: (habitId: string) => void;
-  onLaunchFocus: () => void;
+  onStart: (habit: Habit) => void;
 }
 
 const PhaseHabitCard = memo(function PhaseHabitCard({
@@ -62,165 +58,55 @@ const PhaseHabitCard = memo(function PhaseHabitCard({
   isLocked,
   isMicroSuck,
   earnedDelta,
-  tapSeq,
-  onToggle,
-  onLaunchFocus,
+  onStart,
 }: PhaseHabitCardProps) {
   const difficulty = formatDifficultyLabel(habit.tier);
-  const tilt = useTiltPress<HTMLDivElement>(3, 3.5);
+  const tilt = useTiltPress<HTMLDivElement>(2.2, 2.5);
   const [expanded, setExpanded] = useState(false);
-  const [justCompleted, setJustCompleted] = useState(false);
-  const [ignitionPhase, setIgnitionPhase] = useState<IgnitionPhase>('idle');
-  const [ignitionSeconds, setIgnitionSeconds] = useState<number>(IGNITION_DURATION_SECONDS);
 
-  const prevDoneRef = useRef(isDone);
-  const prevTapSeqRef = useRef(tapSeq);
-  const burstTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (burstTimerRef.current !== null) window.clearTimeout(burstTimerRef.current);
-    };
-  }, []);
-
-  useEffect(() => {
-    const wasDone = prevDoneRef.current;
-    const isDirectTap = tapSeq !== prevTapSeqRef.current && tapSeq > 0;
-    prevDoneRef.current = isDone;
-    prevTapSeqRef.current = tapSeq;
-
-    if (burstTimerRef.current !== null) {
-      window.clearTimeout(burstTimerRef.current);
-      burstTimerRef.current = null;
-    }
-
-    if (isDone && !wasDone && isDirectTap) {
-      setJustCompleted(true);
-      setIgnitionPhase('idle');
-      setIgnitionSeconds(IGNITION_DURATION_SECONDS);
-      burstTimerRef.current = window.setTimeout(() => {
-        setJustCompleted(false);
-        burstTimerRef.current = null;
-      }, 520);
-    } else if (!isDone || !isDirectTap) {
-      setJustCompleted(false);
-    }
-  }, [isDone, tapSeq]);
-
-  useEffect(() => {
-    if (ignitionPhase !== 'running') return;
-    const id = window.setInterval(() => {
-      setIgnitionSeconds((prev) => {
-        const next = nextIgnitionState('running', 'tick', prev);
-        if (next.phase === 'complete') {
-          window.clearInterval(id);
-          setIgnitionPhase('complete');
-        }
-        return next.secondsLeft;
-      });
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [ignitionPhase]);
-
-  const frictionLevel = habit.limbicFriction ?? habit.defaultLimbicFriction ?? Math.min(5, Math.max(1, habit.tier + 1));
+  const frictionLevel =
+    habit.limbicFriction ?? habit.defaultLimbicFriction ?? Math.min(5, Math.max(1, habit.tier + 1));
+  const sessionSeconds = getHabitSessionSeconds(habit);
+  const stepCount = Array.isArray(habit.steps) ? habit.steps.length : 0;
   const ruleId = `habit-rule-${habit.id}`;
 
   return (
-    <li className="habit-card-contain relative">
+    <li className="habit-card-contain relative stagger-in">
       <div
         {...(!isLocked ? tilt.tiltProps : {})}
         data-testid={`habit-card-${habit.id}`}
-        onClick={() => {
-          if (!isLocked) onToggle(habit.id);
-        }}
-        className={`relative z-[1] w-full rounded-2xl px-2.5 py-2.5 sm:px-4 sm:py-3.5 transition-colors duration-150 ${
+        className={`relative z-[1] w-full rounded-2xl px-3 py-3 sm:px-4 sm:py-3.5 transition-colors duration-150 ${
           isLocked
-            ? 'bg-[var(--elevated)]/70 border border-[var(--border-subtle)] cursor-not-allowed'
+            ? 'bg-[var(--elevated)]/60 border border-[var(--border-subtle)]'
             : isDone
-            ? 'tilt-card obsidian-row-done cursor-pointer'
-            : 'tilt-card obsidian-row cursor-pointer'
+            ? 'tilt-card obsidian-row-done'
+            : 'tilt-card obsidian-row'
         }`}
       >
         {!isLocked && <div className="tilt-glint" aria-hidden="true" />}
 
-        <div className={`relative z-[1] flex items-center justify-between gap-1.5 sm:gap-3 ${isLocked ? 'opacity-60' : ''}`}>
-          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1">
-            {/* 44x44 accessible checkbox hit target */}
-            <button
-              type="button"
-              disabled={isLocked}
-              aria-pressed={isLocked ? undefined : isDone}
-              aria-label={
+        <div className={`relative z-[1] flex items-center justify-between gap-2.5 sm:gap-3.5 ${isLocked ? 'opacity-60' : ''}`}>
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+            {/* Status Emblem (non-clickable — completion requires guided timer) */}
+            <div
+              aria-hidden="true"
+              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
                 isLocked
-                  ? `${habit.name}, Tomorrow morning`
-                  : isDone && earnedDelta !== null
-                  ? `Undo ${habit.name}, earned +${earnedDelta}`
-                  : `Complete ${habit.name}`
-              }
-              data-testid={`habit-check-${habit.id}`}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                if (!isLocked) onToggle(habit.id);
-              }}
-              className={`relative w-[44px] h-[44px] -ml-2.5 -mr-2 -my-2 flex items-center justify-center shrink-0 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sage)] ${
-                isLocked ? 'cursor-not-allowed' : 'cursor-pointer'
+                  ? 'border-[var(--border)] bg-[var(--elevated)] text-[var(--ink-muted)]'
+                  : isDone
+                  ? 'border-[var(--sage-border)] bg-[var(--sage)] text-[var(--ink-on-accent)]'
+                  : 'border-[var(--border)] bg-[var(--inset-well)] text-[var(--ink-secondary)]'
               }`}
             >
               {isLocked ? (
-                <span className="w-[24px] h-[24px] rounded-[7px] border border-[var(--border-strong)] bg-[var(--elevated)] text-[var(--ink-muted)] flex items-center justify-center">
-                  <Lock className="w-3 h-3" strokeWidth={2.2} aria-hidden="true" />
-                </span>
+                <Lock className="w-3.5 h-3.5" />
+              ) : isDone ? (
+                <Check className="w-4 h-4" strokeWidth={2.6} />
               ) : (
-                <>
-                  {justCompleted &&
-                    PARTICLE_SPECS.map((p, idx) => (
-                      <span
-                        key={idx}
-                        aria-hidden="true"
-                        className="check-particle"
-                        style={
-                          {
-                            width: `${p.size}px`,
-                            height: `${p.size}px`,
-                            backgroundColor: p.color,
-                            animationDelay: `${p.delay}ms`,
-                            '--px': p.px,
-                            '--py': p.py,
-                          } as React.CSSProperties
-                        }
-                      />
-                    ))}
-
-                  <span className="check-stage" aria-hidden="true">
-                    <span
-                      className={`check-cube ${isDone ? 'is-checked' : ''} ${
-                        isDone && justCompleted ? 'just-completed' : ''
-                      }`}
-                    >
-                      <span className="check-face check-face-front" />
-                      <span className="check-face check-face-back">
-                        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                          <path
-                            d="M3.2 8.4L6.5 11.7L12.8 4.8"
-                            stroke="currentColor"
-                            strokeWidth="2.4"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            pathLength="100"
-                            className="check-svg-path"
-                          />
-                        </svg>
-                      </span>
-                    </span>
-                  </span>
-                </>
+                <Timer className="w-4 h-4" strokeWidth={1.8} />
               )}
-            </button>
+            </div>
 
-            <span className="sm:hidden shrink-0">
-              <PillarBadge pillar={habit.pillar} size="sm" />
-            </span>
             <span className="hidden sm:inline-flex shrink-0">
               <PillarBadge pillar={habit.pillar} size="md" />
             </span>
@@ -228,13 +114,12 @@ const PhaseHabitCard = memo(function PhaseHabitCard({
             <div className="min-w-0 flex-1">
               <p
                 className={`text-[13.5px] sm:text-[15px] font-semibold leading-[1.25] line-clamp-2 ${
-                  isDone ? 'text-[var(--ink-muted)] line-through' : 'text-[var(--ink)]'
+                  isDone ? 'text-[var(--ink-secondary)]' : 'text-[var(--ink)]'
                 }`}
               >
                 {habit.name}
               </p>
 
-              {/* Calm metadata line with Limbic Friction dots (1–5) & Micro-Suck label */}
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[11px] text-[var(--ink-secondary)]">
                 <span className="whitespace-nowrap">
                   {difficulty} · <span className="num">{formatCompactTime(habit.timeNeeded)}</span>
@@ -254,65 +139,30 @@ const PhaseHabitCard = memo(function PhaseHabitCard({
                     />
                   ))}
                 </span>
+                {stepCount > 0 && (
+                  <span className="num text-[var(--slate)] whitespace-nowrap">
+                    · {stepCount} steps
+                  </span>
+                )}
                 {isMicroSuck && (
                   <span className="font-semibold text-[var(--sage)] whitespace-nowrap">
                     · Micro-Suck
                   </span>
                 )}
-                {!isLocked && !isDone && ignitionPhase === 'idle' && (
-                  <button
-                    type="button"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      const next = nextIgnitionState('idle', 'start', IGNITION_DURATION_SECONDS);
-                      setIgnitionPhase(next.phase);
-                      setIgnitionSeconds(next.secondsLeft);
-                    }}
-                    data-testid={`ignition-start-mobile-${habit.id}`}
-                    aria-label={`Start 30 seconds of ${habit.name}`}
-                    className="sm:hidden min-h-[26px] px-2 rounded-md border border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage)] text-[10.5px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
-                  >
-                    <Play className="w-2.5 h-2.5 fill-current" aria-hidden="true" />
-                    <span className="num">30s</span>
-                  </button>
-                )}
               </div>
             </div>
           </div>
 
-          <div className="shrink-0 flex items-center gap-1 -mr-0.5 sm:mr-0">
-            {/* One-tap 30s Ignition Rule (inline on sm+ screens) */}
-            {!isLocked && !isDone && ignitionPhase === 'idle' && (
-              <button
-                type="button"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  const next = nextIgnitionState('idle', 'start', IGNITION_DURATION_SECONDS);
-                  setIgnitionPhase(next.phase);
-                  setIgnitionSeconds(next.secondsLeft);
-                }}
-                data-testid={`ignition-start-${habit.id}`}
-                aria-label={`Start 30 seconds of ${habit.name}`}
-                className="hidden sm:inline-flex min-h-[34px] px-2 rounded-lg border border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage)] text-[11px] font-semibold items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
-              >
-                <Play className="w-2.5 h-2.5 fill-current" aria-hidden="true" />
-                <span className="num">30s</span>
-              </button>
-            )}
-
+          {/* Right Controls: Expand details + Start Timer (no click-to-complete!) */}
+          <div className="shrink-0 flex items-center gap-1.5">
             <button
               type="button"
               aria-expanded={expanded}
               aria-controls={ruleId}
-              aria-label={expanded ? `Hide details for ${habit.name}` : `Show details for ${habit.name}`}
+              aria-label={expanded ? `Hide instructions for ${habit.name}` : `Show instructions for ${habit.name}`}
               onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                setExpanded((prev) => !prev);
-              }}
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] transition-colors cursor-pointer shrink-0"
+              onClick={() => setExpanded((prev) => !prev)}
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-ui cursor-pointer shrink-0"
             >
               <ChevronDown
                 className={`w-4 h-4 transition-transform duration-200 ${expanded ? 'rotate-180' : 'rotate-0'}`}
@@ -321,77 +171,36 @@ const PhaseHabitCard = memo(function PhaseHabitCard({
             </button>
 
             {isLocked ? (
-              <span className="inline-flex items-center px-2 py-1 rounded-full bg-[var(--elevated)] text-[11px] font-medium text-[var(--ink-secondary)] whitespace-nowrap">
+              <span className="inline-flex items-center px-2.5 py-1.5 rounded-xl bg-[var(--elevated)] text-[11px] font-medium text-[var(--ink-secondary)] whitespace-nowrap">
                 Tomorrow
               </span>
+            ) : isDone ? (
+              <span
+                data-testid={`habit-done-${habit.id}`}
+                className="num inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage)] text-[12px] font-semibold whitespace-nowrap"
+              >
+                <Check className="w-3.5 h-3.5" strokeWidth={2.5} aria-hidden="true" />
+                {earnedDelta !== null ? `+${earnedDelta}` : 'Done'}
+              </span>
             ) : (
-              <PointRevealPill completed={isDone} earnedDelta={earnedDelta} tapSeq={tapSeq} />
+              <button
+                type="button"
+                data-testid={`habit-start-${habit.id}`}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => onStart(habit)}
+                className="btn-shimmer min-h-[38px] px-3.5 rounded-xl calm-btn-primary text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Play className="w-3 h-3 fill-current" aria-hidden="true" />
+                <span>Start</span>
+                <span className="hidden sm:inline num text-[11px] opacity-75">
+                  {formatDurationBadge(sessionSeconds)}
+                </span>
+              </button>
             )}
           </div>
         </div>
 
-        {/* Inline 30-Second Ignition Micro-Timer */}
-        {!isLocked && !isDone && ignitionPhase !== 'idle' && (
-          <div
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-            data-testid={`ignition-panel-${habit.id}`}
-            className="relative z-[1] mt-2.5 pt-2.5 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2"
-          >
-            {ignitionPhase === 'running' ? (
-              <>
-                <span className="text-[12px] text-[var(--ink)] font-medium num">
-                  30s ignition running · <strong className="text-[var(--sage)]">{ignitionSeconds}s</strong> left
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = nextIgnitionState(ignitionPhase, 'reset', ignitionSeconds);
-                    setIgnitionPhase(next.phase);
-                    setIgnitionSeconds(next.secondsLeft);
-                  }}
-                  className="min-h-[34px] px-2.5 rounded-lg border border-[var(--border)] bg-[var(--inset-well)] text-[11px] text-[var(--ink-secondary)] cursor-pointer transition-colors"
-                >
-                  Cancel
-                </button>
-              </>
-            ) : (
-              <>
-                <span className="text-[12px] font-semibold text-[var(--sage)]">
-                  30s cleared — inertia broken.
-                </span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIgnitionPhase('idle');
-                      onToggle(habit.id);
-                    }}
-                    className="min-h-[34px] px-2.5 rounded-lg bg-[var(--sage)] text-[var(--ink-on-accent)] text-[11px] font-semibold cursor-pointer transition-opacity"
-                  >
-                    Mark done
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onLaunchFocus}
-                    className="min-h-[34px] px-2.5 rounded-lg border border-[var(--slate-border)] bg-[var(--slate-soft)] text-[var(--slate)] text-[11px] font-semibold cursor-pointer transition-colors"
-                  >
-                    Launch Focus
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIgnitionPhase('idle')}
-                    className="min-h-[34px] px-2.5 rounded-lg border border-[var(--border)] bg-[var(--inset-well)] text-[var(--ink-secondary)] text-[11px] font-medium cursor-pointer transition-colors"
-                  >
-                    Keep going
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        )}
-
-        {/* 3D Hinge Unfold for Habit Action Rule */}
+        {/* 3D Hinge Unfold for Protocol Instructions */}
         <div
           id={ruleId}
           data-open={expanded ? 'true' : 'false'}
@@ -399,10 +208,23 @@ const PhaseHabitCard = memo(function PhaseHabitCard({
           className={`relative z-[1] hinge-grid ${expanded ? '' : 'pointer-events-none'}`}
         >
           <div className="hinge-clip">
-            <div className="hinge-inner pt-3 mt-3 border-t border-[var(--border-subtle)] pl-10 sm:pl-12 pr-2">
+            <div className="hinge-inner pt-3 mt-3 border-t border-[var(--border-subtle)] pl-11 sm:pl-12 pr-2 space-y-2">
               <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">{habit.actionSpec}</p>
+              {habit.steps && habit.steps.length > 0 && (
+                <ol className="space-y-1 pt-1">
+                  {habit.steps.map((s, idx) => (
+                    <li key={s.id} className="text-[12px] text-[var(--ink-muted)] flex items-baseline justify-between gap-2">
+                      <span>
+                        <span className="num text-[var(--ink-secondary)] mr-1.5">{idx + 1}.</span>
+                        {s.title}
+                      </span>
+                      <span className="num shrink-0">{formatDurationBadge(s.durationSeconds)}</span>
+                    </li>
+                  ))}
+                </ol>
+              )}
               {habit.coreBenefit && (
-                <p className="text-[12px] text-[var(--ink-muted)] mt-1 leading-snug">{habit.coreBenefit}</p>
+                <p className="text-[12px] text-[var(--ink-muted)] leading-snug">{habit.coreBenefit}</p>
               )}
             </div>
           </div>
@@ -413,16 +235,43 @@ const PhaseHabitCard = memo(function PhaseHabitCard({
 });
 
 export const HabitPhaseList = memo(function HabitPhaseList({
+  systemName,
   activeList,
   lockedList,
   completedDeltas,
-  habitTapSeqs,
   microSuckHabitId,
   todayDate,
-  onToggleHabit,
-  onLaunchFocus,
+  onStartHabit,
   onOpenManageHabits,
+  onOpenImport,
+  onPreviewPlayer,
+  onAddCustomHabit,
 }: HabitPhaseListProps) {
+  if (activeList.length === 0 && lockedList.length === 0) {
+    return (
+      <section className="space-y-3" data-testid="habit-list">
+        <div className="flex items-center justify-between gap-3 px-0.5">
+          <h1 className="text-[15px] font-semibold tracking-tight text-[var(--ink)]">
+            {systemName || 'Protocol'}
+          </h1>
+          <button
+            type="button"
+            onClick={onOpenManageHabits}
+            className="text-[12px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] transition-ui cursor-pointer whitespace-nowrap"
+          >
+            Manage
+          </button>
+        </div>
+
+        <SystemEmptyCard
+          onOpenImport={onOpenImport}
+          onPreviewPlayer={onPreviewPlayer}
+          onAddCustomHabit={onAddCustomHabit}
+        />
+      </section>
+    );
+  }
+
   const byPhase: Record<1 | 2 | 3, Habit[]> = { 1: [], 2: [], 3: [] };
   for (const h of activeList) {
     byPhase[getHabitBiologicalPhase(h)].push(h);
@@ -437,28 +286,33 @@ export const HabitPhaseList = memo(function HabitPhaseList({
   return (
     <section className="space-y-3" data-testid="habit-list">
       <div className="flex items-center justify-between gap-3 px-0.5">
-        <h1 className="text-[15px] font-semibold tracking-tight text-[var(--ink)]">
-          Today&apos;s 3-phase plan
-        </h1>
+        <div className="flex items-center gap-2 min-w-0">
+          <h1 className="text-[15px] font-semibold tracking-tight text-[var(--ink)] truncate">
+            {systemName || 'Today’s System'}
+          </h1>
+          <span className="num text-[11px] font-medium text-[var(--ink-muted)] shrink-0">
+            {doneCount}/{activeList.length} executed
+          </span>
+        </div>
         <button
           type="button"
           onClick={onOpenManageHabits}
-          className="text-[12px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] transition-colors cursor-pointer whitespace-nowrap"
+          className="text-[12px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] transition-ui cursor-pointer whitespace-nowrap"
         >
-          Edit plan
+          Edit System
         </button>
       </div>
 
-      {/* Calm Stopping Cue Banner once 4-of-6 baseline is secured */}
+      {/* Calm Stopping Cue Banner once baseline is secured */}
       {baselineSecured && (
         <div
           role="status"
           data-testid="baseline-stopping-cue"
-          className="rounded-2xl border border-[var(--sage-border)] bg-[var(--sage-soft)] px-4 py-3 flex items-start gap-2.5"
+          className="reward-pop rounded-2xl border border-[var(--sage-border)] bg-[var(--sage-soft)] px-4 py-3 flex items-start gap-2.5"
         >
           <ShieldCheck className="w-4.5 h-4.5 text-[var(--sage)] shrink-0 mt-0.5" aria-hidden="true" />
           <p className="text-[12.5px] sm:text-[13px] font-medium text-[var(--sage)] leading-snug">
-            Daily 4/6 baseline secured — ELO and streak protected. Close this app and enjoy the real world.
+            Daily System baseline secured — Elo, Honor, and streak protected.
           </p>
         </div>
       )}
@@ -491,9 +345,7 @@ export const HabitPhaseList = memo(function HabitPhaseList({
                       isLocked={false}
                       isMicroSuck={microSuckHabitId === habit.id || Boolean(habit.isMicroSuck)}
                       earnedDelta={isDone ? completedDeltas[habit.id] : null}
-                      tapSeq={habitTapSeqs[habit.id] ?? 0}
-                      onToggle={onToggleHabit}
-                      onLaunchFocus={onLaunchFocus}
+                      onStart={onStartHabit}
                     />
                   );
                 })}
@@ -508,7 +360,7 @@ export const HabitPhaseList = memo(function HabitPhaseList({
               <span className="text-[11px] font-semibold tracking-[0.06em] uppercase text-[var(--ink-muted)]">
                 Tomorrow morning
               </span>
-              <span className="text-[11px] text-[var(--ink-muted)]">Morning tasks start tomorrow</span>
+              <span className="text-[11px] text-[var(--ink-muted)]">Morning protocols unlock tomorrow</span>
             </div>
             <ul className="space-y-2">
               {lockedList.map((habit) => (
@@ -519,9 +371,7 @@ export const HabitPhaseList = memo(function HabitPhaseList({
                   isLocked={true}
                   isMicroSuck={false}
                   earnedDelta={null}
-                  tapSeq={0}
-                  onToggle={onToggleHabit}
-                  onLaunchFocus={onLaunchFocus}
+                  onStart={onStartHabit}
                 />
               ))}
             </ul>

@@ -12,6 +12,7 @@ export interface InterceptViewProps {
     trigger?: string
   ) => void;
   onLogBypass: (event: UrgeEventRecord, legacyEntry: UrgeLogEntry) => void;
+  onAddFailureResume?: (entry: { trigger: string; loophole: string; ruleUpgrade: string }) => void;
   onOpenVoice: () => void;
   onOpenFocus: () => void;
   onReturnToday: () => void;

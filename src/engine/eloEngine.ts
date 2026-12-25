@@ -16,7 +16,7 @@ import type {
 export const PROVISIONAL_DAYS = 7;
 export const PROVISIONAL_K = 32;
 export const MAX_FREEZES = 5;
-export const STARTING_FREEZES = 5;
+export const STARTING_FREEZES = 0;
 export const STARTING_HONOR = 100;
 export const MAX_HONOR = 100;
 export const MIN_HONOR = 0;
@@ -28,8 +28,8 @@ export const RANDOM_CHALLENGE_BONUS_ELO = 3;
 export const DEFAULT_CIRCADIAN_PREFS: CircadianPreferences = {
   wakeTime: '07:00',
   bedTime: '22:30',
-  autoCircadian: true,
-  themePreference: 'auto',
+  autoCircadian: false,
+  themePreference: 'dusk',
   monkModeActive: false,
 };
 
@@ -252,6 +252,47 @@ export function toggleMainHabit(state: UserState, habitId: string, nowHour?: num
 }
 
 /**
+ * One-way, idempotent completion executed only after a habit's guided timer finishes.
+ * Does NOT undo an already-completed habit on repeated calls.
+ */
+export function completeHabitSession(
+  state: UserState,
+  habitId: string,
+  nowHour?: number
+): { state: UserState; newlyCompleted: boolean; eloGain: number } {
+  if (!state.assignedHabitIds.includes(habitId)) {
+    return { state, newlyCompleted: false, eloGain: 0 };
+  }
+  if (Object.prototype.hasOwnProperty.call(state.today.completedDeltas, habitId)) {
+    return { state, newlyCompleted: false, eloGain: 0 };
+  }
+  const habit = state.catalog.find((h) => h.id === habitId);
+  if (!habit) {
+    return { state, newlyCompleted: false, eloGain: 0 };
+  }
+  if (isHabitLockedForToday(state, habit, nowHour)) {
+    return { state, newlyCompleted: false, eloGain: 0 };
+  }
+  const k = getKFactor(state.honor, state.daysElapsed);
+  const gain = calculateHabitEloGain(state.elo, habit.habitElo, k);
+  return {
+    state: {
+      ...state,
+      elo: state.elo + gain,
+      today: {
+        ...state.today,
+        completedDeltas: {
+          ...state.today.completedDeltas,
+          [habitId]: gain,
+        },
+      },
+    },
+    newlyCompleted: true,
+    eloGain: gain,
+  };
+}
+
+/**
  * Pick a random habit from catalog that is NOT in today's assigned main habits.
  * Optionally accepts an injected rng () => [0,1) for deterministic testing.
  */
@@ -456,7 +497,7 @@ export function catchUpMissedDays(state: UserState, currentDate: string = format
   let nextState = state;
   for (let i = 0; i < safeGap; i++) {
     const stepNextDate = i === safeGap - 1 ? currentDate : addDays(nextState.today.date, 1);
-    nextState = processDayRollover(nextState, stepNextDate);
+    nextState = applyDailyRolloverV2(nextState, stepNextDate);
   }
   return nextState;
 }
@@ -861,6 +902,10 @@ export function recordSlipEvent(
       : input.type;
 
   const impact = getSlipImpact(resolvedType);
+  const nextElo = round2(Math.max(ELO_FLOOR_V2, state.elo + impact.eloDelta));
+  const nextHonor = round2(clamp(state.honor + impact.honorDelta, MIN_HONOR_V2, MAX_HONOR_V2));
+  const appliedEloDelta = round2(nextElo - state.elo);
+  const appliedHonorDelta = round2(nextHonor - state.honor);
   const entry: SlipLogEntry = {
     id: input.id,
     date: state.today.date,
@@ -868,14 +913,14 @@ export function recordSlipEvent(
     type: resolvedType,
     positiveCargo: input.positiveCargo?.trim() || undefined,
     trigger: input.trigger?.trim() || undefined,
-    eloDelta: impact.eloDelta,
-    honorDelta: impact.honorDelta,
+    eloDelta: appliedEloDelta,
+    honorDelta: appliedHonorDelta,
   };
 
   return {
     ...state,
-    elo: round2(Math.max(ELO_FLOOR_V2, state.elo + impact.eloDelta)),
-    honor: round2(clamp(state.honor + impact.honorDelta, MIN_HONOR_V2, MAX_HONOR_V2)),
+    elo: nextElo,
+    honor: nextHonor,
     today: {
       ...state.today,
       honestSlipsWithCargo:
@@ -1030,10 +1075,7 @@ export function calculateDailyScoreV2(input: DailyScoringV2Input): DailyScoringV
     outcome = 'consistent';
     nextStreak += 1;
     nextLongestStreak = Math.max(nextLongestStreak, nextStreak);
-    if (nextStreak % FREEZE_STREAK_INTERVAL === 0 && nextFreezes < MAX_FREEZES) {
-      nextFreezes = clamp(nextFreezes + 1, 0, MAX_FREEZES);
-      freezeAwarded = true;
-    }
+    // Freezes are earned strictly as rewards from moderate & hard Missions (not automatic rollovers).
   } else if (safePrevFreezes > 0) {
     outcome = 'freeze';
     freezeConsumed = true;
@@ -1125,17 +1167,23 @@ export function applyDailyRolloverV2(
     assignedSet.has(id)
   );
 
+  const toLocalDateKey = (iso: string): string => {
+    const parsed = new Date(iso);
+    if (Number.isNaN(parsed.getTime())) return '';
+    return formatDateKey(parsed);
+  };
+
   // Derive deep focus minutes from today's FocusSessionRecords if today.deepFocusMinutes wasn't explicitly set
   const focusMinutesFromSessions = state.focusSessions
-    .filter((s) => s.completedAt.slice(0, 10) === closedDate)
+    .filter((s) => s.status !== 'abandoned' && s.kind !== 'nsdr' && toLocalDateKey(s.completedAt) === closedDate)
     .reduce((sum, s) => sum + s.durationMinutes, 0);
   const focusMinutes = state.today.deepFocusMinutes ?? focusMinutesFromSessions;
 
   // Derive urge counts from today's UrgeLogEntry records if not explicitly set on today
-  const urgesToday = state.urgeLogs.filter((u) => u.timestamp.slice(0, 10) === closedDate);
+  const urgesToday = state.urgeLogs.filter((u) => toLocalDateKey(u.timestamp) === closedDate);
   const urgesSurfed =
     state.today.urgesSurfed ??
-    urgesToday.filter((u) => u.outcome === 'surfed' || u.outcome === 'redirected').length;
+    urgesToday.filter((u) => (u.eventOutcome ? u.eventOutcome === 'surfed' : u.outcome === 'surfed')).length;
   const urgesTotal = state.today.urgesTotal ?? urgesToday.length;
 
   const hasMorningDone = completedMainIds.some(
@@ -1151,7 +1199,15 @@ export function applyDailyRolloverV2(
 
   const hasMicroSuckCompleted =
     Boolean(state.today.microSuckDone) ||
-    completedMainIds.some((id) => Boolean(state.catalog.find((h) => h.id === id)?.isMicroSuck));
+    completedMainIds.some((id) => {
+      const h = state.catalog.find((c) => c.id === id);
+      return Boolean(h?.isMicroSuck || h?.isMicroSuckCandidate || state.microSuckTracker?.habitId === id);
+    });
+
+  // Preserve random challenge bonus earned today while excluding it from habit baseline math
+  const randomBonusToday = state.today.randomChallengeCompleted
+    ? state.today.randomChallengeBonusDelta ?? RANDOM_CHALLENGE_BONUS_ELO
+    : 0;
 
   // Starting baseline excludes any slip deltas already applied directly to state.elo/state.honor today
   // so we don't double-count slip penalties during rollover.
@@ -1189,12 +1245,15 @@ export function applyDailyRolloverV2(
     surgeSeed: options?.surgeSeed,
   });
 
+  const finalElo = round2(Math.max(ELO_FLOOR_V2, result.eloAfter + randomBonusToday));
+  const finalDelta = round2(result.totalEloDelta + randomBonusToday);
+
   const entry: DayHistoryEntry = {
     date: closedDate,
     outcome: result.outcome,
     eloStart: eloBeforeTodayHabits,
-    eloEnd: result.eloAfter,
-    eloDelta: result.totalEloDelta,
+    eloEnd: finalElo,
+    eloDelta: finalDelta,
     honorEnd: result.nextHonor,
     streakEnd: result.nextStreak,
     freezesEnd: result.nextFreezes,
@@ -1215,14 +1274,14 @@ export function applyDailyRolloverV2(
     ...state,
     isWarmupDay: false,
     simulatedHour: null,
-    elo: result.eloAfter,
+    elo: finalElo,
     honor: result.nextHonor,
     streak: result.nextStreak,
     longestStreak: result.nextLongestStreak,
     freezes: result.nextFreezes,
     daysElapsed: state.daysElapsed + 1,
     history: [...state.history, entry],
-    eloSeries: [...state.eloSeries, { date: closedDate, elo: result.eloAfter }],
+    eloSeries: [...state.eloSeries, { date: closedDate, elo: finalElo }],
     lastActiveDate: targetNextDate,
     today: {
       date: targetNextDate,

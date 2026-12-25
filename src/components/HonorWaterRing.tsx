@@ -207,8 +207,8 @@ export const HonorWaterRing = memo(function HonorWaterRing({
   const tilt = useTiltPress<HTMLDivElement>(4, 4);
   const vesselPx = (innerR * 2) / size;
 
-  // Keep numeral legible whether submerged in liquid (high score) or sitting on empty vessel (low score)
-  const submerged = target >= 55;
+  // Keep numeral crisp across every score (especially 40-75 where digits cross the waterline)
+  const clipTopPct = Math.max(0, Math.min(100, (waterY / size) * 100));
 
   return (
     <div
@@ -311,23 +311,40 @@ export const HonorWaterRing = memo(function HonorWaterRing({
         </svg>
       </div>
 
+      {/* Above-water numeral layer */}
       <div
         className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center"
-        style={{ transform: 'translateZ(20px)' }}
+        style={{
+          transform: 'translateZ(20px)',
+          clipPath: `inset(0 0 ${(100 - clipTopPct).toFixed(2)}% 0)`,
+          transition: 'clip-path 650ms cubic-bezier(0.22, 1, 0.36, 1)',
+        }}
       >
         <span
           data-testid="honor-page-score"
-          className={`num text-[58px] sm:text-[64px] font-semibold tracking-[-0.04em] leading-none ${
-            submerged ? 'text-[var(--ink-on-accent)]' : 'text-[var(--ink)]'
-          }`}
+          className="num text-[58px] sm:text-[64px] font-semibold tracking-[-0.04em] leading-none text-[var(--ink)]"
         >
           {target}
         </span>
-        <span
-          className={`num text-[13px] font-medium mt-1.5 ${
-            submerged ? 'text-[var(--ink-on-accent)] opacity-85' : 'text-[var(--ink-secondary)]'
-          }`}
-        >
+        <span className="num text-[13px] font-medium mt-1.5 text-[var(--ink-secondary)]">
+          / 100
+        </span>
+      </div>
+
+      {/* Submerged numeral layer */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center"
+        style={{
+          transform: 'translateZ(20px)',
+          clipPath: `inset(${clipTopPct.toFixed(2)}% 0 0 0)`,
+          transition: 'clip-path 650ms cubic-bezier(0.22, 1, 0.36, 1)',
+        }}
+      >
+        <span className="num text-[58px] sm:text-[64px] font-semibold tracking-[-0.04em] leading-none text-[var(--ink-on-accent)]">
+          {target}
+        </span>
+        <span className="num text-[13px] font-medium mt-1.5 text-[var(--ink-on-accent)] opacity-85">
           / 100
         </span>
       </div>

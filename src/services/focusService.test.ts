@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DEFAULT_HABITS_CATALOG } from '../data/habitsCatalog';
+import { SAMPLE_TEST_HABITS as DEFAULT_HABITS_CATALOG } from '../test/fixtures/sampleHabits';
 import {
   calculateCompositePerformanceV2,
   createFreshState,

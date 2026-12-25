@@ -17,6 +17,7 @@ export const MirrorCheckIn = memo(function MirrorCheckIn({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const completedRef = useRef(false);
+  const mountedRef = useRef(true);
 
   const [cameraStatus, setCameraStatus] = useState<CameraStatus>('idle');
   const [secondsLeft, setSecondsLeft] = useState(Math.max(10, totalSeconds));
@@ -48,6 +49,10 @@ export const MirrorCheckIn = memo(function MirrorCheckIn({
         video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 360 } },
         audio: false,
       });
+      if (!mountedRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
@@ -55,13 +60,18 @@ export const MirrorCheckIn = memo(function MirrorCheckIn({
           // Ignore autoplay edge case
         });
       }
-      setCameraStatus('active');
+      if (mountedRef.current) {
+        setCameraStatus('active');
+      }
     } catch {
-      setCameraStatus('denied');
+      if (mountedRef.current) {
+        setCameraStatus('denied');
+      }
     }
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     setSecondsLeft(Math.max(10, totalSeconds));
     completedRef.current = false;
     const id = window.setInterval(() => {
@@ -69,6 +79,7 @@ export const MirrorCheckIn = memo(function MirrorCheckIn({
     }, 1000);
 
     return () => {
+      mountedRef.current = false;
       window.clearInterval(id);
       stopCamera();
     };

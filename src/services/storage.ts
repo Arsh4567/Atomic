@@ -60,6 +60,18 @@ const VALID_AKRASIA_TYPES = new Set<AkrasiaRuleType>([
 ]);
 const VALID_AKRASIA_DIRECTIONS = new Set<AkrasiaStricterDirection>(['lower', 'higher', 'boolean']);
 const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function isValidDateKey(value: unknown): value is string {
+  if (typeof value !== 'string' || !DATE_KEY_RE.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
 
 // Module-level reference cache to avoid redundant JSON serialization of the large catalog on every daily tap.
 let lastSavedCatalogRef: Habit[] | null = null;
@@ -116,6 +128,7 @@ function normalizeCircadian(raw: unknown): CircadianPreferences {
     autoCircadian,
     themePreference,
     monkModeActive,
+    ...(isValidDateKey(obj.shutdownDuskDate) ? { shutdownDuskDate: obj.shutdownDuskDate } : {}),
   };
 }
 
@@ -196,6 +209,24 @@ function normalizeUrgeLogs(raw: unknown): UrgeLogEntry[] {
           typeof rec.durationSeconds === 'number' && Number.isFinite(rec.durationSeconds)
             ? Math.max(0, Math.round(rec.durationSeconds))
             : 0,
+        ...(typeof rec.targetApp === 'string' ? { targetApp: rec.targetApp.slice(0, 64) } : {}),
+        ...(rec.interventionType === 'physiological_sigh' ||
+        rec.interventionType === 'panoramic_vision' ||
+        rec.interventionType === 'mirror_checkin' ||
+        rec.interventionType === 'intention_typing' ||
+        rec.interventionType === 'grounding_333'
+          ? { interventionType: rec.interventionType }
+          : {}),
+        ...(rec.eventOutcome === 'surfed' ||
+        rec.eventOutcome === 'honest_slip_cargo' ||
+        rec.eventOutcome === 'honest_slip_only' ||
+        rec.eventOutcome === 'bypassed'
+          ? { eventOutcome: rec.eventOutcome }
+          : {}),
+        ...(typeof rec.positiveCargoAction === 'string'
+          ? { positiveCargoAction: rec.positiveCargoAction.slice(0, 200) }
+          : {}),
+        ...(typeof rec.note === 'string' ? { note: rec.note.slice(0, 500) } : {}),
       });
     }
   }
@@ -220,6 +251,9 @@ function normalizeVoiceNotes(raw: unknown): VoiceNoteMeta[] {
             : 0,
         hasAudio: Boolean(rec.hasAudio),
         mimeType: typeof rec.mimeType === 'string' ? rec.mimeType : 'audio/webm',
+        ...(typeof rec.storagePath === 'string' && rec.storagePath.trim()
+          ? { storagePath: rec.storagePath.slice(0, 260) }
+          : {}),
       });
     }
   }
@@ -533,14 +567,12 @@ export function migrateV1ToV2(
   }
 
   const todayRaw = obj.today as Record<string, unknown>;
-  const todayDate =
-    typeof todayRaw.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(todayRaw.date)
-      ? todayRaw.date
-      : formatDateKey();
+  const todayDate = isValidDateKey(todayRaw.date) ? todayRaw.date : formatDateKey();
 
   const completedDeltas: Record<string, number> = {};
   if (todayRaw.completedDeltas && typeof todayRaw.completedDeltas === 'object') {
     for (const [k, v] of Object.entries(todayRaw.completedDeltas as Record<string, unknown>)) {
+      if (FORBIDDEN_KEYS.has(k)) continue;
       if (typeof v === 'number' && Number.isFinite(v)) {
         completedDeltas[k] = v;
       }
@@ -548,14 +580,129 @@ export function migrateV1ToV2(
   }
 
   const validIds = new Set(catalog.map((h) => h.id));
-  const assignedHabitIds = obj.assignedHabitIds
-    .filter((id): id is string => typeof id === 'string' && validIds.has(id))
-    .slice(0, MAX_ACTIVE_HABITS);
+  const assignedHabitIds = Array.from(
+    new Set(
+      obj.assignedHabitIds.filter(
+        (id): id is string => typeof id === 'string' && validIds.has(id)
+      )
+    )
+  ).slice(0, MAX_ACTIVE_HABITS);
 
   const safeAssigned =
     assignedHabitIds.length >= 3
       ? assignedHabitIds
       : catalog.slice(0, Math.min(4, catalog.length)).map((h) => h.id);
+
+  const isV2Input = obj.schemaVersion === CURRENT_SCHEMA_VERSION;
+  const normalizedElo = isV2Input
+    ? round2(Math.min(4000, Math.max(400, obj.elo)))
+    : Math.round(obj.elo);
+  const normalizedStartingElo =
+    typeof obj.startingElo === 'number' && Number.isFinite(obj.startingElo)
+      ? isV2Input
+        ? round2(Math.min(4000, Math.max(400, obj.startingElo)))
+        : Math.round(obj.startingElo)
+      : normalizedElo;
+  const honorFloor = isV2Input ? 10 : MIN_HONOR;
+  const normalizedHonor = Math.min(
+    MAX_HONOR,
+    Math.max(honorFloor, isV2Input ? round2(obj.honor) : Math.round(obj.honor))
+  );
+
+  const validOutcomes = new Set(['consistent', 'freeze', 'missed', 'warmup', 'inn']);
+  const history: UserState['history'] = [];
+  if (Array.isArray(obj.history)) {
+    for (const item of obj.history) {
+      if (!item || typeof item !== 'object') continue;
+      const rec = item as Record<string, unknown>;
+      if (
+        !isValidDateKey(rec.date) ||
+        typeof rec.outcome !== 'string' ||
+        !validOutcomes.has(rec.outcome) ||
+        typeof rec.eloStart !== 'number' ||
+        !Number.isFinite(rec.eloStart) ||
+        typeof rec.eloEnd !== 'number' ||
+        !Number.isFinite(rec.eloEnd) ||
+        typeof rec.eloDelta !== 'number' ||
+        !Number.isFinite(rec.eloDelta) ||
+        typeof rec.honorEnd !== 'number' ||
+        !Number.isFinite(rec.honorEnd) ||
+        typeof rec.streakEnd !== 'number' ||
+        !Number.isFinite(rec.streakEnd) ||
+        typeof rec.freezesEnd !== 'number' ||
+        !Number.isFinite(rec.freezesEnd)
+      ) {
+        continue;
+      }
+      history.push({
+        ...(rec as unknown as UserState['history'][number]),
+        date: rec.date,
+        completedHabitIds: Array.isArray(rec.completedHabitIds)
+          ? rec.completedHabitIds.filter((id): id is string => typeof id === 'string')
+          : [],
+      });
+    }
+  }
+
+  const eloSeries: UserState['eloSeries'] = [];
+  if (Array.isArray(obj.eloSeries)) {
+    for (const item of obj.eloSeries) {
+      if (!item || typeof item !== 'object') continue;
+      const rec = item as Record<string, unknown>;
+      if (
+        typeof rec.date === 'string' &&
+        rec.date.trim() &&
+        typeof rec.elo === 'number' &&
+        Number.isFinite(rec.elo)
+      ) {
+        eloSeries.push({
+          date: rec.date.trim().slice(0, 32),
+          elo: round2(Math.min(4000, Math.max(400, rec.elo))),
+          ...(typeof rec.label === 'string' ? { label: rec.label.slice(0, 48) } : {}),
+        });
+      }
+    }
+  }
+
+  let onboardingAnswers: UserState['onboardingAnswers'] = null;
+  if (obj.onboardingAnswers && typeof obj.onboardingAnswers === 'object') {
+    const oa = obj.onboardingAnswers as Record<string, unknown>;
+    onboardingAnswers = {
+      selfDescription:
+        typeof oa.selfDescription === 'string' ? oa.selfDescription.slice(0, 400) : '',
+      maxPushups:
+        typeof oa.maxPushups === 'number' && Number.isFinite(oa.maxPushups)
+          ? Math.max(0, Math.min(500, Math.round(oa.maxPushups)))
+          : 0,
+      hobbiesOrSkills:
+        typeof oa.hobbiesOrSkills === 'string' ? oa.hobbiesOrSkills.slice(0, 300) : '',
+      strengths: typeof oa.strengths === 'string' ? oa.strengths.slice(0, 300) : '',
+      weaknesses: typeof oa.weaknesses === 'string' ? oa.weaknesses.slice(0, 300) : '',
+    };
+  }
+
+  let onboardingMeta: UserState['onboardingMeta'] = undefined;
+  if (obj.onboardingMeta && typeof obj.onboardingMeta === 'object') {
+    const om = obj.onboardingMeta as Record<string, unknown>;
+    const validChrono = new Set(['am_shifted', 'biphasic', 'pm_shifted']);
+    onboardingMeta = {
+      ...(typeof om.chronotypeId === 'string' && validChrono.has(om.chronotypeId)
+        ? { chronotypeId: om.chronotypeId as NonNullable<UserState['onboardingMeta']>['chronotypeId'] }
+        : {}),
+      ...(typeof om.identityHypothesis === 'string'
+        ? { identityHypothesis: om.identityHypothesis.slice(0, 300) }
+        : {}),
+      ...(Array.isArray(om.culprits)
+        ? { culprits: om.culprits.filter((c): c is string => typeof c === 'string').slice(0, 8) }
+        : {}),
+      ...(typeof om.dailyScrollHours === 'number' && Number.isFinite(om.dailyScrollHours)
+        ? { dailyScrollHours: Math.max(0, Math.min(18, om.dailyScrollHours)) }
+        : {}),
+      ...(typeof om.dailyHoursCut === 'number' && Number.isFinite(om.dailyHoursCut)
+        ? { dailyHoursCut: Math.max(0, Math.min(18, om.dailyHoursCut)) }
+        : {}),
+    };
+  }
 
   const state: UserState = {
     version: CURRENT_SCHEMA_VERSION,
@@ -563,24 +710,23 @@ export function migrateV1ToV2(
     onboarded: Boolean(obj.onboarded),
     isWarmupDay: typeof obj.isWarmupDay === 'boolean' ? obj.isWarmupDay : false,
     simulatedHour:
-      typeof obj.simulatedHour === 'number' && obj.simulatedHour >= 0 && obj.simulatedHour <= 23
+      typeof obj.simulatedHour === 'number' &&
+      Number.isFinite(obj.simulatedHour) &&
+      obj.simulatedHour >= 0 &&
+      obj.simulatedHour <= 23
         ? Math.floor(obj.simulatedHour)
         : null,
-    primaryBottleneck: typeof obj.primaryBottleneck === 'string' ? obj.primaryBottleneck : '',
+    primaryBottleneck:
+      typeof obj.primaryBottleneck === 'string' ? obj.primaryBottleneck.slice(0, 400) : '',
     onboardingSource:
       obj.onboardingSource === 'gemini' || obj.onboardingSource === 'local-fallback'
         ? obj.onboardingSource
         : null,
-    onboardingAnswers:
-      obj.onboardingAnswers && typeof obj.onboardingAnswers === 'object'
-        ? (obj.onboardingAnswers as UserState['onboardingAnswers'])
-        : null,
-    elo: Math.round(obj.elo),
-    startingElo:
-      typeof obj.startingElo === 'number' && Number.isFinite(obj.startingElo)
-        ? Math.round(obj.startingElo)
-        : Math.round(obj.elo),
-    honor: Math.min(MAX_HONOR, Math.max(MIN_HONOR, Math.round(obj.honor))),
+    onboardingAnswers,
+    ...(onboardingMeta ? { onboardingMeta } : {}),
+    elo: normalizedElo,
+    startingElo: normalizedStartingElo,
+    honor: normalizedHonor,
     streak: Math.max(0, Math.round(obj.streak)),
     longestStreak:
       typeof obj.longestStreak === 'number' && Number.isFinite(obj.longestStreak)
@@ -596,11 +742,13 @@ export function migrateV1ToV2(
       date: todayDate,
       completedDeltas,
       randomChallengeHabitId:
-        typeof todayRaw.randomChallengeHabitId === 'string'
+        typeof todayRaw.randomChallengeHabitId === 'string' &&
+        validIds.has(todayRaw.randomChallengeHabitId)
           ? todayRaw.randomChallengeHabitId
           : null,
       randomChallengeBonusDelta:
-        typeof todayRaw.randomChallengeBonusDelta === 'number'
+        typeof todayRaw.randomChallengeBonusDelta === 'number' &&
+        Number.isFinite(todayRaw.randomChallengeBonusDelta)
           ? todayRaw.randomChallengeBonusDelta
           : null,
       randomChallengeCompleted: Boolean(todayRaw.randomChallengeCompleted),
@@ -622,6 +770,12 @@ export function migrateV1ToV2(
       ...(typeof todayRaw.microSuckDone === 'boolean'
         ? { microSuckDone: todayRaw.microSuckDone }
         : {}),
+      ...(todayRaw.microSuckResistance === null ||
+      (typeof todayRaw.microSuckResistance === 'number' &&
+        todayRaw.microSuckResistance >= 1 &&
+        todayRaw.microSuckResistance <= 5)
+        ? { microSuckResistance: todayRaw.microSuckResistance as LimbicFriction | null }
+        : {}),
       ...(typeof todayRaw.honestSlipsWithCargo === 'number' && Number.isFinite(todayRaw.honestSlipsWithCargo)
         ? { honestSlipsWithCargo: Math.max(0, Math.floor(todayRaw.honestSlipsWithCargo)) }
         : {}),
@@ -631,14 +785,20 @@ export function migrateV1ToV2(
       ...(typeof todayRaw.lockBypasses === 'number' && Number.isFinite(todayRaw.lockBypasses)
         ? { lockBypasses: Math.max(0, Math.floor(todayRaw.lockBypasses)) }
         : {}),
+      ...(typeof todayRaw.flowSurgeTriggered === 'boolean'
+        ? { flowSurgeTriggered: todayRaw.flowSurgeTriggered }
+        : {}),
+      ...(typeof todayRaw.surgeBonus === 'number' && Number.isFinite(todayRaw.surgeBonus)
+        ? { surgeBonus: round2(todayRaw.surgeBonus) }
+        : {}),
     },
-    history: Array.isArray(obj.history) ? (obj.history as UserState['history']) : [],
+    history: history.slice(-365),
     eloSeries:
-      Array.isArray(obj.eloSeries) && obj.eloSeries.length > 0
-        ? (obj.eloSeries as UserState['eloSeries'])
-        : [{ date: todayDate, elo: Math.round(obj.elo), label: 'Start' }],
+      eloSeries.length > 0
+        ? eloSeries.slice(-400)
+        : [{ date: todayDate, elo: normalizedElo, label: 'Start' }],
     catalog,
-    lastActiveDate: typeof obj.lastActiveDate === 'string' ? obj.lastActiveDate : todayDate,
+    lastActiveDate: isValidDateKey(obj.lastActiveDate) ? obj.lastActiveDate : todayDate,
     circadian: normalizeCircadian(obj.circadian),
     focusSessions: normalizeFocusSessions(obj.focusSessions),
     urgeLogs: normalizeUrgeLogs(obj.urgeLogs),
@@ -654,6 +814,36 @@ export function migrateV1ToV2(
         ? Math.round(obj.dailyTargetOverride)
         : null,
     dailyRhythms: normalizeDailyRhythms(obj.dailyRhythms),
+    ...(obj.systemMeta && typeof obj.systemMeta === 'object'
+      ? { systemMeta: obj.systemMeta as UserState['systemMeta'] }
+      : {}),
+    ...(obj.progression && typeof obj.progression === 'object'
+      ? {
+          progression: (() => {
+            const p = obj.progression as Record<string, unknown>;
+            const xp = typeof p.xp === 'number' && Number.isFinite(p.xp) ? Math.max(0, Math.floor(p.xp)) : 0;
+            const coins = typeof p.coins === 'number' && Number.isFinite(p.coins) ? Math.max(0, Math.floor(p.coins)) : 0;
+            const level = Math.floor(Math.sqrt(xp / 100)) + 1;
+            return {
+              xp,
+              level,
+              coins,
+              claimedMissionIds: Array.isArray(p.claimedMissionIds)
+                ? p.claimedMissionIds.filter((x): x is string => typeof x === 'string').slice(0, 120)
+                : [],
+              lastConsistencyCoinDate:
+                typeof p.lastConsistencyCoinDate === 'string' && isValidDateKey(p.lastConsistencyCoinDate)
+                  ? p.lastConsistencyCoinDate
+                  : null,
+              unlockedItems: Array.isArray(p.unlockedItems)
+                ? p.unlockedItems.filter((x): x is string => typeof x === 'string').slice(0, 50)
+                : [],
+              coinLedger: Array.isArray(p.coinLedger) ? p.coinLedger.slice(0, 40) : [],
+              leaderboardOptIn: p.leaderboardOptIn !== false,
+            };
+          })(),
+        }
+      : {}),
   };
 
   return { valid: true, state };
@@ -712,7 +902,7 @@ export function saveCatalog(catalog: Habit[]): void {
   if (!storage) return;
   if (lastSavedCatalogRef === catalog) return;
   try {
-    if (catalog === DEFAULT_HABITS_CATALOG) {
+    if (catalog === DEFAULT_HABITS_CATALOG || catalog.length === 0) {
       storage.removeItem(CATALOG_STORAGE_KEY);
     } else {
       storage.setItem(CATALOG_STORAGE_KEY, JSON.stringify(catalog));
@@ -756,6 +946,10 @@ export function clearUserState(): void {
     storage.removeItem(STORAGE_KEY);
     storage.removeItem(LEGACY_STORAGE_KEY_V1);
     storage.removeItem(CATALOG_STORAGE_KEY);
+    storage.removeItem('elohabit.urgeEvents.v2');
+    storage.removeItem('elohabit.urgeSettings.v2');
+    storage.removeItem('elohabit.urgeReminder.v2');
+    storage.removeItem('elohabit.haptics.v1');
   } catch {
     // Ignore
   }

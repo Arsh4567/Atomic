@@ -12,7 +12,7 @@ function getAudioContext(): AudioContext | null {
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return null;
-    if (!sharedCtx) {
+    if (!sharedCtx || sharedCtx.state === 'closed') {
       sharedCtx = new AudioCtx();
     }
     if (sharedCtx.state === 'suspended') {
@@ -57,6 +57,10 @@ export function playBreathChime(cue: BreathChimeCue, enabled = true): void {
 
     osc.connect(gain);
     gain.connect(ctx.destination);
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+    };
     osc.start(now);
     osc.stop(now + cfg.dur + 0.05);
   } catch {

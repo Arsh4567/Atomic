@@ -1,10 +1,11 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Flame, Shield } from 'lucide-react';
+import { Check, Shield } from 'lucide-react';
 import { addDays, isProvisional, MAX_FREEZES } from '../engine/eloEngine';
 import { useTiltPress } from '../hooks/useTiltPress';
 import type { DayHistoryEntry } from '../types';
 import { RollingScore } from './RollingScore';
 import { SaveShieldRow } from './SaveShieldRow';
+import { AppEmoji } from './ui/AppEmoji';
 
 interface TelemetryHeroProps {
   elo: number;
@@ -256,10 +257,10 @@ export const TelemetryHero = memo(function TelemetryHero({
   const allDone = activeCount > 0 && doneCount >= activeCount;
 
   const statusLine = allDone
-    ? 'Goal met — close this tab and live offline.'
+    ? 'Day complete.'
     : doneCount >= 1
-    ? `Today is secured. ${leftCount} left to finish.`
-    : 'Complete 1 task to keep today moving.';
+    ? `Secured · ${leftCount} left.`
+    : 'Complete 1 task today.';
 
   const heroTilt = useTiltPress<HTMLDivElement>(1.8, 2);
   const [infoOpen, setInfoOpen] = useState(false);
@@ -292,8 +293,15 @@ export const TelemetryHero = memo(function TelemetryHero({
         setInfoOpen(false);
       }
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setInfoOpen(false);
+    };
     document.addEventListener('pointerdown', onOutside);
-    return () => document.removeEventListener('pointerdown', onOutside);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onOutside);
+      document.removeEventListener('keydown', onKey);
+    };
   }, [infoOpen]);
 
   return (
@@ -349,12 +357,12 @@ export const TelemetryHero = memo(function TelemetryHero({
                 <div ref={popoverRef} className="relative self-start mt-1">
                   <button
                     type="button"
-                    aria-label="What does the question mark mean?"
+                    aria-label="About adjusting rating"
                     aria-expanded={infoOpen}
                     data-testid="rating-info-btn"
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => setInfoOpen((prev) => !prev)}
-                    className="w-6 h-6 rounded-full border border-[var(--border-strong)] bg-[var(--elevated)] hover:bg-[var(--surface-hover)] text-[12px] font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink)] flex items-center justify-center transition-colors duration-150 cursor-pointer"
+                    className="w-7 h-7 rounded-full border border-[var(--border-strong)] bg-[var(--elevated)] hover:bg-[var(--surface-hover)] text-[12px] font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink)] flex items-center justify-center transition-colors duration-150 cursor-pointer"
                   >
                     ?
                   </button>
@@ -387,9 +395,7 @@ export const TelemetryHero = memo(function TelemetryHero({
         {/* Integrated Compact Bottom Telemetry Strip (Streak Left | 5 Save Shields Right) */}
         <div className="relative z-[1] pt-3 sm:pt-3.5 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-8 h-8 rounded-lg bg-[var(--amber-soft)] flex items-center justify-center shrink-0">
-              <Flame className="w-4 h-4 text-[var(--amber)]" strokeWidth={2.1} aria-hidden="true" />
-            </span>
+            <AppEmoji name="streak" size={34} active={streak > 0} />
             <div className="min-w-0">
               <div
                 data-testid="hud-streak"
@@ -398,7 +404,9 @@ export const TelemetryHero = memo(function TelemetryHero({
                 {streak}d streak
               </div>
               <div className="text-[11px] text-[var(--ink-muted)] leading-tight mt-0.5 whitespace-nowrap">
-                {streak >= 7 ? 'Bonus save active' : `${7 - (streak % 7)}d to +1 save`}
+                {freezes >= MAX_FREEZES
+                  ? 'Freezes full'
+                  : 'Missions unlock freezes'}
               </div>
             </div>
           </div>

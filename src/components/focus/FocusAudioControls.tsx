@@ -33,7 +33,7 @@ export const FocusAudioControls = memo(function FocusAudioControls({
   return (
     <div className="space-y-2.5 w-full" data-testid="focus-audio-controls">
       <div className="flex items-center justify-between text-[12px]">
-        <span className="font-medium text-[var(--ink-secondary)]">Focus audio (offline synth)</span>
+        <span className="font-medium text-[var(--ink-secondary)]">Soundscape</span>
         {preset !== 'none' && (
           <span className="num text-[var(--ink-muted)]">{Math.round(volume * 100)}%</span>
         )}
@@ -54,10 +54,10 @@ export const FocusAudioControls = memo(function FocusAudioControls({
               aria-checked={active}
               onClick={() => onChangePreset(opt.id)}
               data-testid={`sound-preset-${opt.id}`}
-              className={`min-h-[38px] px-1 rounded-lg text-[11px] sm:text-[12px] font-medium cursor-pointer transition-colors truncate ${
+              className={`min-h-[36px] px-1 rounded-lg text-[11px] sm:text-[12px] font-medium cursor-pointer transition-ui truncate border ${
                 active
-                  ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
-                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+                  ? 'segment-active'
+                  : 'border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink)]'
               }`}
             >
               {opt.label}
@@ -67,7 +67,7 @@ export const FocusAudioControls = memo(function FocusAudioControls({
       </div>
 
       {preset !== 'none' && (
-        <div className="flex items-center gap-3 px-0.5">
+        <div className="flex items-center gap-3 px-0.5 pt-0.5">
           <label htmlFor="focus-audio-vol" className="text-[11px] text-[var(--ink-muted)] whitespace-nowrap">
             Level
           </label>
@@ -79,7 +79,7 @@ export const FocusAudioControls = memo(function FocusAudioControls({
             step={0.05}
             value={volume}
             onChange={(e) => onChangeVolume(Number(e.target.value))}
-            className="flex-1 accent-[var(--sage)]"
+            className="focus-range flex-1"
           />
         </div>
       )}

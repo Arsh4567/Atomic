@@ -1,13 +1,31 @@
-import React, { useRef, useState } from 'react';
-import { Download, EyeOff, FastForward, RotateCcw, SunMedium, Upload, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Cloud,
+  CloudOff,
+  Download,
+  EyeOff,
+  FastForward,
+  Loader2,
+  LogOut,
+  RefreshCw,
+  RotateCcw,
+  Sparkles,
+  SunMedium,
+  Upload,
+} from 'lucide-react';
 import { DEFAULT_HABITS_CATALOG, validateHabitsCatalogJson } from '../data/habitsCatalog';
-import { isProvisional, isTodayConsistent } from '../engine/eloEngine';
+import { isProvisional, isTodayConsistent, MAX_FREEZES } from '../engine/eloEngine';
 import type { CircadianPhaseInfo } from '../hooks/useCircadianTheme';
+import { canAccess, type AuthRole } from '../services/permissions';
 import { exportUserStateJson, importUserStateJson } from '../services/storage';
-import type { CircadianPreferences, Habit, ThemePreference, UserState } from '../types';
+import type { SupabaseUserSummary } from '../services/supabaseSync';
+import type { CircadianPreferences, Habit, SyncStatus, ThemePreference, UserState } from '../types';
 import { GoogleDriveSync } from './GoogleDriveSync';
 import { getHonorBand, MiniHonorRing } from './HonorWaterRing';
 import { SaveShieldRow } from './SaveShieldRow';
+import { FeatureGate, GoogleGlyph } from './ui/FeatureGate';
+import { Modal } from './ui/Modal';
+import { PageHeader } from './ui/PageHeader';
 import {
   isHapticsEnabled,
   setHapticsEnabled,
@@ -19,10 +37,18 @@ interface SettingsViewProps {
   state: UserState;
   phaseInfo: CircadianPhaseInfo;
   previewHonor: number | null;
+  user?: SupabaseUserSummary | null;
+  role?: AuthRole;
+  syncStatus?: SyncStatus;
+  syncError?: string | null;
+  onSyncNow?: () => void;
+  onSignIn?: () => void;
+  onSignOut?: () => void;
   onChangePreviewHonor: (value: number | null) => void;
   onUpdateCircadian: (patch: Partial<CircadianPreferences>) => void;
   onToggleMonkMode: () => void;
   onRerunOnboarding: () => void;
+  onOpenDeepCalibration?: () => void;
   onReplaceCatalog: (habits: Habit[]) => void;
   onImportState: (nextState: UserState) => void;
   onSimulateRollover: (days?: number) => void;
@@ -74,10 +100,18 @@ export function SettingsView({
   state,
   phaseInfo,
   previewHonor,
+  user = null,
+  role = 'guest',
+  syncStatus = 'guest',
+  syncError = null,
+  onSyncNow = () => {},
+  onSignIn = () => {},
+  onSignOut = () => {},
   onChangePreviewHonor,
   onUpdateCircadian,
   onToggleMonkMode,
   onRerunOnboarding,
+  onOpenDeepCalibration = () => {},
   onReplaceCatalog,
   onImportState,
   onSimulateRollover,
@@ -92,11 +126,18 @@ export function SettingsView({
   const [devOpen, setDevOpen] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [previewSaves, setPreviewSaves] = useState<number>(5);
+  const [previewSaves, setPreviewSaves] = useState<number>(MAX_FREEZES);
   const [hapticsSupported] = useState<boolean>(() => supportsHaptics);
   const [hapticsOn, setHapticsOn] = useState<boolean>(() => isHapticsEnabled());
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
+  const canManageCatalog = canAccess(role, 'catalog_import_export');
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current !== null) window.clearTimeout(feedbackTimerRef.current);
+    };
+  }, []);
 
   function showNotice(msg: string) {
     if (feedbackTimerRef.current) window.clearTimeout(feedbackTimerRef.current);
@@ -129,7 +170,7 @@ export function SettingsView({
     a.href = url;
     a.download = `elohabit-backup-${state.today.date}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     showNotice('Backup JSON downloaded.');
   }
 
@@ -148,6 +189,9 @@ export function SettingsView({
       onImportState(res.state);
       showNotice('Save data restored.');
     };
+    reader.onerror = () => {
+      setSaveImportError('Could not read the selected file.');
+    };
     reader.readAsText(file);
     e.target.value = '';
   }
@@ -159,27 +203,107 @@ export function SettingsView({
   const lateNightActive = state.isWarmupDay && state.simulatedHour === 22;
 
   return (
-    <div className="space-y-5 max-w-3xl animate-panel-in">
-      <div className="flex items-center justify-between gap-3 px-0.5">
-        <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
-          Settings
-        </h1>
-        {feedback && (
-          <span
-            role="status"
-            className="inline-flex items-center px-3 py-1 rounded-full border border-[var(--sage-border)] bg-[var(--sage-soft)] text-[12px] font-medium text-[var(--sage)]"
-          >
-            {feedback}
-          </span>
-        )}
-      </div>
+    <div className="space-y-5 animate-panel-in">
+      <PageHeader
+        title="Settings"
+        action={
+          feedback ? (
+            <span
+              role="status"
+              className="inline-flex items-center px-3 py-1 rounded-full border border-[var(--sage-border)] bg-[var(--sage-soft)] text-[12px] font-medium text-[var(--sage)]"
+            >
+              {feedback}
+            </span>
+          ) : undefined
+        }
+      />
+
+      {/* Account & Supabase Cloud Sync */}
+      <section className="obsidian-card rounded-2xl p-4 sm:p-5 space-y-4" data-testid="settings-account-card">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+          <div className="space-y-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-[14px] font-semibold text-[var(--ink)]">
+                Account
+              </h2>
+              {role === 'member' ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--sage-border)] bg-[var(--sage-soft)] text-[10.5px] font-medium text-[var(--sage)]">
+                  {syncStatus === 'syncing' ? (
+                    <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                  ) : syncStatus === 'error' || syncStatus === 'offline' ? (
+                    <CloudOff className="w-3 h-3" aria-hidden="true" />
+                  ) : (
+                    <Cloud className="w-3 h-3" aria-hidden="true" />
+                  )}
+                  {syncStatus === 'syncing'
+                    ? 'Syncing'
+                    : syncStatus === 'synced'
+                    ? 'Synced'
+                    : syncStatus === 'offline'
+                    ? 'Offline'
+                    : syncStatus === 'error'
+                    ? 'Sync issue'
+                    : 'Connected'}
+                </span>
+              ) : (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--elevated)] text-[10.5px] font-medium text-[var(--ink-secondary)]">
+                  Guest
+                </span>
+              )}
+            </div>
+            <p className="text-[12.5px] text-[var(--ink-secondary)] truncate">
+              {user
+                ? `${user.displayName}${user.email ? ` · ${user.email}` : ''}`
+                : 'Sign in to sync across devices.'}
+            </p>
+            {syncError && role === 'member' && (
+              <p role="alert" className="text-[11.5px] text-[var(--terracotta)]">
+                {syncError}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {role === 'member' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={onSyncNow}
+                  disabled={syncStatus === 'syncing'}
+                  className="min-h-[40px] px-3.5 rounded-xl calm-btn-secondary text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`} />
+                  Sync now
+                </button>
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="min-h-[40px] px-3.5 rounded-xl calm-btn-secondary text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  Sign out
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={onSignIn}
+                className="min-h-[38px] px-4 rounded-xl calm-btn-secondary text-[12.5px] font-medium inline-flex items-center gap-2 cursor-pointer"
+              >
+                <GoogleGlyph className="w-4 h-4" />
+                Sign in with Google
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
 
       {/* Circadian & Theme System */}
       <section className="obsidian-card rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-[14px] font-semibold text-[var(--ink)] flex items-center gap-2">
-              <SunMedium className="w-4 h-4 text-[var(--amber)]" strokeWidth={1.9} aria-hidden="true" />
+              <SunMedium className="w-4 h-4 text-[var(--sage)]" strokeWidth={1.9} aria-hidden="true" />
               Circadian &amp; Theme
             </h2>
             <p className="text-[13px] text-[var(--ink-secondary)] mt-0.5">
@@ -192,9 +316,9 @@ export function SettingsView({
             onClick={onToggleMonkMode}
             aria-pressed={state.circadian.monkModeActive}
             data-testid="settings-monk-toggle"
-            className={`min-h-[38px] px-3 rounded-xl border text-[12px] font-medium inline-flex items-center gap-1.5 transition-ui cursor-pointer whitespace-nowrap ${
+            className={`min-h-[36px] px-3 rounded-xl border text-[12px] font-medium inline-flex items-center gap-1.5 transition-ui cursor-pointer whitespace-nowrap ${
               state.circadian.monkModeActive
-                ? 'calm-btn-primary border-transparent font-semibold'
+                ? 'segment-active'
                 : 'calm-btn-secondary'
             }`}
           >
@@ -204,7 +328,7 @@ export function SettingsView({
         </div>
 
         {/* Theme selector */}
-        <div className="grid grid-cols-4 gap-1.5 p-1 rounded-xl bg-[var(--elevated)] border border-[var(--border)]">
+        <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[var(--inset-well)] border border-[var(--border)]">
           {THEME_OPTIONS.map((opt) => {
             const active =
               !state.circadian.monkModeActive && state.circadian.themePreference === opt.id
@@ -223,10 +347,10 @@ export function SettingsView({
                   }
                 }}
                 aria-pressed={active}
-                className={`min-h-[36px] px-2 rounded-lg text-[12px] font-medium transition-colors duration-150 cursor-pointer whitespace-nowrap ${
+                className={`min-h-[34px] px-2 rounded-lg text-[12px] font-medium transition-ui cursor-pointer whitespace-nowrap border ${
                   active
-                    ? 'calm-btn-primary font-semibold'
-                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+                    ? 'segment-active'
+                    : 'border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink)]'
                 }`}
               >
                 {opt.label}
@@ -261,7 +385,7 @@ export function SettingsView({
           <div>
             <p className="text-[13px] font-medium text-[var(--ink)]">Auto-shift to Dusk</p>
             <p className="text-[12px] text-[var(--ink-muted)] mt-0.5">
-              Transitions Daylight Calm to warm Dusk 2 hours before bedtime.
+              Switches to Dusk 2h before bedtime.
             </p>
           </div>
           <SwitchControl
@@ -276,19 +400,27 @@ export function SettingsView({
       <section className="obsidian-card rounded-2xl divide-y divide-[var(--border-subtle)] overflow-hidden">
         <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
           <div>
-            <h2 className="text-[14px] font-semibold text-[var(--ink)]">Habit plan setup</h2>
-            <p className="text-[13px] text-[var(--ink-secondary)] mt-0.5">
-              Update your focus summary and priority habits. Keeps your streak, Honor, Saves, and history.
+            <h2 className="text-[14px] font-semibold text-[var(--ink)]">Plan setup</h2>
+            <p className="text-[12.5px] text-[var(--ink-secondary)] mt-0.5">
+              Calibrate focus and priority habits.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenDeepCalibration}
+              className="min-h-[44px] px-3.5 py-2 rounded-xl calm-btn-secondary text-[13px] font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <Sparkles className="w-4 h-4 text-[var(--sage)]" />
+              Calibrate
+            </button>
             <button
               type="button"
               onClick={onRerunOnboarding}
               className="min-h-[44px] px-4 py-2 rounded-xl calm-btn-secondary text-[13px] font-medium flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="w-4 h-4 text-[var(--ink-secondary)]" />
-              Re-run setup
+              Re-run
             </button>
             {!confirmResetOpen ? (
               <button
@@ -296,7 +428,7 @@ export function SettingsView({
                 onClick={() => setConfirmResetOpen(true)}
                 className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[var(--terracotta-border)] bg-[var(--terracotta-soft)] text-[13px] font-medium text-[var(--terracotta)] transition-ui cursor-pointer whitespace-nowrap"
               >
-                Reset all data
+                Reset
               </button>
             ) : (
               <div className="flex items-center gap-1.5">
@@ -308,7 +440,7 @@ export function SettingsView({
                   }}
                   className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--terracotta)] text-[13px] font-semibold text-[var(--ink-on-accent)] transition-ui cursor-pointer whitespace-nowrap"
                 >
-                  Confirm reset
+                  Confirm
                 </button>
                 <button
                   type="button"
@@ -322,63 +454,71 @@ export function SettingsView({
           </div>
         </div>
 
-        <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-          <div>
-            <h2 className="text-[14px] font-semibold text-[var(--ink)]">
-              Habit catalog (<span className="num">{state.catalog.length}</span> habits)
-            </h2>
-            <p className="text-[13px] text-[var(--ink-secondary)] mt-0.5">
-              Paste your JSON catalog. Missing timeWindow fields safely default to anytime.
-            </p>
-            {lastImportCount !== null && (
-              <p className="text-[12px] font-medium text-[var(--sage)] mt-1.5">
-                Loaded {lastImportCount} daily habits
+        <div className="p-4 sm:p-5 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+            <div>
+              <h2 className="text-[14px] font-semibold text-[var(--ink)]">
+                Catalog (<span className="num">{state.catalog.length}</span>)
+              </h2>
+              <p className="text-[12.5px] text-[var(--ink-secondary)] mt-0.5">
+                Import your System JSON file.
               </p>
-            )}
-          </div>
-          <div className="flex items-center gap-2 w-full sm:w-auto sm:shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setCatalogError(null);
-                setCatalogModalOpen(true);
-              }}
-              className="flex-1 sm:flex-initial min-h-[44px] px-4 py-2 rounded-xl calm-btn-primary text-[13px] font-semibold cursor-pointer whitespace-nowrap"
-            >
-              Import Habit JSON
-            </button>
-            {state.catalog.length !== DEFAULT_HABITS_CATALOG.length && (
+              {lastImportCount !== null && (
+                <p className="text-[12px] font-medium text-[var(--sage)] mt-1.5">
+                  Loaded {lastImportCount} daily habits
+                </p>
+              )}
+            </div>
+            <div className="flex items-center gap-2 w-full sm:w-auto sm:shrink-0">
               <button
                 type="button"
+                disabled={!canManageCatalog}
                 onClick={() => {
-                  onReplaceCatalog(DEFAULT_HABITS_CATALOG);
-                  setLastImportCount(null);
-                  showNotice(`Loaded ${DEFAULT_HABITS_CATALOG.length} daily habits`);
+                  setCatalogError(null);
+                  setCatalogModalOpen(true);
                 }}
-                className="min-h-[44px] px-3.5 py-2 rounded-xl calm-btn-secondary text-[12px] font-medium cursor-pointer whitespace-nowrap"
+                className="flex-1 sm:flex-initial min-h-[44px] px-4 py-2 rounded-xl calm-btn-primary disabled:opacity-45 disabled:cursor-not-allowed text-[13px] font-semibold cursor-pointer whitespace-nowrap"
               >
-                Restore {DEFAULT_HABITS_CATALOG.length}
+                Import Habit JSON
               </button>
-            )}
+              {canManageCatalog && state.catalog.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onReplaceCatalog(DEFAULT_HABITS_CATALOG);
+                    setLastImportCount(null);
+                    showNotice('Cleared System habits');
+                  }}
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl calm-btn-secondary text-[12px] font-medium cursor-pointer whitespace-nowrap"
+                >
+                  Clear System
+                </button>
+              )}
+            </div>
           </div>
+          {!canManageCatalog && (
+            <FeatureGate permission="catalog_import_export" onSignIn={onSignIn} compact />
+          )}
         </div>
       </section>
 
       {/* Google Drive Sync & Code Snapshot */}
-      <GoogleDriveSync
-        state={state}
-        onImportState={onImportState}
-        onReplaceCatalog={onReplaceCatalog}
-        onNotice={showNotice}
-      />
+      {canManageCatalog && (
+        <GoogleDriveSync
+          state={state}
+          onImportState={onImportState}
+          onReplaceCatalog={onReplaceCatalog}
+          onNotice={showNotice}
+        />
+      )}
 
       {/* Save Backup */}
       <section className="obsidian-card rounded-2xl p-4 sm:p-5 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
           <div>
-            <h2 className="text-[14px] font-semibold text-[var(--ink)]">Save data backup</h2>
-            <p className="text-[13px] text-[var(--ink-secondary)] mt-0.5">
-              Catalog is stored separately so daily habit taps save instantly. Export full JSON backups anytime.
+            <h2 className="text-[14px] font-semibold text-[var(--ink)]">Backup</h2>
+            <p className="text-[12.5px] text-[var(--ink-secondary)] mt-0.5">
+              Export or restore your JSON data.
             </p>
           </div>
           <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto sm:shrink-0">
@@ -419,11 +559,11 @@ export function SettingsView({
       {/* Haptic Feedback Preference */}
       <section className="obsidian-card rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-4">
         <div>
-          <h2 className="text-[14px] font-semibold text-[var(--ink)]">Haptic feedback</h2>
-          <p className="text-[13px] text-[var(--ink-secondary)] mt-0.5">
+          <h2 className="text-[14px] font-semibold text-[var(--ink)]">Haptics</h2>
+          <p className="text-[12.5px] text-[var(--ink-secondary)] mt-0.5">
             {hapticsSupported
-              ? 'Light vibration on habit taps, Save shield waves, and clearing the day.'
-              : 'Not supported on this device'}
+              ? 'Subtle vibration on actions.'
+              : 'Not supported on this device.'}
           </p>
         </div>
         {hapticsSupported ? (
@@ -451,9 +591,9 @@ export function SettingsView({
       <section className="obsidian-card rounded-2xl overflow-hidden">
         <div className="p-4 sm:p-5 flex items-center justify-between gap-4">
           <div>
-            <h2 className="text-[14px] font-semibold text-[var(--ink)]">Developer Test Controls</h2>
-            <p className="text-[13px] text-[var(--ink-secondary)] mt-0.5">
-              Simulate late-night setup, midnight rollovers, Saves, and Honor water levels.
+            <h2 className="text-[14px] font-semibold text-[var(--ink)]">Developer controls</h2>
+            <p className="text-[12.5px] text-[var(--ink-secondary)] mt-0.5">
+              Test rollovers, Saves, and Honor levels.
             </p>
           </div>
           <SwitchControl
@@ -576,12 +716,12 @@ export function SettingsView({
                   data-testid="save-shield-preview-count"
                   className="num text-[13px] font-semibold text-[var(--ink)]"
                 >
-                  {previewSaves} / 5
+                  {previewSaves} / {MAX_FREEZES}
                 </span>
               </div>
 
               <div className="flex items-center justify-between gap-3 flex-wrap pt-0.5">
-                <SaveShieldRow saves={previewSaves} max={5} interactive />
+                <SaveShieldRow saves={previewSaves} max={MAX_FREEZES} interactive />
 
                 <div className="flex items-center gap-2">
                   <button
@@ -595,8 +735,8 @@ export function SettingsView({
                   </button>
                   <button
                     type="button"
-                    disabled={previewSaves >= 5}
-                    onClick={() => setPreviewSaves((s) => Math.min(5, s + 1))}
+                    disabled={previewSaves >= MAX_FREEZES}
+                    onClick={() => setPreviewSaves((s) => Math.min(MAX_FREEZES, s + 1))}
                     data-testid="preview-save-earn"
                     className="min-h-[38px] px-3 py-1.5 rounded-lg border border-[var(--slate-border)] bg-[var(--slate-soft)] disabled:opacity-40 disabled:cursor-not-allowed text-[12px] font-medium text-[var(--slate)] cursor-pointer whitespace-nowrap"
                   >
@@ -604,7 +744,7 @@ export function SettingsView({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setPreviewSaves(5)}
+                    onClick={() => setPreviewSaves(MAX_FREEZES)}
                     data-testid="preview-save-reset"
                     className="min-h-[38px] px-3 py-1.5 rounded-lg calm-btn-secondary text-[12px] font-medium cursor-pointer whitespace-nowrap"
                   >
@@ -664,12 +804,17 @@ export function SettingsView({
               <button
                 type="button"
                 onClick={() => {
-                  onResetAll();
-                  showNotice('Local state reset.');
+                  if (confirmResetOpen) {
+                    setConfirmResetOpen(false);
+                    onResetAll();
+                  } else {
+                    setConfirmResetOpen(true);
+                    showNotice('Tap again to confirm wiping all local data.');
+                  }
                 }}
                 className="min-h-[44px] px-4 py-2 rounded-xl border border-[var(--terracotta-border)] bg-[var(--terracotta-soft)] active:scale-[0.97] text-[var(--terracotta)] text-[13px] font-medium transition-ui cursor-pointer whitespace-nowrap"
               >
-                Wipe Save
+                {confirmResetOpen ? 'Confirm Wipe Save' : 'Wipe Save'}
               </button>
             </div>
           </div>
@@ -677,69 +822,53 @@ export function SettingsView({
       </section>
 
       {/* Catalog JSON Import Modal */}
-      {catalogModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="import-catalog-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--backdrop-scrim)] md:backdrop-blur-md p-4 overscroll-contain-sheet"
-        >
-          <div className="w-full max-w-xl obsidian-card rounded-2xl overflow-hidden animate-panel-in max-h-[90dvh] flex flex-col">
-            <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-4 shrink-0">
-              <h2 id="import-catalog-title" className="text-[15px] font-semibold text-[var(--ink)]">
-                Import Custom Habit JSON
-              </h2>
-              <button
-                type="button"
-                onClick={() => setCatalogModalOpen(false)}
-                aria-label="Close modal"
-                className="min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+      <Modal
+        open={catalogModalOpen}
+        onClose={() => setCatalogModalOpen(false)}
+        titleId="import-catalog-title"
+        title="Import Custom Habit JSON"
+        maxWidthClass="sm:max-w-xl"
+      >
+        <form onSubmit={handleImportCatalogSubmit} className="space-y-3.5">
+          <p className="text-[12px] text-[var(--ink-secondary)] leading-relaxed">
+            Paste a JSON array of habits (min 3). Required keys per item:{' '}
+            <span className="num text-[var(--ink)]">id, pillar, tier (1 to 4), name, actionSpec</span>.
+            Optional: <span className="num text-[var(--ink)]">timeNeeded, timeWindow, coreBenefit, fixesProblem, contextTag</span>.
+            Omitted <span className="num text-[var(--ink)]">timeWindow</span> defaults to <span className="num text-[var(--ink)]">anytime</span>.
+          </p>
 
-            <form onSubmit={handleImportCatalogSubmit} className="p-5 space-y-3.5 overflow-y-auto overscroll-contain-sheet">
-              <p className="text-[12px] text-[var(--ink-secondary)] leading-relaxed">
-                Paste a JSON array of habits (min 3). Required keys per item:{' '}
-                <span className="num text-[var(--ink)]">id, pillar, tier (1 to 4), name, actionSpec</span>.
-                Optional: <span className="num text-[var(--ink)]">timeNeeded, timeWindow, coreBenefit, fixesProblem, contextTag</span>.
-                Omitted <span className="num text-[var(--ink)]">timeWindow</span> defaults to <span className="num text-[var(--ink)]">anytime</span>.
-              </p>
+          <textarea
+            rows={10}
+            value={catalogJson}
+            onChange={(e) => setCatalogJson(e.target.value)}
+            aria-label="Habit catalog JSON array"
+            placeholder={`[\n  {\n    "id": "H001",\n    "pillar": "Body & Energy",\n    "tier": 1,\n    "name": "Morning Water Glass",\n    "actionSpec": "Drink one glass of water on wake.",\n    "timeNeeded": "1 min",\n    "timeWindow": "morning"\n  }\n]`}
+            className="calm-input num w-full rounded-xl p-3.5 text-[12px] resize-none"
+          />
 
-              <textarea
-                rows={10}
-                value={catalogJson}
-                onChange={(e) => setCatalogJson(e.target.value)}
-                placeholder={`[\n  {\n    "id": "H001",\n    "pillar": "Body & Energy",\n    "tier": 1,\n    "name": "Morning Water Glass",\n    "actionSpec": "Drink one glass of water on wake.",\n    "timeNeeded": "1 min",\n    "timeWindow": "morning"\n  }\n]`}
-                className="calm-input num w-full rounded-xl p-3.5 text-[12px] resize-none"
-              />
+          {catalogError && (
+            <p role="alert" className="text-[12px] font-medium text-[var(--terracotta)]">
+              {catalogError}
+            </p>
+          )}
 
-              {catalogError && (
-                <p role="alert" className="text-[12px] font-medium text-[var(--terracotta)]">
-                  {catalogError}
-                </p>
-              )}
-
-              <div className="flex justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setCatalogModalOpen(false)}
-                  className="min-h-[44px] px-4 py-2 rounded-xl calm-btn-secondary text-[13px] font-medium cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="min-h-[44px] px-4 py-2 rounded-xl calm-btn-primary text-[13px] font-semibold cursor-pointer"
-                >
-                  Validate &amp; Replace Catalog
-                </button>
-              </div>
-            </form>
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setCatalogModalOpen(false)}
+              className="min-h-[44px] px-4 py-2 rounded-xl calm-btn-secondary text-[13px] font-medium cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="min-h-[44px] px-4 py-2 rounded-xl calm-btn-primary text-[13px] font-semibold cursor-pointer"
+            >
+              Validate &amp; Replace Catalog
+            </button>
           </div>
-        </div>
-      )}
+        </form>
+      </Modal>
     </div>
   );
 }

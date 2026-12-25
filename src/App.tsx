@@ -1,34 +1,84 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FocusView } from './components/FocusView';
-import { HonorScoreView } from './components/HonorScoreView';
-import { InterceptView } from './components/InterceptView';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigation, type AppTab } from './components/Navigation';
-import { OnboardingView } from './components/OnboardingView';
-import { ProfileView } from './components/ProfileView';
-import { ProgressView } from './components/ProgressView';
-import { SettingsView } from './components/SettingsView';
 import { TodayView } from './components/TodayView';
-import { UrgeSosView } from './components/UrgeSosView';
-import { VoiceJournalView } from './components/VoiceJournalView';
+import { AiAssistantDrawer } from './components/AiAssistantDrawer';
+import { FocusView } from './components/FocusView';
+import { GuardrailsView } from './components/GuardrailsView';
+import { MissionsView } from './components/MissionsView';
+import { ProfileView } from './components/ProfileView';
+import { ViewErrorBoundary } from './components/ui/ViewErrorBoundary';
+
+const AuthLandingView = lazy(() =>
+  import('./components/AuthLandingView').then((m) => ({ default: m.AuthLandingView }))
+);
+const DeepCalibrationModal = lazy(() =>
+  import('./components/onboarding/DeepCalibrationModal').then((m) => ({
+    default: m.DeepCalibrationModal,
+  }))
+);
+const HonorScoreView = lazy(() =>
+  import('./components/HonorScoreView').then((m) => ({ default: m.HonorScoreView }))
+);
+const InterceptView = lazy(() =>
+  import('./components/InterceptView').then((m) => ({ default: m.InterceptView }))
+);
+const OnboardingView = lazy(() =>
+  import('./components/OnboardingView').then((m) => ({ default: m.OnboardingView }))
+);
+const ProgressView = lazy(() =>
+  import('./components/ProgressView').then((m) => ({ default: m.ProgressView }))
+);
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
+const UrgeSosView = lazy(() =>
+  import('./components/UrgeSosView').then((m) => ({ default: m.UrgeSosView }))
+);
+const VoiceJournalView = lazy(() =>
+  import('./components/VoiceJournalView').then((m) => ({ default: m.VoiceJournalView }))
+);
+
+function ViewFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="py-16 flex items-center justify-center text-[13px] text-[var(--ink-muted)]"
+    >
+      Loading…
+    </div>
+  );
+}
 import { DEFAULT_HABITS_CATALOG } from './data/habitsCatalog';
 import {
   addAssignedHabit,
+  applyDailyRolloverV2,
+  completeHabitSession,
   createAutostartDemoState,
   createFreshState,
   formatDateKey,
   isHabitLockedForToday,
-  processDayRollover,
-  removeAssignedHabit,
+  MAX_ACTIVE_HABITS,
+  recordMicroSuckResistance,
   recordSlipEvent,
+  removeAssignedHabit,
   rollRandomChallenge,
+  setInnMode,
   STARTING_FREEZES,
   STARTING_HONOR,
   swapAssignedHabit,
-  toggleMainHabit,
   toggleRandomChallenge,
 } from './engine/eloEngine';
+import {
+  awardSessionRewards,
+  claimMissionReward,
+  getProgression,
+  purchaseCoinShopItem,
+} from './engine/missionsEngine';
+import { useAuth } from './hooks/useAuth';
 import { useCircadianTheme } from './hooks/useCircadianTheme';
 import { applyFocusSessionToState, updateFocusResumeNote } from './services/focusService';
+import { canAccess, GUEST_MAX_ACTIVE_HABITS, GUEST_MAX_WRITTEN_NOTES } from './services/permissions';
 import {
   addFailureResumeEntry,
   addShipLogEntry,
@@ -38,16 +88,35 @@ import {
   updateTodayConsumerMinutes,
 } from './services/ritualService';
 import { clearUserState, loadUserState, saveUserState } from './services/storage';
+import {
+  clearSyncCache,
+  deleteVoiceAudioFromSupabase,
+  loadStateFromSupabase,
+  pushStateToSupabase,
+} from './services/supabaseSync';
+import {
+  appendUrgeEvent,
+  createUrgeEvent,
+  loadUrgeEvents,
+  toLegacyUrgeLogEntry,
+} from './services/urgeService';
 import { clearAllVoiceBlobs } from './services/voiceDb';
 import type {
+  AkrasiaState,
   CircadianPreferences,
   FocusSessionRecord,
   Habit,
+  InnModeState,
+  LimbicFriction,
   MorningPriority,
   OnboardingAnswers,
+  OnboardingMeta,
   OnboardingResult,
   ShipLogCategory,
   SlipEventType,
+  SyncStatus,
+  SystemMeta,
+  UrgeEventOutcome,
   UrgeEventRecord,
   UrgeLogEntry,
   UserState,
@@ -67,6 +136,8 @@ const VALID_TABS: ReadonlySet<string> = new Set([
   'sos',
   'voice',
   'progress',
+  'guardrails',
+  'missions',
   'profile',
   'settings',
 ]);
@@ -113,22 +184,92 @@ function getInitialState(): UserState {
 }
 
 export default function App() {
+  const auth = useAuth();
   const [state, setState] = useState<UserState>(getInitialState);
   const [route, setRoute] = useState<ResolvedRoute>(resolveRouteFromLocation);
   const [sosInitialTrigger, setSosInitialTrigger] = useState<string>('');
   const [previewHonor, setPreviewHonor] = useState<number | null>(null);
   const [isRecalibrating, setIsRecalibrating] = useState(false);
-  const [habitTapSeqs, setHabitTapSeqs] = useState<Record<string, number>>({});
+  const [deepCalOpen, setDeepCalOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [rewardToast, setRewardToast] = useState<{ key: number; text: string } | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('guest');
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [challengeTapSeq, setChallengeTapSeq] = useState(0);
   const [scoreActionSeq, setScoreActionSeq] = useState(0);
   const [firstHabitPulseSeq, setFirstHabitPulseSeq] = useState(0);
   const [allClearedToast, setAllClearedToast] = useState<{ key: number } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const rewardTimerRef = useRef<number | null>(null);
+  const syncTimerRef = useRef<number | null>(null);
+  const hydratedUserIdRef = useRef<string | null>(null);
   const stateRef = useRef<UserState>(state);
   stateRef.current = state;
 
-  const phaseInfo = useCircadianTheme(state.circadian, state.simulatedHour);
+  const isAutostart =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('autostart') === '1';
+
+  const phaseInfo = useCircadianTheme(state.circadian, state.simulatedHour, state.today.date);
   const isMonkActive = phaseInfo.resolvedTheme === 'monk';
+  const progression = useMemo(() => getProgression(state.progression ? state : { ...state, progression: undefined }), [state.progression]);
+
+  // Hydrate authenticated user state from Supabase once per signed-in user id.
+  // First-time Google logins migrate local state cleanly to Supabase.
+  useEffect(() => {
+    const u = auth.user;
+    if (!u) {
+      hydratedUserIdRef.current = null;
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
+      setSyncStatus('guest');
+      setSyncError(null);
+      return;
+    }
+
+    if (hydratedUserIdRef.current === u.id) return;
+    let cancelled = false;
+    setSyncStatus('syncing');
+    setSyncError(null);
+
+    void (async () => {
+      const today = formatDateKey();
+      const loaded = await loadStateFromSupabase(u.id, today);
+      if (cancelled) return;
+      if (loaded.error) {
+        const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+        setSyncStatus(offline ? 'offline' : 'error');
+        setSyncError(loaded.error);
+        return;
+      }
+      if (loaded.state) {
+        stateRef.current = loaded.state;
+        setState(loaded.state);
+        hydratedUserIdRef.current = u.id;
+        setSyncStatus('synced');
+        setSyncError(null);
+      } else {
+        // Brand-new Supabase account: upload current local progress cleanly
+        const push = await pushStateToSupabase(u, stateRef.current, true);
+        if (cancelled) return;
+        hydratedUserIdRef.current = u.id;
+        if (push.ok) {
+          setSyncStatus('synced');
+          setSyncError(null);
+        } else {
+          const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+          setSyncStatus(offline ? 'offline' : 'error');
+          setSyncError(push.error);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [auth.user]);
 
   const navigate = useCallback((next: ResolvedRoute, replace = false) => {
     setRoute(next);
@@ -166,20 +307,95 @@ export default function App() {
     return map;
   }, [state.catalog]);
 
-  // Persist compact user state outside render; catalog is cached under its own key
+  // Persist compact user state locally outside render, and debounce Supabase sync for members
   useEffect(() => {
     saveUserState(state);
-  }, [state]);
+    const u = auth.user;
+    if (!u || auth.role !== 'member' || hydratedUserIdRef.current !== u.id) return;
+
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+    }
+    syncTimerRef.current = window.setTimeout(() => {
+      syncTimerRef.current = null;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setSyncStatus('offline');
+        setSyncError('Offline — changes are saved locally and will sync when back online.');
+        return;
+      }
+      setSyncStatus('syncing');
+      void pushStateToSupabase(u, stateRef.current).then((res) => {
+        if (hydratedUserIdRef.current !== u.id) return;
+        if (res.ok) {
+          setSyncStatus('synced');
+          setSyncError(null);
+        } else {
+          setSyncStatus('error');
+          setSyncError(res.error);
+        }
+      });
+    }, 600);
+
+    return () => {
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
+    };
+  }, [state, auth.user, auth.role]);
 
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      if (rewardTimerRef.current) window.clearTimeout(rewardTimerRef.current);
+      if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
     };
   }, []);
 
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [route.tab, route.isHonor, route.isIntercept]);
+
+  const handleSyncNow = useCallback(async () => {
+    const u = auth.user;
+    if (!u) return;
+    setSyncStatus('syncing');
+    setSyncError(null);
+    if (hydratedUserIdRef.current !== u.id) {
+      const loaded = await loadStateFromSupabase(u.id, formatDateKey());
+      if (loaded.error) {
+        setSyncStatus(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error');
+        setSyncError(loaded.error);
+        return;
+      }
+      if (loaded.state) {
+        stateRef.current = loaded.state;
+        setState(loaded.state);
+        hydratedUserIdRef.current = u.id;
+        setSyncStatus('synced');
+        return;
+      }
+      hydratedUserIdRef.current = u.id;
+    }
+    const res = await pushStateToSupabase(u, stateRef.current, true);
+    if (res.ok) {
+      setSyncStatus('synced');
+      setSyncError(null);
+    } else {
+      setSyncStatus(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error');
+      setSyncError(res.error);
+    }
+  }, [auth.user]);
+
+  const handleSignOut = useCallback(async () => {
+    hydratedUserIdRef.current = null;
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
+    clearSyncCache();
+    await auth.signOut();
+  }, [auth]);
 
   const handleSelectTab = useCallback(
     (tab: AppTab) => {
@@ -202,7 +418,7 @@ export default function App() {
           urgesSurfed: (prev.today.urgesSurfed ?? 0) + 1,
           urgesTotal: (prev.today.urgesTotal ?? 0) + 1,
         },
-        urgeLogs: [legacyEntry, ...prev.urgeLogs].slice(0, 200),
+        urgeLogs: [legacyEntry, ...prev.urgeLogs].slice(0, 300),
       }));
     },
     []
@@ -230,7 +446,7 @@ export default function App() {
             ...afterSlip.today,
             urgesTotal: (afterSlip.today.urgesTotal ?? 0) + 1,
           },
-          urgeLogs: [legacyEntry, ...afterSlip.urgeLogs].slice(0, 200),
+          urgeLogs: [legacyEntry, ...afterSlip.urgeLogs].slice(0, 300),
         };
       });
     },
@@ -245,7 +461,7 @@ export default function App() {
           ...prev.today,
           urgesTotal: (prev.today.urgesTotal ?? 0) + 1,
         },
-        urgeLogs: [legacyEntry, ...prev.urgeLogs].slice(0, 200),
+        urgeLogs: [legacyEntry, ...prev.urgeLogs].slice(0, 300),
       }));
     },
     []
@@ -262,13 +478,22 @@ export default function App() {
   }, []);
 
   const handleToggleMonkMode = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      circadian: {
-        ...prev.circadian,
-        monkModeActive: !prev.circadian.monkModeActive,
-      },
-    }));
+    setState((prev) => {
+      const isCurrentlyMonk =
+        prev.circadian.monkModeActive || prev.circadian.themePreference === 'monk';
+      const nextMonk = !isCurrentlyMonk;
+      return {
+        ...prev,
+        circadian: {
+          ...prev.circadian,
+          monkModeActive: nextMonk,
+          themePreference:
+            !nextMonk && prev.circadian.themePreference === 'monk'
+              ? 'auto'
+              : prev.circadian.themePreference,
+        },
+      };
+    });
   }, []);
 
   const handleCompleteFocusSession = useCallback((record: FocusSessionRecord) => {
@@ -313,20 +538,162 @@ export default function App() {
   }, []);
 
   const handleLogUrge = useCallback((entry: UrgeLogEntry) => {
+    const existingEvents = loadUrgeEvents();
+    const mappedOutcome: UrgeEventOutcome =
+      entry.eventOutcome ??
+      (entry.outcome === 'surfed'
+        ? 'surfed'
+        : entry.outcome === 'slipped'
+        ? 'honest_slip_only'
+        : 'bypassed');
+    const event = createUrgeEvent({
+      targetApp: entry.targetApp ?? 'Urge SOS',
+      source: 'sos',
+      emotionTrigger: entry.trigger,
+      interventionType: entry.interventionType ?? 'physiological_sigh',
+      waitSeconds: entry.durationSeconds,
+      outcome: mappedOutcome,
+      positiveCargoAction: entry.positiveCargoAction,
+      note: entry.note,
+      existingEvents,
+    });
+    appendUrgeEvent(event);
+    const legacy = toLegacyUrgeLogEntry(event);
     setState((prev) => ({
       ...prev,
-      urgeLogs: [entry, ...prev.urgeLogs].slice(0, 200),
+      today: {
+        ...prev.today,
+        urgesSurfed:
+          (prev.today.urgesSurfed ?? 0) + (mappedOutcome === 'surfed' ? 1 : 0),
+        urgesTotal: (prev.today.urgesTotal ?? 0) + 1,
+      },
+      urgeLogs: [legacy, ...prev.urgeLogs].slice(0, 300),
     }));
   }, []);
 
-  const handleAddVoiceNote = useCallback((note: VoiceNoteMeta) => {
-    setState((prev) => ({
-      ...prev,
-      voiceNotes: [note, ...prev.voiceNotes].slice(0, 200),
-    }));
+  const handleUpdateAkrasia = useCallback(
+    (next: AkrasiaState) => {
+      if (!canAccess(auth.role, 'akrasia_rules')) return;
+      setState((prev) => ({ ...prev, akrasia: next }));
+    },
+    [auth.role]
+  );
+
+  const handleUpdateInnMode = useCallback(
+    (next: InnModeState) => {
+      if (!canAccess(auth.role, 'inn_mode')) return;
+      setState((prev) => setInnMode(prev, next));
+    },
+    [auth.role]
+  );
+
+  const handleRateMicroSuck = useCallback((habitId: string, resistance: LimbicFriction) => {
+    setState((prev) => recordMicroSuckResistance(prev, habitId, resistance));
   }, []);
+
+  const handleApplyDeepCalibration = useCallback(
+    (payload: {
+      wakeTime: string;
+      bedTime: string;
+      meta: OnboardingMeta;
+      recommendedHabitIds: string[];
+    }) => {
+      setState((prev) => {
+        const next: UserState = {
+          ...prev,
+          circadian: {
+            ...prev.circadian,
+            wakeTime: payload.wakeTime,
+            bedTime: payload.bedTime,
+          },
+          onboardingMeta: {
+            ...(prev.onboardingMeta ?? {}),
+            ...payload.meta,
+          },
+        };
+        if (canAccess(auth.role, 'full_plan_edit') && payload.recommendedHabitIds.length >= 3) {
+          const validIds = new Set(prev.catalog.map((h) => h.id));
+          const safeIds = Array.from(
+            new Set(payload.recommendedHabitIds.filter((id) => validIds.has(id)))
+          ).slice(0, MAX_ACTIVE_HABITS);
+          if (safeIds.length >= 3) {
+            const safeSet = new Set(safeIds);
+            const nextDeltas = { ...prev.today.completedDeltas };
+            let refund = 0;
+            for (const [hid, delta] of Object.entries(nextDeltas)) {
+              if (!safeSet.has(hid)) {
+                refund += delta;
+                delete nextDeltas[hid];
+              }
+            }
+            next.assignedHabitIds = safeIds;
+            next.elo = Math.max(400, Math.round((prev.elo - refund) * 100) / 100);
+            next.today = { ...prev.today, completedDeltas: nextDeltas };
+          }
+        }
+        return next;
+      });
+    },
+    [auth.role]
+  );
+
+  const handleApplyHabitPack = useCallback(
+    (habitIds: string[]) => {
+      if (!canAccess(auth.role, 'full_plan_edit')) return;
+      setState((prev) => {
+        const validIds = new Set(prev.catalog.map((h) => h.id));
+        const nextIds = Array.from(new Set(habitIds.filter((id) => validIds.has(id)))).slice(
+          0,
+          MAX_ACTIVE_HABITS
+        );
+        if (nextIds.length < 3) return prev;
+        const nextSet = new Set(nextIds);
+        const nextDeltas = { ...prev.today.completedDeltas };
+        let refund = 0;
+        for (const [hid, delta] of Object.entries(nextDeltas)) {
+          if (!nextSet.has(hid)) {
+            refund += delta;
+            delete nextDeltas[hid];
+          }
+        }
+        return {
+          ...prev,
+          elo: Math.max(400, Math.round((prev.elo - refund) * 100) / 100),
+          assignedHabitIds: nextIds,
+          today: {
+            ...prev.today,
+            completedDeltas: nextDeltas,
+          },
+        };
+      });
+    },
+    [auth.role]
+  );
+
+  const handleAddVoiceNote = useCallback(
+    (note: VoiceNoteMeta) => {
+      setState((prev) => {
+        if (!canAccess(auth.role, 'voice_recording')) {
+          if (note.hasAudio || prev.voiceNotes.length >= GUEST_MAX_WRITTEN_NOTES) {
+            return prev;
+          }
+        }
+        return {
+          ...prev,
+          voiceNotes: [note, ...prev.voiceNotes].slice(0, 200),
+        };
+      });
+    },
+    [auth.role]
+  );
 
   const handleDeleteVoiceNote = useCallback((id: string) => {
+    const existing = stateRef.current.voiceNotes.find((n) => n.id === id);
+    if (existing?.storagePath) {
+      void deleteVoiceAudioFromSupabase(existing.storagePath).catch(() => {
+        // Ignore remote deletion error while cleaning local note
+      });
+    }
     setState((prev) => ({
       ...prev,
       voiceNotes: prev.voiceNotes.filter((n) => n.id !== id),
@@ -342,13 +709,26 @@ export default function App() {
     }, 2600);
   }, []);
 
+  const triggerRewardToast = useCallback((text: string) => {
+    if (rewardTimerRef.current !== null) window.clearTimeout(rewardTimerRef.current);
+    setRewardToast({ key: Date.now(), text });
+    rewardTimerRef.current = window.setTimeout(() => {
+      setRewardToast(null);
+      rewardTimerRef.current = null;
+    }, 3000);
+  }, []);
+
   const resetInteractionSignals = useCallback(() => {
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
       toastTimerRef.current = null;
     }
+    if (rewardTimerRef.current !== null) {
+      window.clearTimeout(rewardTimerRef.current);
+      rewardTimerRef.current = null;
+    }
     setAllClearedToast(null);
-    setHabitTapSeqs({});
+    setRewardToast(null);
     setChallengeTapSeq(0);
     setScoreActionSeq(0);
     setFirstHabitPulseSeq(0);
@@ -359,13 +739,28 @@ export default function App() {
       const today = formatDateKey();
       setState((prev) => {
         // Re-running setup from Settings preserves Streak, Honor, Saves, Rating, History, and v2 records
+        // while reversing today's completed deltas for any unassigned habits to prevent phantom Elo.
         if (prev.onboarded) {
+          const nextAssignedSet = new Set(result.selectedHabitIds);
+          const nextDeltas = { ...prev.today.completedDeltas };
+          let refund = 0;
+          for (const [habitId, delta] of Object.entries(nextDeltas)) {
+            if (!nextAssignedSet.has(habitId)) {
+              refund += delta;
+              delete nextDeltas[habitId];
+            }
+          }
           return {
             ...prev,
+            elo: Math.max(400, Math.round((prev.elo - refund) * 100) / 100),
             primaryBottleneck: result.primaryBottleneck,
             onboardingSource: result.source,
             onboardingAnswers: answers,
             assignedHabitIds: result.selectedHabitIds,
+            today: {
+              ...prev.today,
+              completedDeltas: nextDeltas,
+            },
           };
         }
 
@@ -406,11 +801,15 @@ export default function App() {
     [navigate]
   );
 
-  const handleToggleHabit = useCallback(
-    (habitId: string) => {
+  const handleCompleteHabitSession = useCallback(
+    (habitId: string, _durationSeconds: number) => {
       const prev = stateRef.current;
-      const next = toggleMainHabit(prev, habitId);
-      if (next === prev) return;
+      const completed = completeHabitSession(prev, habitId);
+      if (!completed.newlyCompleted) return;
+
+      const habitName = habitMap.get(habitId)?.name ?? 'protocol';
+      const rewarded = awardSessionRewards(completed.state, habitName);
+      const next = rewarded.state;
 
       const countActiveAndDone = (s: UserState) => {
         let activeCount = 0;
@@ -431,7 +830,6 @@ export default function App() {
 
       const prevCounts = countActiveAndDone(prev);
       const nextCounts = countActiveAndDone(next);
-      const justCompletedHabit = nextCounts.doneCount > prevCounts.doneCount;
       const justHitFirst = prevCounts.doneCount === 0 && nextCounts.doneCount === 1;
       const justClearedAll =
         nextCounts.activeCount > 0 &&
@@ -440,25 +838,118 @@ export default function App() {
 
       stateRef.current = next;
       setState(next);
-      setHabitTapSeqs((cur) => ({
-        ...cur,
-        [habitId]: (cur[habitId] ?? 0) + 1,
-      }));
       setScoreActionSeq((s) => s + 1);
 
       if (justHitFirst) {
         setFirstHabitPulseSeq((s) => s + 1);
       }
 
-      if (justClearedAll && justCompletedHabit) {
+      const bonusNote = rewarded.consistencyBonus ? ' · Consistency bonus!' : '';
+      triggerRewardToast(
+        `+${completed.eloGain} Elo · +${rewarded.xpEarned} XP · +${rewarded.coinsEarned} Coins${bonusNote}`
+      );
+
+      if (justClearedAll) {
         triggerAllClearedToast();
         hapticAllCleared();
       } else {
         hapticHabitToggle();
       }
     },
-    [habitMap, triggerAllClearedToast]
+    [habitMap, triggerAllClearedToast, triggerRewardToast]
   );
+
+  const handleImportSystem = useCallback(
+    (habits: Habit[], meta?: SystemMeta) => {
+      setState((prev) => {
+        const assignedHabitIds = habits.slice(0, MAX_ACTIVE_HABITS).map((h) => h.id);
+        return {
+          ...prev,
+          catalog: habits,
+          assignedHabitIds,
+          systemMeta: meta ?? {
+            id: `sys_${Date.now().toString(36)}`,
+            name: 'Imported System',
+            description: `${habits.length} protocols loaded.`,
+            source: 'imported',
+            loadedAt: new Date().toISOString(),
+          },
+          today: {
+            ...prev.today,
+            completedDeltas: {},
+          },
+        };
+      });
+      triggerRewardToast(`Loaded ${habits.length} System protocol${habits.length === 1 ? '' : 's'}`);
+    },
+    [triggerRewardToast]
+  );
+
+  const handleAddCustomHabit = useCallback(
+    (habit: Habit) => {
+      setState((prev) => {
+        const nextCatalog = [...prev.catalog, habit];
+        const nextAssigned =
+          prev.assignedHabitIds.length < MAX_ACTIVE_HABITS
+            ? [...prev.assignedHabitIds, habit.id]
+            : prev.assignedHabitIds;
+        return {
+          ...prev,
+          catalog: nextCatalog,
+          assignedHabitIds: nextAssigned,
+          systemMeta: prev.systemMeta ?? {
+            id: `sys_custom`,
+            name: 'Custom System',
+            description: 'Custom timed protocols.',
+            source: 'custom',
+            loadedAt: new Date().toISOString(),
+          },
+        };
+      });
+      triggerRewardToast(`Added "${habit.name}" to your System`);
+    },
+    [triggerRewardToast]
+  );
+
+  const handleClaimMission = useCallback(
+    (missionId: string) => {
+      const res = claimMissionReward(stateRef.current, missionId);
+      if (!res.claimed) return;
+      stateRef.current = res.state;
+      setState(res.state);
+      const freezeNote =
+        res.freezesEarned > 0
+          ? ` · +${res.freezesEarned} Freeze${res.freezesEarned > 1 ? 's' : ''}`
+          : '';
+      triggerRewardToast(`+${res.xpEarned} XP · +${res.coinsEarned} Coins${freezeNote}`);
+      hapticAllCleared();
+    },
+    [triggerRewardToast]
+  );
+
+  const handlePurchaseItem = useCallback(
+    (itemId: string) => {
+      const res = purchaseCoinShopItem(stateRef.current, itemId);
+      if (!res.purchased) return;
+      stateRef.current = res.state;
+      setState(res.state);
+      triggerRewardToast('Crest unlocked');
+    },
+    [triggerRewardToast]
+  );
+
+  const handleToggleLeaderboardOptIn = useCallback(() => {
+    setState((prev) => {
+      const prog = getProgression(prev);
+      return {
+        ...prev,
+        progression: {
+          ...prog,
+          leaderboardOptIn: !prog.leaderboardOptIn,
+        },
+      };
+    });
+  }, []);
 
   const handleRollChallenge = useCallback(() => {
     setState((prev) => rollRandomChallenge(prev));
@@ -485,9 +976,20 @@ export default function App() {
     setState((prev) => swapAssignedHabit(prev, oldId, newId));
   }, []);
 
-  const handleAddHabit = useCallback((id: string) => {
-    setState((prev) => addAssignedHabit(prev, id));
-  }, []);
+  const handleAddHabit = useCallback(
+    (id: string) => {
+      setState((prev) => {
+        if (
+          !canAccess(auth.role, 'full_plan_edit') &&
+          prev.assignedHabitIds.length >= GUEST_MAX_ACTIVE_HABITS
+        ) {
+          return prev;
+        }
+        return addAssignedHabit(prev, id);
+      });
+    },
+    [auth.role]
+  );
 
   const handleRemoveHabit = useCallback((id: string) => {
     setState((prev) => removeAssignedHabit(prev, id));
@@ -503,29 +1005,54 @@ export default function App() {
     });
   }, []);
 
-  const handleReplaceCatalog = useCallback((nextCatalog: Habit[]) => {
-    setState((prev) => {
-      const validIds = new Set(nextCatalog.map((h) => h.id));
-      const kept = prev.assignedHabitIds.filter((id) => validIds.has(id));
-      const assignedHabitIds =
-        kept.length >= 3
-          ? kept
-          : nextCatalog.slice(0, Math.min(4, nextCatalog.length)).map((h) => h.id);
-      return {
-        ...prev,
-        catalog: nextCatalog,
-        assignedHabitIds,
-        today: {
-          ...prev.today,
-          randomChallengeHabitId:
-            prev.today.randomChallengeHabitId &&
-            validIds.has(prev.today.randomChallengeHabitId)
-              ? prev.today.randomChallengeHabitId
-              : null,
-        },
-      };
-    });
-  }, []);
+  const handleReplaceCatalog = useCallback(
+    (nextCatalog: Habit[]) => {
+      if (!canAccess(auth.role, 'catalog_import_export')) return;
+      setState((prev) => {
+        const validIds = new Set(nextCatalog.map((h) => h.id));
+        const kept = Array.from(new Set(prev.assignedHabitIds.filter((id) => validIds.has(id)))).slice(
+          0,
+          MAX_ACTIVE_HABITS
+        );
+        const assignedHabitIds =
+          kept.length >= 3
+            ? kept
+            : nextCatalog.slice(0, Math.min(4, nextCatalog.length)).map((h) => h.id);
+        const assignedSet = new Set(assignedHabitIds);
+        const nextDeltas = { ...prev.today.completedDeltas };
+        let refund = 0;
+        for (const [habitId, delta] of Object.entries(nextDeltas)) {
+          if (!assignedSet.has(habitId)) {
+            refund += delta;
+            delete nextDeltas[habitId];
+          }
+        }
+        const removedChallengeBonus =
+          prev.today.randomChallengeCompleted &&
+          prev.today.randomChallengeHabitId &&
+          !validIds.has(prev.today.randomChallengeHabitId)
+            ? prev.today.randomChallengeBonusDelta ?? 3
+            : 0;
+        const keepChallenge =
+          Boolean(prev.today.randomChallengeHabitId) &&
+          validIds.has(prev.today.randomChallengeHabitId!);
+        return {
+          ...prev,
+          elo: Math.max(400, Math.round((prev.elo - refund - removedChallengeBonus) * 100) / 100),
+          catalog: nextCatalog,
+          assignedHabitIds,
+          today: {
+            ...prev.today,
+            completedDeltas: nextDeltas,
+            randomChallengeHabitId: keepChallenge ? prev.today.randomChallengeHabitId : null,
+            randomChallengeBonusDelta: keepChallenge ? prev.today.randomChallengeBonusDelta : null,
+            randomChallengeCompleted: keepChallenge ? prev.today.randomChallengeCompleted : false,
+          },
+        };
+      });
+    },
+    [auth.role]
+  );
 
   const handleSimulateRollover = useCallback(
     (days: number = 1) => {
@@ -533,7 +1060,7 @@ export default function App() {
       setState((prev) => {
         let next = prev;
         for (let i = 0; i < days; i++) {
-          next = processDayRollover(next);
+          next = applyDailyRolloverV2(next);
         }
         return next;
       });
@@ -543,14 +1070,21 @@ export default function App() {
 
   const handleResetAll = useCallback(() => {
     clearUserState();
-    void clearAllVoiceBlobs();
+    clearSyncCache();
+    void clearAllVoiceBlobs().catch(() => {
+      // Ignore IndexedDB unavailability during reset
+    });
     const fresh = createFreshState(DEFAULT_HABITS_CATALOG, formatDateKey());
     resetInteractionSignals();
+    stateRef.current = fresh;
     setState(fresh);
     setPreviewHonor(null);
     setIsRecalibrating(false);
+    if (auth.user && hydratedUserIdRef.current === auth.user.id) {
+      void pushStateToSupabase(auth.user, fresh, true);
+    }
     navigate({ tab: 'today', isHonor: false, isIntercept: false }, true);
-  }, [navigate, resetInteractionSignals]);
+  }, [auth.user, navigate, resetInteractionSignals]);
 
   const handleImportState = useCallback(
     (next: UserState) => {
@@ -569,42 +1103,78 @@ export default function App() {
     setIsRecalibrating(false);
   }, []);
 
-  // Direct `/intercept` deep-link stays accessible even before onboarding finishes
+  // Direct `/intercept` deep-link stays accessible even before login/onboarding finishes
   if (route.isIntercept) {
     return (
       <div className={`min-h-[100dvh] obsidian-canvas text-[var(--ink)] ${isMonkActive ? 'monk-desaturate' : ''}`}>
         <div className="obsidian-grain" aria-hidden="true" />
-        <InterceptView
-          onUrgeSurfed={handleInterceptUrgeSurfed}
-          onRecordSlip={handleInterceptRecordSlip}
-          onLogBypass={handleInterceptBypass}
-          onOpenVoice={() => handleSelectTab('voice')}
-          onOpenFocus={() => handleSelectTab('focus')}
-          onReturnToday={() => handleSelectTab('today')}
-        />
+        <Suspense fallback={<ViewFallback />}>
+          <InterceptView
+            onUrgeSurfed={handleInterceptUrgeSurfed}
+            onRecordSlip={handleInterceptRecordSlip}
+            onLogBypass={handleInterceptBypass}
+            onAddFailureResume={handleAddFailureResume}
+            onOpenVoice={() => handleSelectTab('voice')}
+            onOpenFocus={() => handleSelectTab('focus')}
+            onReturnToday={() => handleSelectTab('today')}
+          />
+        </Suspense>
       </div>
+    );
+  }
+
+  if (auth.loading) {
+    return (
+      <div className="min-h-[100dvh] obsidian-canvas text-[var(--ink)] flex items-center justify-center">
+        <div className="obsidian-grain" aria-hidden="true" />
+        <ViewFallback />
+      </div>
+    );
+  }
+
+  if (!auth.user && !auth.guestAcknowledged && !isAutostart) {
+    return (
+      <Suspense fallback={<ViewFallback />}>
+        <AuthLandingView
+          configured={auth.configured}
+          authError={auth.authError}
+          onSignInGoogle={() => void auth.signInWithGoogle()}
+          onContinueGuest={auth.continueAsGuest}
+          onDismissError={auth.clearAuthError}
+        />
+      </Suspense>
     );
   }
 
   if (!state.onboarded || isRecalibrating) {
     return (
       <div className={isMonkActive ? 'monk-desaturate' : ''}>
-        <OnboardingView
-          catalog={state.catalog}
-          initialAnswers={state.onboardingAnswers}
-          isRerun={state.onboarded}
-          existingRating={state.elo}
-          simulatedHour={state.simulatedHour}
-          canCancel={state.onboarded}
-          onCancel={handleCancelOnboarding}
-          onComplete={handleOnboardingComplete}
-        />
+        <Suspense fallback={<ViewFallback />}>
+          <OnboardingView
+            catalog={state.catalog}
+            initialAnswers={state.onboardingAnswers}
+            isRerun={state.onboarded}
+            existingRating={state.elo}
+            simulatedHour={state.simulatedHour}
+            canCancel={state.onboarded}
+            role={auth.role}
+            onSignIn={() => void auth.signInWithGoogle()}
+            onCancel={handleCancelOnboarding}
+            onComplete={handleOnboardingComplete}
+          />
+        </Suspense>
       </div>
     );
   }
 
   const displayedHonor = previewHonor ?? state.honor;
-  const localHour = state.simulatedHour ?? new Date().getHours();
+  const localHour =
+    typeof state.simulatedHour === 'number' &&
+    Number.isFinite(state.simulatedHour) &&
+    state.simulatedHour >= 0 &&
+    state.simulatedHour <= 23
+      ? Math.floor(state.simulatedHour)
+      : new Date().getHours();
 
   let activeHabitCount = 0;
   let doneHabitCount = 0;
@@ -635,12 +1205,14 @@ export default function App() {
         className={`obsidian-canvas min-h-[100dvh] ${isMonkActive ? 'monk-desaturate' : ''}`}
       >
         <div className="obsidian-grain" aria-hidden="true" />
-        <HonorScoreView
-          score={displayedHonor}
-          isPreviewing={previewHonor !== null}
-          onBack={() => handleSelectTab('profile')}
-          onResetPreview={() => setPreviewHonor(null)}
-        />
+        <Suspense fallback={<ViewFallback />}>
+          <HonorScoreView
+            score={displayedHonor}
+            isPreviewing={previewHonor !== null}
+            onBack={() => handleSelectTab('profile')}
+            onResetPreview={() => setPreviewHonor(null)}
+          />
+        </Suspense>
       </div>
     );
   }
@@ -648,8 +1220,9 @@ export default function App() {
   return (
     <div
       data-ambient={ambientMode}
-      className="min-h-[100dvh] obsidian-canvas text-[var(--ink)] flex flex-col md:pl-[224px]"
+      className="min-h-[100dvh] obsidian-canvas text-[var(--ink)] flex flex-col md:pl-[236px]"
     >
+      <div className="ambient-drift-layer" aria-hidden="true" />
       <div className="obsidian-grain" aria-hidden="true" />
 
       <Navigation
@@ -658,8 +1231,16 @@ export default function App() {
         localHour={localHour}
         phaseInfo={phaseInfo}
         monkModeActive={isMonkActive}
+        user={auth.user}
+        role={auth.role}
+        syncStatus={syncStatus}
+        coins={progression.coins}
+        level={progression.level}
         onSelectTab={handleSelectTab}
         onToggleMonkMode={handleToggleMonkMode}
+        onOpenAssistant={() => setAssistantOpen(true)}
+        onSignInGoogle={() => void auth.signInWithGoogle()}
+        onSignOut={() => void handleSignOut()}
       />
 
       {/* Single reusable All-Tasks-Cleared 3D swing-down toast */}
@@ -670,105 +1251,199 @@ export default function App() {
           aria-live="polite"
           data-testid="all-cleared-toast"
           style={{ top: 'calc(env(safe-area-inset-top, 0px) + 64px)' }}
-          className="fixed left-1/2 md:left-[calc(50%+112px)] z-40 pointer-events-none animate-toast-3d px-4 py-2 rounded-full border border-[var(--sage-border)] bg-[var(--surface)] text-[var(--sage)] text-[13px] font-semibold shadow-[var(--shadow-card)] whitespace-nowrap"
+          className="fixed left-1/2 md:left-[calc(50%+118px)] z-40 pointer-events-none animate-toast-3d px-4 py-2 rounded-full border border-[var(--sage-border)] bg-[var(--surface)] text-[var(--sage)] text-[13px] font-semibold shadow-[var(--shadow-card)] whitespace-nowrap"
         >
           Goal met — live offline.
         </div>
       )}
 
+      {/* Subtle Reward Feedback Toast (Elo / XP / Coins / Freeze / System Import) */}
+      {rewardToast && !allClearedToast && (
+        <div
+          key={rewardToast.key}
+          role="status"
+          aria-live="polite"
+          data-testid="reward-toast"
+          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 64px)' }}
+          className="fixed left-1/2 md:left-[calc(50%+118px)] z-40 pointer-events-none animate-toast-3d px-4 py-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--ink)] text-[12.5px] font-semibold shadow-[var(--shadow-card)] num whitespace-nowrap"
+        >
+          {rewardToast.text}
+        </div>
+      )}
+
       <main
-        className={`relative z-[1] isolate flex-1 mx-auto w-full max-w-4xl px-4 sm:px-6 pt-4 pb-28 md:py-7 ${
+        className={`relative z-[1] isolate flex-1 mx-auto w-full max-w-3xl px-4 sm:px-6 pt-4 pb-28 md:py-7 ${
           isMonkActive ? 'monk-desaturate' : ''
         }`}
       >
-        {route.tab === 'today' && (
-          <TodayView
-            state={state}
-            habitMap={habitMap}
-            localHour={localHour}
-            habitTapSeqs={habitTapSeqs}
-            challengeTapSeq={challengeTapSeq}
-            scoreActionSeq={scoreActionSeq}
-            firstHabitPulseSeq={firstHabitPulseSeq}
-            onToggleHabit={handleToggleHabit}
-            onRollChallenge={handleRollChallenge}
-            onToggleChallenge={handleToggleChallenge}
-            onOpenManageHabits={handleOpenManageHabits}
-            onLaunchFocus={() => handleSelectTab('focus')}
-            onOpenIntercept={handleOpenInterceptor}
-            onToggleBookend={handleToggleBookend}
-            onSaveMorningRitual={handleSaveMorningRitual}
-            onAddShipLog={handleAddShipLog}
-            onChangeConsumerMinutes={handleChangeConsumerMinutes}
-            onAddFailureResume={handleAddFailureResume}
-            onCompleteShutdown={handleCompleteShutdown}
-          />
-        )}
+        <ViewErrorBoundary resetKey={`${route.tab}-${route.isHonor}-${route.isIntercept}`}>
+        <Suspense fallback={<ViewFallback />}>
+          {route.tab === 'today' && (
+            <TodayView
+              state={state}
+              habitMap={habitMap}
+              localHour={localHour}
+              phaseInfo={phaseInfo}
+              role={auth.role}
+              onSignIn={() => void auth.signInWithGoogle()}
+              challengeTapSeq={challengeTapSeq}
+              scoreActionSeq={scoreActionSeq}
+              firstHabitPulseSeq={firstHabitPulseSeq}
+              onCompleteHabitSession={handleCompleteHabitSession}
+              onImportSystem={handleImportSystem}
+              onAddCustomHabit={handleAddCustomHabit}
+              onRollChallenge={handleRollChallenge}
+              onToggleChallenge={handleToggleChallenge}
+              onOpenManageHabits={handleOpenManageHabits}
+              onOpenGuardrails={() => handleSelectTab('guardrails')}
+              onLaunchFocus={() => handleSelectTab('focus')}
+              onOpenIntercept={handleOpenInterceptor}
+              onToggleBookend={handleToggleBookend}
+              onSaveMorningRitual={handleSaveMorningRitual}
+              onAddShipLog={handleAddShipLog}
+              onChangeConsumerMinutes={handleChangeConsumerMinutes}
+              onAddFailureResume={handleAddFailureResume}
+              onCompleteShutdown={handleCompleteShutdown}
+              onRateMicroSuck={handleRateMicroSuck}
+            />
+          )}
 
-        {route.tab === 'focus' && (
-          <FocusView
-            sessions={state.focusSessions}
-            onCompleteSession={handleCompleteFocusSession}
-            onUpdateResumeNote={handleUpdateFocusResumeNote}
-          />
-        )}
+          {route.tab === 'focus' && (
+            <FocusView
+              sessions={state.focusSessions}
+              role={auth.role}
+              onSignIn={() => void auth.signInWithGoogle()}
+              onCompleteSession={handleCompleteFocusSession}
+              onUpdateResumeNote={handleUpdateFocusResumeNote}
+            />
+          )}
 
-        {route.tab === 'sos' && (
-          <UrgeSosView
-            logs={state.urgeLogs}
-            initialTrigger={sosInitialTrigger}
-            onLogUrge={handleLogUrge}
-            onGoToFocus={() => handleSelectTab('focus')}
-            onOpenInterceptor={handleOpenInterceptor}
-          />
-        )}
+          {route.tab === 'sos' && (
+            <UrgeSosView
+              logs={state.urgeLogs}
+              todayDate={state.today.date}
+              initialTrigger={sosInitialTrigger}
+              onLogUrge={handleLogUrge}
+              onGoToFocus={() => handleSelectTab('focus')}
+              onOpenInterceptor={handleOpenInterceptor}
+            />
+          )}
 
-        {route.tab === 'voice' && (
-          <VoiceJournalView
-            notes={state.voiceNotes}
-            onAddNote={handleAddVoiceNote}
-            onDeleteNote={handleDeleteVoiceNote}
-          />
-        )}
+          {route.tab === 'voice' && (
+            <VoiceJournalView
+              notes={state.voiceNotes}
+              userId={auth.user?.id ?? null}
+              role={auth.role}
+              onSignIn={() => void auth.signInWithGoogle()}
+              onAddNote={handleAddVoiceNote}
+              onDeleteNote={handleDeleteVoiceNote}
+            />
+          )}
 
-        {route.tab === 'progress' && (
-          <ProgressView
-            state={state}
-            habitMap={habitMap}
-            onSwapHabit={handleSwapHabit}
-            onAddHabit={handleAddHabit}
-            onRemoveHabit={handleRemoveHabit}
-          />
-        )}
+          {route.tab === 'progress' && (
+            <ProgressView
+              state={state}
+              habitMap={habitMap}
+              role={auth.role}
+              onSignIn={() => void auth.signInWithGoogle()}
+              onSwapHabit={handleSwapHabit}
+              onAddHabit={handleAddHabit}
+              onRemoveHabit={handleRemoveHabit}
+              onApplyHabitPack={handleApplyHabitPack}
+            />
+          )}
 
-        {route.tab === 'profile' && (
-          <ProfileView
-            state={state}
-            displayedHonor={displayedHonor}
-            isPreviewingHonor={previewHonor !== null}
-            phaseInfo={phaseInfo}
-            onOpenHonorPage={() => navigate({ tab: 'profile', isHonor: true, isIntercept: false })}
-            onEditPlan={handleOpenManageHabits}
-          />
-        )}
+          {route.tab === 'guardrails' && (
+            <GuardrailsView
+              state={state}
+              habitMap={habitMap}
+              role={auth.role}
+              onSignIn={() => void auth.signInWithGoogle()}
+              onUpdateAkrasia={handleUpdateAkrasia}
+              onUpdateInnMode={handleUpdateInnMode}
+              onRateMicroSuck={handleRateMicroSuck}
+              onOpenManageHabits={handleOpenManageHabits}
+            />
+          )}
 
-        {route.tab === 'settings' && (
-          <SettingsView
-            state={state}
-            phaseInfo={phaseInfo}
-            previewHonor={previewHonor}
-            onChangePreviewHonor={setPreviewHonor}
-            onUpdateCircadian={handleUpdateCircadian}
-            onToggleMonkMode={handleToggleMonkMode}
-            onRerunOnboarding={handleRerunOnboarding}
-            onReplaceCatalog={handleReplaceCatalog}
-            onImportState={handleImportState}
-            onSimulateRollover={handleSimulateRollover}
-            onToggleLateNightSignup={handleToggleLateNightSignup}
-            onResetAll={handleResetAll}
-          />
-        )}
+          {route.tab === 'missions' && (
+            <MissionsView
+              state={state}
+              role={auth.role}
+              displayName={auth.user?.displayName ?? 'You'}
+              onClaimMission={handleClaimMission}
+              onPurchaseItem={handlePurchaseItem}
+              onToggleLeaderboardOptIn={handleToggleLeaderboardOptIn}
+            />
+          )}
+
+          {route.tab === 'profile' && (
+            <ProfileView
+              state={state}
+              displayedHonor={displayedHonor}
+              isPreviewingHonor={previewHonor !== null}
+              phaseInfo={phaseInfo}
+              user={auth.user}
+              role={auth.role}
+              syncStatus={syncStatus}
+              onSignIn={() => void auth.signInWithGoogle()}
+              onOpenDeepCalibration={() => setDeepCalOpen(true)}
+              onOpenHonorPage={() => navigate({ tab: 'profile', isHonor: true, isIntercept: false })}
+              onEditPlan={handleOpenManageHabits}
+            />
+          )}
+
+          {route.tab === 'settings' && (
+            <SettingsView
+              state={state}
+              phaseInfo={phaseInfo}
+              previewHonor={previewHonor}
+              user={auth.user}
+              role={auth.role}
+              syncStatus={syncStatus}
+              syncError={syncError}
+              onSyncNow={() => void handleSyncNow()}
+              onSignIn={() => void auth.signInWithGoogle()}
+              onSignOut={() => void handleSignOut()}
+              onChangePreviewHonor={setPreviewHonor}
+              onUpdateCircadian={handleUpdateCircadian}
+              onToggleMonkMode={handleToggleMonkMode}
+              onRerunOnboarding={handleRerunOnboarding}
+              onOpenDeepCalibration={() => setDeepCalOpen(true)}
+              onReplaceCatalog={handleReplaceCatalog}
+              onImportState={handleImportState}
+              onSimulateRollover={handleSimulateRollover}
+              onToggleLateNightSignup={handleToggleLateNightSignup}
+              onResetAll={handleResetAll}
+            />
+          )}
+        </Suspense>
+        </ViewErrorBoundary>
       </main>
+
+      {deepCalOpen && (
+        <ViewErrorBoundary resetKey="deep-cal">
+          <Suspense fallback={null}>
+            <DeepCalibrationModal
+              open={deepCalOpen}
+              catalog={state.catalog}
+              initialWakeTime={state.circadian.wakeTime}
+              initialBedTime={state.circadian.bedTime}
+              initialMeta={state.onboardingMeta}
+              onApply={handleApplyDeepCalibration}
+              onClose={() => setDeepCalOpen(false)}
+            />
+          </Suspense>
+        </ViewErrorBoundary>
+      )}
+
+      {assistantOpen && (
+        <AiAssistantDrawer
+          open={assistantOpen}
+          state={state}
+          onClose={() => setAssistantOpen(false)}
+        />
+      )}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
+import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 
 interface SlotState {
   place: number; // 0 = ones, 1 = tens, 2 = hundreds, ...
@@ -38,6 +39,7 @@ export const RollingScore = memo(function RollingScore({
   className = '',
 }: RollingScoreProps) {
   const rounded = Math.max(0, Math.round(rating));
+  const reducedMotion = usePrefersReducedMotion();
   const [slots, setSlots] = useState<SlotState[]>(() =>
     buildPlaceSlots(rounded).map((s) => ({
       place: s.place,
@@ -71,10 +73,6 @@ export const RollingScore = memo(function RollingScore({
     }
 
     const nextList = buildPlaceSlots(rounded);
-    const reducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     if (!allowRoll || reducedMotion) {
       setSlots(
@@ -123,7 +121,7 @@ export const RollingScore = memo(function RollingScore({
       );
       cleanupTimerRef.current = null;
     }, 380);
-  }, [rounded, allowRoll]);
+  }, [rounded, allowRoll, reducedMotion]);
 
   return (
     <span

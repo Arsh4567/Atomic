@@ -3,18 +3,66 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>EloHabit</title>
-    <meta name="description" content="Personal Elo-based habit and consistency tracking system with Honor, Saves, Circadian Calm themes, Focus timer, and Urge SOS." />
-    <meta property="og:title" content="EloHabit" />
-    <meta property="og:description" content="Personal Elo-based habit and consistency tracking system with Honor, Saves, Circadian Calm themes, Focus timer, and Urge SOS." />
+    <title>EloHabit — Daily Habit System, Elo Rating &amp; Focus Timer</title>
+    <meta name="description" content="Build daily consistency with EloHabit: an obsidian habit system powered by Elo rating, Honor score, guided focus sessions, missions, and Urge SOS." />
+    <meta name="keywords" content="habit tracker, Elo rating habits, deep work focus timer, productivity system, circadian habits, urge surfing, streak tracker" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="author" content="EloHabit" />
+    <meta name="application-name" content="EloHabit" />
+    <meta name="theme-color" content="#060608" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="canonical" href="https://elohabit.app/" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/icon.svg" />
+
+    <!-- Open Graph -->
+    <meta property="og:site_name" content="EloHabit" />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://elohabit.app/" />
+    <meta property="og:title" content="EloHabit — Daily Habit System, Elo Rating &amp; Focus Timer" />
+    <meta property="og:description" content="Build daily consistency with an obsidian habit system powered by Elo rating, Honor score, guided focus sessions, and Urge SOS." />
+
+    <!-- Twitter / X -->
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <meta name="twitter:title" content="EloHabit — Daily Habit System, Elo Rating &amp; Focus Timer" />
+    <meta name="twitter:description" content="Build daily consistency with Elo rating, Honor score, guided focus sessions, and Urge SOS." />
+
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "EloHabit",
+        "url": "https://elohabit.app/",
+        "applicationCategory": "ProductivityApplication",
+        "operatingSystem": "Web",
+        "description": "An Elo-rated daily habit system with Honor score, guided focus timer, missions, voice journal, and Urge SOS.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "featureList": [
+          "Elo-rated daily habit system",
+          "Guided session timer with shifting ambiance",
+          "Ultradian focus blocks and offline audio synth",
+          "Missions, XP, coins, and opt-in leaderboard",
+          "Urge SOS breathing and grounding timer",
+          "Private cloud sync via Supabase"
+        ]
+      }
+    </script>
   </head>
   <body class="antialiased selection:bg-[var(--sage-soft)] selection:text-[var(--ink)]">
     <div id="root"></div>
+    <noscript>
+      <main style="max-width:640px;margin:48px auto;padding:24px;font-family:system-ui,sans-serif;color:#f2f2f5;background:#060608;">
+        <h1>EloHabit — Daily Habit System &amp; Focus Timer</h1>
+        <p>Track high-leverage daily habits with an Elo rating, Honor score, guided session timer, missions, and Urge SOS. Enable JavaScript to run the app.</p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DEFAULT_HABITS_CATALOG } from '../data/habitsCatalog';
+import { SAMPLE_TEST_HABITS as DEFAULT_HABITS_CATALOG } from '../test/fixtures/sampleHabits';
 import { addDays, createFreshState } from '../engine/eloEngine';
 import {
   addFailureResumeEntry,
@@ -143,7 +143,7 @@ test('Sacred Bookends, Morning/Shutdown rituals, Ship Log, and Failure Resume pe
   assert.equal(searchFailureResumes(state.dailyRhythms?.failureResumes ?? [], 'pillow').length, 1);
 
   state = completeShutdownRitual(state, { tomorrowInbox: 'Review PR #12' });
-  assert.equal(state.circadian.themePreference, 'dusk');
+  assert.equal(state.circadian.shutdownDuskDate, today);
   assert.equal(state.dailyRhythms?.dailyRituals[today]?.shutdownCompleted, true);
 
   // Round-trip via JSON backup / Google Drive serialization format
@@ -152,7 +152,33 @@ test('Sacred Bookends, Morning/Shutdown rituals, Ship Log, and Failure Resume pe
   assert.equal(imported.valid, true);
   assert.equal(imported.state?.today.sacredMorningDone, true);
   assert.equal(imported.state?.today.sacredEveningDone, true);
+  assert.equal(imported.state?.circadian.shutdownDuskDate, today);
   assert.equal(imported.state?.dailyRhythms?.shipLogs[0]?.summary, 'Published Phase 6 tests');
   assert.equal(imported.state?.dailyRhythms?.failureResumes[0]?.ruleUpgrade, 'Charge phone in living room after 10 PM');
   assert.equal(imported.state?.dailyRhythms?.dailyRituals[today]?.tomorrowInbox, 'Review PR #12');
+});
+
+test('switching microSuckHabitId in completeMorningRitual resets streak and graduation state', () => {
+  const today = '2026-12-23';
+  let state = createFreshState(DEFAULT_HABITS_CATALOG, today);
+  state = {
+    ...state,
+    microSuckTracker: {
+      habitId: 'H001',
+      consecutiveLowResistanceDays: 10,
+      lastRatedDate: '2026-12-22',
+      lastResistance: 1,
+      graduationPrompted: false,
+    },
+  };
+  state = completeMorningRitual(state, {
+    priorities: [],
+    microSuckHabitId: 'H002',
+    availableHours: 3,
+  });
+  assert.equal(state.microSuckTracker?.habitId, 'H002');
+  assert.equal(state.microSuckTracker?.consecutiveLowResistanceDays, 0);
+  assert.equal(state.microSuckTracker?.lastRatedDate, null);
+  assert.equal(state.microSuckTracker?.lastResistance, null);
+  assert.equal(state.microSuckTracker?.graduationPrompted, false);
 });

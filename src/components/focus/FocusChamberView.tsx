@@ -27,6 +27,7 @@ import {
   isRestlessWarmup,
   pickNextGapRestDelaySeconds,
 } from '../../services/focusService';
+import { canAccess, type AuthRole } from '../../services/permissions';
 import type {
   FocusAudioIntensity,
   FocusChamberPhase,
@@ -35,11 +36,15 @@ import type {
   FocusSoundPreset,
   FocusTierPreset,
 } from '../../types';
+import { FeatureGate } from '../ui/FeatureGate';
+import { PageHeader } from '../ui/PageHeader';
 import { FocusAudioControls } from './FocusAudioControls';
 import { NsdrDock } from './NsdrDock';
 
 interface FocusChamberViewProps {
   sessions: FocusSessionRecord[];
+  role?: AuthRole;
+  onSignIn?: () => void;
   onCompleteSession: (record: FocusSessionRecord) => void;
   onUpdateResumeNote: (sessionId: string, note: string) => void;
 }
@@ -51,9 +56,12 @@ type WakeLockSentinelLike = {
 
 export const FocusChamberView = memo(function FocusChamberView({
   sessions,
+  role = 'member',
+  onSignIn = () => {},
   onCompleteSession,
   onUpdateResumeNote,
 }: FocusChamberViewProps) {
+  const canAdvancedFocus = canAccess(role, 'focus_advanced');
   const [workspaceTab, setWorkspaceTab] = useState<'focus' | 'nsdr'>('focus');
   const [phase, setPhase] = useState<FocusChamberPhase>('setup');
   const [selectedTier, setSelectedTier] = useState<FocusTierPreset>(FOCUS_TIER_PRESETS[1]); // 25/5 Classic
@@ -124,6 +132,10 @@ export const FocusChamberView = memo(function FocusChamberView({
       const sentinel = await (
         navigator as Navigator & { wakeLock: { request: (t: string) => Promise<WakeLockSentinelLike> } }
       ).wakeLock.request('screen');
+      if (!mountedRef.current || !sprintActiveRef.current) {
+        void sentinel.release().catch(() => {});
+        return;
+      }
       wakeLockRef.current = sentinel;
       setWakeLockActive(true);
     } catch {
@@ -131,27 +143,32 @@ export const FocusChamberView = memo(function FocusChamberView({
     }
   }, []);
 
+  const mountedRef = useRef(true);
+  const sprintActiveRef = useRef(false);
+  sprintActiveRef.current = phase === 'active' && running && workspaceTab === 'focus';
+
   // Cleanup audio & wake lock on unmount
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       getFocusAudioEngine().stopSoundscape();
       void releaseWakeLock();
     };
   }, [releaseWakeLock]);
 
-  // Keep live audio engine in sync during active sprint
+  // Keep live audio engine in sync during active sprint (never override NSDR tab)
   useEffect(() => {
     const engine = getFocusAudioEngine();
+    if (workspaceTab !== 'focus') return;
     if (phase === 'active' && running && !soundMuted && soundPreset !== 'none') {
       engine.setVolume(audioVolume);
       engine.setIntensity(audioIntensity);
       if (engine.getActiveMode() !== soundPreset) {
         engine.startSoundscape(soundPreset, audioVolume, audioIntensity);
       }
-    } else if (phase !== 'active' || !running || soundMuted || soundPreset === 'none') {
-      if (workspaceTab === 'focus') {
-        engine.stopSoundscape();
-      }
+    } else {
+      engine.stopSoundscape();
     }
   }, [audioIntensity, audioVolume, phase, running, soundMuted, soundPreset, workspaceTab]);
 
@@ -214,11 +231,14 @@ export const FocusChamberView = memo(function FocusChamberView({
     }
   }, [enterActiveSprint, gazeSecondsLeft, phase]);
 
+  const remainingSecondsRef = useRef(remainingSeconds);
+  remainingSecondsRef.current = remainingSeconds;
+
   // Phase B: Active Focus Sprint clock
   useEffect(() => {
     if (phase !== 'active' || !running) return;
     if (endTimeRef.current === null) {
-      endTimeRef.current = Date.now() + remainingSeconds * 1000;
+      endTimeRef.current = Date.now() + remainingSecondsRef.current * 1000;
     }
     const id = window.setInterval(() => {
       if (endTimeRef.current === null) return;
@@ -233,7 +253,7 @@ export const FocusChamberView = memo(function FocusChamberView({
       }
     }, 250);
     return () => window.clearInterval(id);
-  }, [phase, remainingSeconds, running]);
+  }, [phase, running]);
 
   // Trigger randomized 10s Gap-Effect Micro-Rests during Phase B
   useEffect(() => {
@@ -251,13 +271,14 @@ export const FocusChamberView = memo(function FocusChamberView({
   }, [elapsedSprintSeconds, gapMode, gapRestLeft, phase, remainingSeconds, running, soundMuted]);
 
   // Countdown inside 10s micro-rest overlay
+  const gapRestActive = gapRestLeft > 0;
   useEffect(() => {
-    if (gapRestLeft <= 0) return;
+    if (!gapRestActive) return;
     const id = window.setInterval(() => {
       setGapRestLeft((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
     return () => window.clearInterval(id);
-  }, [gapRestLeft]);
+  }, [gapRestActive]);
 
   // Sprint completion transition -> Phase C Cooldown
   useEffect(() => {
@@ -383,7 +404,12 @@ export const FocusChamberView = memo(function FocusChamberView({
       const target = e.target as HTMLElement | null;
       if (
         target &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.tagName === 'BUTTON' ||
+          target.tagName === 'A' ||
+          Boolean(target.closest('[role="button"], [role="tab"], [role="radio"], [role="switch"]')))
       ) {
         return;
       }
@@ -410,56 +436,65 @@ export const FocusChamberView = memo(function FocusChamberView({
   const dashOffset = circumference * (1 - sprintProgress);
 
   return (
-    <div className="space-y-5 max-w-3xl mx-auto animate-panel-in" data-testid="focus-chamber">
-      {/* Compact top header + Focus/NSDR workspace toggle */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-        <div>
-          <h1 className="text-[21px] sm:text-[24px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
-            Focus chamber
-          </h1>
-          <p className="text-[12px] sm:text-[13px] text-[var(--ink-secondary)] mt-0.5 num">
-            Today · {portfolio.todayCompleted} blocks · {portfolio.todayMinutes}m producer
-          </p>
-        </div>
+    <div className="space-y-5 animate-panel-in" data-testid="focus-chamber">
+      <PageHeader
+        emoji="focus"
+        title="Focus"
+        active={phase === 'active' && running}
+        action={
+          <div className="flex items-center gap-2.5">
+            <span className="hidden sm:inline num text-[11.5px] font-medium px-2.5 py-1 rounded-full bg-[var(--elevated)] border border-[var(--border)] text-[var(--ink-secondary)]">
+              {portfolio.todayCompleted} blocks · {portfolio.todayMinutes}m
+            </span>
+            <div
+              className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--inset-well)] p-1 gap-0.5"
+              role="tablist"
+              aria-label="Focus workspace mode"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={workspaceTab === 'focus'}
+                onClick={() => setWorkspaceTab('focus')}
+                data-testid="workspace-tab-focus"
+                className={`min-h-[32px] px-3.5 rounded-lg text-[12px] font-medium cursor-pointer transition-ui border ${
+                  workspaceTab === 'focus'
+                    ? 'segment-active'
+                    : 'border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+                }`}
+              >
+                Focus
+              </button>
+              <button
+                type="button"
+                role="tab"
+                disabled={!canAdvancedFocus}
+                aria-selected={workspaceTab === 'nsdr'}
+                onClick={() => {
+                  if (!canAdvancedFocus) return;
+                  getFocusAudioEngine().stopSoundscape();
+                  setWorkspaceTab('nsdr');
+                }}
+                data-testid="workspace-tab-nsdr"
+                className={`min-h-[32px] px-3.5 rounded-lg text-[12px] font-medium transition-ui inline-flex items-center gap-1 border ${
+                  !canAdvancedFocus
+                    ? 'border-transparent text-[var(--ink-muted)] opacity-55 cursor-not-allowed'
+                    : workspaceTab === 'nsdr'
+                    ? 'segment-active cursor-pointer'
+                    : 'border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink)] cursor-pointer'
+                }`}
+              >
+                {!canAdvancedFocus && <Lock className="w-3 h-3" aria-hidden="true" />}
+                NSDR
+              </button>
+            </div>
+          </div>
+        }
+      />
 
-        <div
-          className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--inset-well)] p-1"
-          role="tablist"
-          aria-label="Focus workspace mode"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={workspaceTab === 'focus'}
-            onClick={() => setWorkspaceTab('focus')}
-            data-testid="workspace-tab-focus"
-            className={`min-h-[36px] px-3.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors ${
-              workspaceTab === 'focus'
-                ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
-                : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
-            }`}
-          >
-            Focus
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={workspaceTab === 'nsdr'}
-            onClick={() => {
-              getFocusAudioEngine().stopSoundscape();
-              setWorkspaceTab('nsdr');
-            }}
-            data-testid="workspace-tab-nsdr"
-            className={`min-h-[36px] px-3.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors ${
-              workspaceTab === 'nsdr'
-                ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
-                : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
-            }`}
-          >
-            NSDR
-          </button>
-        </div>
-      </div>
+      {!canAdvancedFocus && (
+        <FeatureGate permission="focus_advanced" onSignIn={onSignIn} compact />
+      )}
 
       {workspaceTab === 'nsdr' ? (
         <NsdrDock
@@ -489,29 +524,35 @@ export const FocusChamberView = memo(function FocusChamberView({
               {/* Tier Presets */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-[12px]">
-                  <span className="font-medium text-[var(--ink-secondary)]">Ultradian stamina tier</span>
+                  <span className="font-medium text-[var(--ink-secondary)]">Duration</span>
                   <span className="text-[var(--ink-muted)]">{selectedTier.subtitle}</span>
                 </div>
-                <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Focus duration tier">
+                <div className="grid grid-cols-4 gap-1 p-1 rounded-xl border border-[var(--border)] bg-[var(--inset-well)]" role="radiogroup" aria-label="Focus duration tier">
                   {FOCUS_TIER_PRESETS.map((tier) => {
                     const active = selectedTier.id === tier.id;
+                    const locked = !canAdvancedFocus && tier.focusMinutes > 25;
                     return (
                       <button
                         key={tier.id}
                         type="button"
                         role="radio"
+                        disabled={locked}
                         aria-checked={active}
                         onClick={() => {
+                          if (locked) return;
                           setSelectedTier(tier);
                           setRemainingSeconds(tier.focusMinutes * 60);
                         }}
                         data-testid={`tier-${tier.id}`}
-                        className={`num min-h-[44px] rounded-xl border text-[13px] font-semibold cursor-pointer transition-colors ${
-                          active
-                            ? 'bg-[var(--btn-primary-bg)] border-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)]'
-                            : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+                        className={`num min-h-[40px] rounded-lg border text-[13px] font-semibold transition-ui inline-flex items-center justify-center gap-1 ${
+                          locked
+                            ? 'border-transparent text-[var(--ink-muted)] opacity-45 cursor-not-allowed'
+                            : active
+                            ? 'segment-active text-[var(--sage)] cursor-pointer'
+                            : 'border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink)] cursor-pointer'
                         }`}
                       >
+                        {locked && <Lock className="w-3 h-3" aria-hidden="true" />}
                         {tier.label}
                       </button>
                     );
@@ -525,14 +566,14 @@ export const FocusChamberView = memo(function FocusChamberView({
                   htmlFor="focus-intention-input"
                   className="block text-[12px] font-medium text-[var(--ink-secondary)]"
                 >
-                  What single observable outcome will you finish?
+                  Target outcome
                 </label>
                 <input
                   id="focus-intention-input"
                   type="text"
                   value={intention}
                   onChange={(e) => setIntention(e.target.value)}
-                  placeholder="e.g., Draft section 2 & pass unit tests"
+                  placeholder="What will you finish?"
                   className="calm-input w-full min-h-[46px] rounded-xl px-3.5 text-[14px]"
                 />
                 {lastResumeNote && !intention && (
@@ -541,7 +582,7 @@ export const FocusChamberView = memo(function FocusChamberView({
                     onClick={() => setIntention(lastResumeNote)}
                     className="text-[11px] text-[var(--sage)] font-medium cursor-pointer hover:underline text-left"
                   >
-                    Resume last note: &ldquo;{lastResumeNote}&rdquo;
+                    Resume: &ldquo;{lastResumeNote}&rdquo;
                   </button>
                 )}
               </div>
@@ -551,13 +592,10 @@ export const FocusChamberView = memo(function FocusChamberView({
                 type="button"
                 onClick={handleStartFromSetup}
                 data-testid="focus-start-btn"
-                className="calm-btn-primary w-full min-h-[50px] px-6 rounded-xl text-[14px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                className="btn-shimmer calm-btn-primary w-full min-h-[48px] px-6 rounded-xl text-[14px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Play className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
-                <span>
-                  Start {selectedTier.focusMinutes}m focus
-                  {gazeLockEnabled ? ' (30s gaze lock)' : ''}
-                </span>
+                <span>Start {selectedTier.focusMinutes}m</span>
               </button>
 
               {/* Web Audio Soundscape Controls */}
@@ -576,35 +614,45 @@ export const FocusChamberView = memo(function FocusChamberView({
                   type="button"
                   aria-pressed={gazeLockEnabled}
                   onClick={() => setGazeLockEnabled((v) => !v)}
-                  className={`min-h-[46px] px-3.5 rounded-xl border text-left flex items-center justify-between gap-2 text-[12px] cursor-pointer transition-colors ${
+                  className={`min-h-[44px] px-3.5 rounded-xl border text-left flex items-center justify-between gap-2 text-[12px] cursor-pointer transition-ui ${
                     gazeLockEnabled
                       ? 'border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--ink)]'
-                      : 'border-[var(--border)] bg-[var(--inset-well)] text-[var(--ink-secondary)]'
+                      : 'border-[var(--border)] bg-[var(--inset-well)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)]'
                   }`}
                 >
                   <span className="flex items-center gap-2 font-medium">
-                    <Eye className="w-4 h-4 text-[var(--sage)] shrink-0" aria-hidden="true" />
-                    30s Visual Gaze Lock
+                    <Eye className={`w-4 h-4 shrink-0 ${gazeLockEnabled ? 'text-[var(--sage)]' : 'text-[var(--ink-muted)]'}`} aria-hidden="true" />
+                    Gaze lock (30s)
                   </span>
-                  <span className="text-[11px] font-semibold">{gazeLockEnabled ? 'On' : 'Off'}</span>
+                  <span className={`text-[11px] font-semibold ${gazeLockEnabled ? 'text-[var(--sage)]' : 'text-[var(--ink-muted)]'}`}>
+                    {gazeLockEnabled ? 'On' : 'Off'}
+                  </span>
                 </button>
 
                 <button
                   type="button"
-                  aria-pressed={strictMode}
-                  onClick={() => setStrictMode((v) => !v)}
+                  disabled={!canAdvancedFocus}
+                  aria-pressed={strictMode && canAdvancedFocus}
+                  onClick={() => {
+                    if (!canAdvancedFocus) return;
+                    setStrictMode((v) => !v);
+                  }}
                   data-testid="strict-mode-toggle"
-                  className={`min-h-[46px] px-3.5 rounded-xl border text-left flex items-center justify-between gap-2 text-[12px] cursor-pointer transition-colors ${
-                    strictMode
-                      ? 'border-[var(--amber-border)] bg-[var(--amber-soft)] text-[var(--ink)]'
-                      : 'border-[var(--border)] bg-[var(--inset-well)] text-[var(--ink-secondary)]'
+                  className={`min-h-[44px] px-3.5 rounded-xl border text-left flex items-center justify-between gap-2 text-[12px] transition-ui ${
+                    !canAdvancedFocus
+                      ? 'border-[var(--border)] bg-[var(--inset-well)] text-[var(--ink-muted)] opacity-60 cursor-not-allowed'
+                      : strictMode
+                      ? 'border-[var(--amber-border)] bg-[var(--amber-soft)] text-[var(--ink)] cursor-pointer'
+                      : 'border-[var(--border)] bg-[var(--inset-well)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] cursor-pointer'
                   }`}
                 >
                   <span className="flex items-center gap-2 font-medium">
-                    <Lock className="w-4 h-4 text-[var(--amber)] shrink-0" aria-hidden="true" />
-                    Strict Deep Focus
+                    <Lock className={`w-4 h-4 shrink-0 ${strictMode && canAdvancedFocus ? 'text-[var(--amber)]' : 'text-[var(--ink-muted)]'}`} aria-hidden="true" />
+                    Strict mode
                   </span>
-                  <span className="text-[11px] font-semibold">{strictMode ? 'On' : 'Off'}</span>
+                  <span className={`text-[11px] font-semibold ${strictMode && canAdvancedFocus ? 'text-[var(--amber)]' : 'text-[var(--ink-muted)]'}`}>
+                    {!canAdvancedFocus ? 'Sign in' : strictMode ? 'On' : 'Off'}
+                  </span>
                 </button>
               </div>
 
@@ -612,8 +660,7 @@ export const FocusChamberView = memo(function FocusChamberView({
                 <p className="text-[11px] text-[var(--ink-secondary)] flex items-start gap-1.5 leading-snug">
                   <AlertTriangle className="w-3.5 h-3.5 text-[var(--amber)] shrink-0 mt-0.5" aria-hidden="true" />
                   <span>
-                    Quitting early in Strict mode logs a Lock Bypass ({LOCK_BYPASS_CHEAT_ELO} Elo,{' '}
-                    {LOCK_BYPASS_CHEAT_HONOR} Honor) and leaves a permanent weathered mark in your portfolio.
+                    Early exit penalty: {LOCK_BYPASS_CHEAT_ELO} Elo, {LOCK_BYPASS_CHEAT_HONOR} Honor.
                   </span>
                 </p>
               )}
@@ -621,7 +668,7 @@ export const FocusChamberView = memo(function FocusChamberView({
               {/* Gap-Effect Random Micro-Rests selector */}
               <div className="space-y-1.5">
                 <span className="block text-[12px] font-medium text-[var(--ink-secondary)]">
-                  Random 10s gap-effect micro-rests
+                  Micro-rests
                 </span>
                 <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Gap rest cadence">
                   {([

@@ -1,0 +1,214 @@
+/* ============================================================================
+   EloHabit — Dedicated GPU-Only Micro-Animations for Custom 3D Obsidian Emojis
+   Every emoji has its own distinct, calm physics-matched motion.
+   Strictly honors prefers-reduced-motion.
+   ============================================================================ */
+
+.app-emoji {
+  display: inline-block;
+  object-fit: contain;
+  user-select: none;
+  pointer-events: none;
+  vertical-align: middle;
+  transform-origin: center center;
+  will-change: transform, filter;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55));
+}
+
+/* 1. System Core Cube — calm 3D levitation + emerald inner glow breathe */
+@keyframes emojiSystemFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: drop-shadow(0 2px 8px rgba(52, 211, 153, 0.22));
+  }
+  50% {
+    transform: translate3d(0, -3px, 0) scale(1.03);
+    filter: drop-shadow(0 6px 14px rgba(52, 211, 153, 0.38));
+  }
+}
+.emoji-anim-system {
+  animation: emojiSystemFloat 4.2s ease-in-out infinite;
+}
+
+/* 2. Streak Flame — subtle living warm-gold ember pulse */
+@keyframes emojiStreakFlicker {
+  0%, 100% {
+    transform: scale3d(1, 1, 1) rotate(-1deg);
+    filter: drop-shadow(0 2px 8px rgba(245, 183, 79, 0.28));
+  }
+  45% {
+    transform: scale3d(1.05, 1.07, 1) rotate(1.5deg);
+    filter: drop-shadow(0 3px 12px rgba(245, 183, 79, 0.45));
+  }
+  70% {
+    transform: scale3d(0.98, 1.02, 1) rotate(-0.5deg);
+    filter: drop-shadow(0 2px 9px rgba(245, 183, 79, 0.34));
+  }
+}
+.emoji-anim-streak {
+  animation: emojiStreakFlicker 2.8s ease-in-out infinite;
+}
+
+/* 3. Focus Aperture Orb — slow continuous precision spin */
+@keyframes emojiFocusSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.emoji-anim-focus {
+  animation: emojiFocusSpin 18s linear infinite;
+  filter: drop-shadow(0 2px 8px rgba(52, 211, 153, 0.22));
+}
+.emoji-anim-focus.is-active {
+  animation-duration: 7s;
+  filter: drop-shadow(0 2px 12px rgba(52, 211, 153, 0.42));
+}
+
+/* 4. Urge SOS Shield — calm 4s physiological-sigh breath ring */
+@keyframes emojiSosBreath {
+  0%, 100% {
+    transform: scale3d(1, 1, 1);
+    filter: drop-shadow(0 2px 8px rgba(242, 116, 94, 0.22));
+  }
+  40% {
+    transform: scale3d(1.06, 1.06, 1);
+    filter: drop-shadow(0 3px 14px rgba(242, 116, 94, 0.42));
+  }
+}
+.emoji-anim-sos {
+  animation: emojiSosBreath 4.6s ease-in-out infinite;
+}
+
+/* 5. Voice Mic — subtle float + active recording pulse */
+@keyframes emojiVoiceHover {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(-2deg); }
+  50% { transform: translate3d(0, -2.5px, 0) rotate(2deg); }
+}
+@keyframes emojiVoiceRec {
+  0%, 100% {
+    transform: scale3d(1, 1, 1);
+    filter: drop-shadow(0 0 10px rgba(242, 116, 94, 0.5));
+  }
+  50% {
+    transform: scale3d(1.08, 1.08, 1);
+    filter: drop-shadow(0 0 16px rgba(242, 116, 94, 0.72));
+  }
+}
+.emoji-anim-voice {
+  animation: emojiVoiceHover 4s ease-in-out infinite;
+}
+.emoji-anim-voice.is-active {
+  animation: emojiVoiceRec 1.4s ease-in-out infinite;
+}
+
+/* 6. Missions Trophy — architectural sheen & celebratory lift */
+@keyframes emojiTrophyGlow {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+    filter: drop-shadow(0 2px 8px rgba(245, 183, 79, 0.2));
+  }
+  50% {
+    transform: translate3d(0, -2.5px, 0) scale(1.03);
+    filter: drop-shadow(0 5px 14px rgba(245, 183, 79, 0.36));
+  }
+}
+.emoji-anim-missions {
+  animation: emojiTrophyGlow 4.8s ease-in-out infinite;
+}
+
+/* 7. AI Assistant Orb — smooth figure-eight drift + shimmer when thinking */
+@keyframes emojiAiOrbit {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    filter: drop-shadow(0 2px 8px rgba(52, 211, 153, 0.2));
+  }
+  25% {
+    transform: translate3d(1.5px, -2px, 0) rotate(4deg);
+  }
+  50% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    filter: drop-shadow(0 4px 12px rgba(255, 255, 255, 0.25));
+  }
+  75% {
+    transform: translate3d(-1.5px, -2px, 0) rotate(-4deg);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    filter: drop-shadow(0 2px 8px rgba(52, 211, 153, 0.2));
+  }
+}
+.emoji-anim-ai {
+  animation: emojiAiOrbit 5.2s ease-in-out infinite;
+}
+.emoji-anim-ai.is-active {
+  animation-duration: 1.8s;
+}
+
+/* 8. Monk Eclipse — smooth 180° eclipse rotation when active */
+.emoji-anim-monk {
+  transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1), filter 400ms ease;
+}
+.emoji-anim-monk.is-active {
+  transform: rotate(180deg);
+  filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.28));
+}
+
+/* 9. Coin Token — subtle Y-axis metallic glint rock / flip */
+@keyframes emojiCoinRock {
+  0%, 100% {
+    transform: perspective(360px) rotateY(-12deg);
+    filter: drop-shadow(0 2px 6px rgba(245, 183, 79, 0.26));
+  }
+  50% {
+    transform: perspective(360px) rotateY(14deg);
+    filter: drop-shadow(0 3px 10px rgba(245, 183, 79, 0.42));
+  }
+}
+.emoji-anim-coin {
+  animation: emojiCoinRock 4s ease-in-out infinite;
+}
+
+/* 10. XP Crystal Gem — buoyant float + crisp emerald sparkle */
+@keyframes emojiXpBob {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: drop-shadow(0 2px 8px rgba(52, 211, 153, 0.26));
+  }
+  50% {
+    transform: translate3d(0, -3px, 0) scale(1.04);
+    filter: drop-shadow(0 5px 14px rgba(52, 211, 153, 0.44));
+  }
+}
+.emoji-anim-xp {
+  animation: emojiXpBob 3.4s ease-in-out infinite;
+}
+
+/* Interactive hover boost on parent buttons/cards */
+button:hover .app-emoji,
+a:hover .app-emoji {
+  transform: scale(1.08);
+}
+
+/* Small nav-size calm mode (disables aggressive idle motion in dense lists) */
+.emoji-compact {
+  animation-duration: 6s;
+}
+.emoji-static {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-emoji,
+  .emoji-anim-system,
+  .emoji-anim-streak,
+  .emoji-anim-focus,
+  .emoji-anim-sos,
+  .emoji-anim-voice,
+  .emoji-anim-missions,
+  .emoji-anim-ai,
+  .emoji-anim-monk,
+  .emoji-anim-coin,
+  .emoji-anim-xp {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -152,11 +152,11 @@ export function parseInterceptQueryParams(
   search: string,
   hash = ''
 ): ParsedInterceptParams {
-  let effectiveSearch = search;
-  if (!effectiveSearch && hash.includes('?')) {
-    effectiveSearch = hash.slice(hash.indexOf('?'));
-  }
-  const params = new URLSearchParams(effectiveSearch.startsWith('?') ? effectiveSearch : `?${effectiveSearch}`);
+  const searchParams = new URLSearchParams(search.startsWith('?') ? search : `?${search}`);
+  const hashQuery = hash.includes('?') ? hash.slice(hash.indexOf('?')) : '';
+  const hashParams = new URLSearchParams(hashQuery);
+  const hasAppInSearch = Boolean(searchParams.get('app') ?? searchParams.get('target'));
+  const params = hasAppInSearch || !hashQuery ? searchParams : hashParams;
   const rawApp = (params.get('app') ?? params.get('target') ?? '').trim();
   const rawSource = (params.get('source') ?? 'app').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
   const modeParam = (params.get('mode') ?? '').trim().toLowerCase();
@@ -213,7 +213,10 @@ export function computeEscalatedPauseSeconds(
   forceFull60 = false
 ): number {
   if (forceFull60) return FULL_COGNITIVE_PAUSE_SECONDS;
-  const safeBase = Math.max(15, Math.min(MAX_ESCALATED_PAUSE_SECONDS, Math.round(basePauseSeconds)));
+  const rawBase = Number.isFinite(basePauseSeconds)
+    ? basePauseSeconds
+    : DEFAULT_URGE_SETTINGS.basePauseSeconds;
+  const safeBase = Math.max(15, Math.min(MAX_ESCALATED_PAUSE_SECONDS, Math.round(rawBase)));
   const attemptsToday = countTodayAppAttempts(events, targetApp, dateKey);
   const escalated = safeBase + attemptsToday * ESCALATION_STEP_SECONDS;
   return Math.min(MAX_ESCALATED_PAUSE_SECONDS, escalated);
@@ -576,21 +579,28 @@ export function loadActiveReInterventionReminder(nowMs: number = Date.now()): Re
     const raw = storage.getItem(URGE_REMINDER_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<ReInterventionReminder>;
-    if (!parsed.app || !parsed.remindAt || !parsed.durationMinutes) return null;
+    if (
+      typeof parsed.app !== 'string' ||
+      !parsed.app.trim() ||
+      typeof parsed.remindAt !== 'string' ||
+      typeof parsed.durationMinutes !== 'number'
+    ) {
+      return null;
+    }
     const exp = new Date(parsed.remindAt).getTime();
     if (Number.isNaN(exp) || exp + 30 * 60_000 < nowMs) {
       storage.removeItem(URGE_REMINDER_STORAGE_KEY);
       return null;
     }
     return {
-      app: String(parsed.app),
+      app: parsed.app.slice(0, 64),
       durationMinutes:
         parsed.durationMinutes === 5 || parsed.durationMinutes === 10 || parsed.durationMinutes === 15
           ? parsed.durationMinutes
           : 10,
       startedAt: typeof parsed.startedAt === 'string' ? parsed.startedAt : new Date().toISOString(),
-      remindAt: String(parsed.remindAt),
-      trigger: typeof parsed.trigger === 'string' ? parsed.trigger : 'Autopilot Habit',
+      remindAt: parsed.remindAt,
+      trigger: typeof parsed.trigger === 'string' ? parsed.trigger.slice(0, 80) : 'Autopilot Habit',
     };
   } catch {
     return null;

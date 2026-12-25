@@ -22,6 +22,16 @@ export const GroundingAndVent = memo(function GroundingAndVent({
   const [clearedNotice, setClearedNotice] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(Math.max(15, totalSeconds));
   const completedRef = useRef(false);
+  const clearTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (clearTimerRef.current !== null) {
+        window.clearTimeout(clearTimerRef.current);
+        clearTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     setSecondsLeft(Math.max(15, totalSeconds));
@@ -54,7 +64,11 @@ export const GroundingAndVent = memo(function GroundingAndVent({
       completedRef.current = true;
       onComplete();
     }
-    window.setTimeout(() => setClearedNotice(false), 3000);
+    if (clearTimerRef.current !== null) window.clearTimeout(clearTimerRef.current);
+    clearTimerRef.current = window.setTimeout(() => {
+      setClearedNotice(false);
+      clearTimerRef.current = null;
+    }, 3000);
   };
 
   return (
@@ -134,8 +148,9 @@ export const GroundingAndVent = memo(function GroundingAndVent({
             value={ventText}
             onChange={(e) => setVentText(e.target.value)}
             rows={4}
+            aria-label="Private vent pad"
             placeholder="Unload whatever feels heavy right now. This stays only in memory and wipes clean when you release it."
-            className="w-full p-3.5 rounded-xl border border-[var(--border)] bg-[var(--inset-well)] text-[14px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] resize-none focus:outline-none focus:border-[var(--sage)]"
+            className="calm-input w-full p-3.5 rounded-xl text-[14px] resize-none"
           />
           <div className="flex items-center justify-between gap-3">
             <span className="text-[12px] text-[var(--ink-muted)]">

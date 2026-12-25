@@ -1,7 +1,8 @@
-import React, { memo, useDeferredValue, useMemo, useState } from 'react';
-import { ArrowLeftRight, Plus, Search, Trash2, X } from 'lucide-react';
-import { HABIT_PILLARS } from '../data/habitsCatalog';
-import { addDays, formatEloDisplay } from '../engine/eloEngine';
+import React, { memo, useDeferredValue, useId, useMemo, useState } from 'react';
+import { ArrowLeftRight, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
+import { CURATED_HABIT_PACKS, HABIT_PILLARS } from '../data/habitsCatalog';
+import { addDays, formatEloDisplay, MAX_ACTIVE_HABITS } from '../engine/eloEngine';
+import { canAccess, GUEST_MAX_ACTIVE_HABITS, type AuthRole } from '../services/permissions';
 import type {
   DayHistoryEntry,
   EloHistoryPoint,
@@ -11,13 +12,18 @@ import type {
   UserState,
 } from '../types';
 import { formatCompactTime, formatDifficultyLabel, PillarBadge, WindowBadge } from './habitVisuals';
+import { FeatureGate } from './ui/FeatureGate';
+import { PageHeader } from './ui/PageHeader';
 
 interface ProgressViewProps {
   state: UserState;
   habitMap: Map<string, Habit>;
+  role?: AuthRole;
+  onSignIn?: () => void;
   onSwapHabit: (oldId: string, newId: string) => void;
   onAddHabit: (habitId: string) => void;
   onRemoveHabit: (habitId: string) => void;
+  onApplyHabitPack?: (habitIds: string[]) => void;
 }
 
 const EloChart = memo(function EloChart({
@@ -28,6 +34,7 @@ const EloChart = memo(function EloChart({
   currentElo: number;
 }) {
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
+  const gradId = `calmAreaFill_${useId().replace(/:/g, '')}`;
 
   const chart = useMemo(() => {
     const combined: { date: string; elo: number; delta: number }[] = [];
@@ -100,6 +107,29 @@ const EloChart = memo(function EloChart({
     setActiveIdx(closest);
   }
 
+  function handleKeyDown(e: React.KeyboardEvent<SVGSVGElement>) {
+    if (chart.coords.length === 0) return;
+    if (e.key === 'Escape') {
+      setActiveIdx(null);
+      return;
+    }
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      setActiveIdx((cur) => (cur === null ? 0 : Math.min(chart.coords.length - 1, cur + 1)));
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      setActiveIdx((cur) =>
+        cur === null ? chart.coords.length - 1 : Math.max(0, cur - 1)
+      );
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      setActiveIdx(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      setActiveIdx(chart.coords.length - 1);
+    }
+  }
+
   const activePoint =
     activeIdx !== null && chart.coords[activeIdx] ? chart.coords[activeIdx] : null;
   const lastCoord = chart.coords[chart.coords.length - 1];
@@ -128,15 +158,18 @@ const EloChart = memo(function EloChart({
 
       <svg
         viewBox={`0 0 ${chart.width} ${chart.height}`}
-        className="w-full h-auto block touch-pan-y select-none"
+        tabIndex={0}
+        className="w-full h-auto block touch-pan-y select-none rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sage)]"
         role="img"
-        aria-label={`Rating history chart ranging from ${chart.rawMin} to ${chart.rawMax}`}
+        aria-label={`Rating history chart ranging from ${chart.rawMin} to ${chart.rawMax}. Use left and right arrow keys to inspect points.`}
         onPointerMove={handlePointerMove}
         onPointerDown={handlePointerMove}
         onPointerLeave={() => setActiveIdx(null)}
+        onKeyDown={handleKeyDown}
+        onBlur={() => setActiveIdx(null)}
       >
         <defs>
-          <linearGradient id="calmAreaFill" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="var(--sage)" stopOpacity="0.26" />
             <stop offset="100%" stopColor="var(--sage)" stopOpacity="0.01" />
           </linearGradient>
@@ -165,7 +198,7 @@ const EloChart = memo(function EloChart({
                 textAnchor="end"
                 fill="var(--ink-muted)"
                 fontSize="11"
-                fontFamily="JetBrains Mono, monospace"
+                fontFamily="var(--font-mono)"
               >
                 {t}
               </text>
@@ -175,7 +208,7 @@ const EloChart = memo(function EloChart({
 
         {chart.coords.length > 1 && (
           <>
-            <path d={chart.areaD} fill="url(#calmAreaFill)" />
+            <path d={chart.areaD} fill={`url(#${gradId})`} />
             <path
               d={chart.lineD}
               fill="none"
@@ -231,7 +264,7 @@ const EloChart = memo(function EloChart({
           y={chart.height - 6}
           fill="var(--ink-muted)"
           fontSize="11"
-          fontFamily="JetBrains Mono, monospace"
+          fontFamily="var(--font-mono)"
         >
           {firstCoord?.date}
         </text>
@@ -241,7 +274,7 @@ const EloChart = memo(function EloChart({
           textAnchor="end"
           fill="var(--ink-muted)"
           fontSize="11"
-          fontFamily="JetBrains Mono, monospace"
+          fontFamily="var(--font-mono)"
         >
           {lastCoord?.date}
         </text>
@@ -331,19 +364,21 @@ const HeatmapGrid = memo(function HeatmapGrid({
             const isSelected = selectedDay?.date === date;
 
             return (
-              <button
-                key={date}
-                type="button"
-                role="listitem"
-                title={label}
-                aria-label={label}
-                onClick={() => setSelectedDay({ date, label })}
-                onMouseEnter={() => setSelectedDay({ date, label })}
-                onMouseLeave={() => setSelectedDay(null)}
-                className={`aspect-square rounded-[6px] border transition-transform duration-150 cursor-pointer active:scale-[0.92] ${tileClass} ${
-                  isSelected ? 'ring-2 ring-[var(--ink)] scale-[1.06]' : ''
-                }`}
-              />
+              <div key={date} role="listitem">
+                <button
+                  type="button"
+                  title={label}
+                  aria-label={label}
+                  onClick={() => setSelectedDay({ date, label })}
+                  onMouseEnter={() => setSelectedDay({ date, label })}
+                  onMouseLeave={() => setSelectedDay(null)}
+                  onFocus={() => setSelectedDay({ date, label })}
+                  onBlur={() => setSelectedDay(null)}
+                  className={`w-full aspect-square rounded-[6px] border transition-transform duration-150 cursor-pointer active:scale-[0.92] block ${tileClass} ${
+                    isSelected ? 'ring-2 ring-[var(--ink)] scale-[1.06]' : ''
+                  }`}
+                />
+              </div>
             );
           })}
         </div>
@@ -431,15 +466,21 @@ const CatalogCard = memo(function CatalogCard({
 export function ProgressView({
   state,
   habitMap,
+  role = 'member',
+  onSignIn = () => {},
   onSwapHabit,
   onAddHabit,
   onRemoveHabit,
+  onApplyHabitPack = () => {},
 }: ProgressViewProps) {
   const [swappingHabitId, setSwappingHabitId] = useState<string | null>(null);
   const [pillarFilter, setPillarFilter] = useState<HabitPillar | 'All'>('All');
   const [tierFilter, setTierFilter] = useState<HabitTier | 'All'>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearch = useDeferredValue(searchQuery);
+
+  const canFullEdit = canAccess(role, 'full_plan_edit');
+  const maxAllowed = canFullEdit ? MAX_ACTIVE_HABITS : GUEST_MAX_ACTIVE_HABITS;
 
   const assignedSet = useMemo(() => new Set(state.assignedHabitIds), [state.assignedHabitIds]);
 
@@ -451,10 +492,7 @@ export function ProgressView({
     [state.assignedHabitIds, habitMap]
   );
 
-  const anchorDate =
-    state.history.length > 0
-      ? state.history[state.history.length - 1].date
-      : state.today.date;
+  const anchorDate = state.today.date;
 
   const catalogCandidates = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase();
@@ -493,14 +531,14 @@ export function ProgressView({
 
   return (
     <div className="space-y-5 animate-panel-in">
-      <div className="flex items-baseline justify-between gap-2 px-0.5">
-        <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
-          Progress &amp; Catalog
-        </h1>
-        <span className="num text-[12px] text-[var(--ink-muted)]">
-          Start {state.startingElo} → Now {Math.round(state.elo)}
-        </span>
-      </div>
+      <PageHeader
+        title="Stats"
+        action={
+          <span className="num text-[12px] font-medium px-2.5 py-1 rounded-full bg-[var(--elevated)] border border-[var(--border)] text-[var(--ink-secondary)]">
+            {Math.round(state.startingElo)} → {formatEloDisplay(state.elo, state.daysElapsed)}
+          </span>
+        }
+      />
 
       {/* 4 Mini Metric Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -535,7 +573,7 @@ export function ProgressView({
         <section className="lg:col-span-7 obsidian-card rounded-2xl p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2 mb-3">
             <h2 className="text-[14px] font-semibold text-[var(--ink)]">Rating history</h2>
-            <span className="text-[11px] text-[var(--ink-muted)]">Touch or hover to inspect</span>
+            <span className="text-[11px] text-[var(--ink-muted)]">Hover, touch, or use arrow keys</span>
           </div>
           <EloChart points={state.eloSeries} currentElo={Math.round(state.elo)} />
         </section>
@@ -583,13 +621,19 @@ export function ProgressView({
                   key={h.date}
                   className="px-4 sm:px-5 py-3 flex items-center justify-between gap-3 text-[12px]"
                 >
-                  <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
                     <span className="num text-[var(--ink-secondary)] shrink-0">{h.date}</span>
                     <span
                       className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold leading-none whitespace-nowrap ${badge.classes}`}
                     >
                       {badge.text}
                     </span>
+                    {h.flowSurgeTriggered && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--amber-border)] bg-[var(--amber-soft)] text-[10.5px] font-semibold text-[var(--amber)] whitespace-nowrap num">
+                        <Sparkles className="w-3 h-3" aria-hidden="true" />
+                        Surge{typeof h.surgeBonus === 'number' && h.surgeBonus > 0 ? ` +${h.surgeBonus}` : ''}
+                      </span>
+                    )}
                     {h.freezeAwarded && (
                       <span className="text-[var(--slate)] font-medium whitespace-nowrap">
                         +1 Save earned
@@ -619,12 +663,20 @@ export function ProgressView({
 
       {/* Manage My Habits */}
       <section className="space-y-3.5">
-        <div className="flex items-baseline justify-between gap-2 px-0.5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 px-0.5">
           <h2 className="text-[15px] font-semibold text-[var(--ink)]">
-            Active plan (<span className="num">{assignedHabits.length}</span>/5)
+            Active plan (<span className="num">{assignedHabits.length}</span>/{MAX_ACTIVE_HABITS})
           </h2>
-          <span className="text-[12px] text-[var(--ink-muted)]">Min 3, max 5 habits</span>
+          <span className="text-[12px] text-[var(--ink-muted)]">
+            {canFullEdit
+              ? `Min 3, max ${MAX_ACTIVE_HABITS} habits`
+              : `Guest plan: up to ${GUEST_MAX_ACTIVE_HABITS} additions`}
+          </span>
         </div>
+
+        {!canFullEdit && (
+          <FeatureGate permission="full_plan_edit" onSignIn={onSignIn} compact />
+        )}
 
         <ul className="obsidian-card rounded-2xl divide-y divide-[var(--border-subtle)] overflow-hidden">
           {assignedHabits.map((h) => {
@@ -686,6 +738,51 @@ export function ProgressView({
             );
           })}
         </ul>
+
+        {/* Curated Blueprint Packs */}
+        {CURATED_HABIT_PACKS.length > 0 && (
+        <section className="obsidian-card rounded-2xl p-4 sm:p-5 space-y-3" data-testid="curated-packs-section">
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="text-[14px] font-semibold text-[var(--ink)] flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[var(--sage)]" aria-hidden="true" />
+              Curated habit packs
+            </h3>
+            <span className="text-[11px] text-[var(--ink-muted)]">1-tap 6-habit blueprints</span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {CURATED_HABIT_PACKS.map((pack) => {
+              const availableCount = pack.habitIds.filter((id) => habitMap.has(id)).length;
+              return (
+                <div
+                  key={pack.id}
+                  className="rounded-xl border border-[var(--border)] bg-[var(--inset-well)] p-3.5 flex flex-col justify-between gap-3"
+                >
+                  <div className="space-y-1">
+                    <p className="text-[13.5px] font-semibold text-[var(--ink)]">{pack.title}</p>
+                    <p className="text-[12px] text-[var(--ink-secondary)] leading-snug">
+                      {pack.subtitle}
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]">
+                    <span className="num text-[11px] text-[var(--ink-muted)]">
+                      {availableCount} habits
+                    </span>
+                    <button
+                      type="button"
+                      disabled={!canFullEdit || availableCount < 3}
+                      onClick={() => onApplyHabitPack(pack.habitIds)}
+                      className="min-h-[34px] px-3 rounded-lg calm-btn-secondary disabled:opacity-45 disabled:cursor-not-allowed text-[11.5px] font-semibold cursor-pointer whitespace-nowrap"
+                    >
+                      {canFullEdit ? 'Apply pack' : 'Sign in to apply'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+        )}
 
         {/* Catalog browser / swap target */}
         <div className="obsidian-card rounded-2xl overflow-hidden">
@@ -767,7 +864,7 @@ export function ProgressView({
                   key={h.id}
                   habit={h}
                   isSwapping={Boolean(swappingHabit)}
-                  canAdd={!swappingHabit && assignedHabits.length < 5}
+                  canAdd={!swappingHabit && assignedHabits.length < maxAllowed}
                   onUseSwap={handleUseSwap}
                   onAdd={onAddHabit}
                 />

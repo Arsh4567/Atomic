@@ -1,16 +1,26 @@
-import { memo } from 'react';
-import { ChevronRight, Flame, Shield, SunMedium, Target } from 'lucide-react';
+import { memo, useState } from 'react';
+import { ChevronRight, Cloud, CloudOff, Shield, Sparkles, SunMedium, Target } from 'lucide-react';
 import { formatEloDisplay, isProvisional, MAX_FREEZES } from '../engine/eloEngine';
 import type { CircadianPhaseInfo } from '../hooks/useCircadianTheme';
 import { useTiltPress } from '../hooks/useTiltPress';
-import type { UserState } from '../types';
+import type { AuthRole } from '../services/permissions';
+import type { SupabaseUserSummary } from '../services/supabaseSync';
+import type { SyncStatus, UserState } from '../types';
 import { getHonorBand, MiniHonorRing } from './HonorWaterRing';
+import { AppEmoji } from './ui/AppEmoji';
+import { GoogleGlyph } from './ui/FeatureGate';
+import { PageHeader } from './ui/PageHeader';
 
 interface ProfileViewProps {
   state: UserState;
   displayedHonor: number;
   isPreviewingHonor: boolean;
   phaseInfo: CircadianPhaseInfo;
+  user?: SupabaseUserSummary | null;
+  role?: AuthRole;
+  syncStatus?: SyncStatus;
+  onSignIn?: () => void;
+  onOpenDeepCalibration?: () => void;
   onOpenHonorPage: () => void;
   onEditPlan: () => void;
 }
@@ -82,19 +92,26 @@ export const ProfileView = memo(function ProfileView({
   displayedHonor,
   isPreviewingHonor,
   phaseInfo,
+  user = null,
+  role = 'guest',
+  syncStatus = 'guest',
+  onSignIn = () => {},
+  onOpenDeepCalibration = () => {},
   onOpenHonorPage,
   onEditPlan,
 }: ProfileViewProps) {
+  const [avatarFailed, setAvatarFailed] = useState(false);
   const provisional = isProvisional(state.daysElapsed);
   const band = getHonorBand(displayedHonor);
   const ratingText = formatEloDisplay(state.elo, state.daysElapsed);
 
   const initials = (() => {
+    if (user?.displayName) return user.displayName.slice(0, 1).toUpperCase();
     const firstWord = state.onboardingAnswers?.selfDescription
       ?.trim()
       .split(/\s+/)
       .find((w) => /[a-zA-Z]/.test(w));
-    return firstWord ? firstWord[0].toUpperCase() : 'E';
+    return firstWord ? firstWord[0].toUpperCase() : 'G';
   })();
 
   const statusText = state.isWarmupDay
@@ -104,22 +121,58 @@ export const ProfileView = memo(function ProfileView({
     : 'Active';
 
   return (
-    <div className="space-y-4 max-w-2xl mx-auto animate-panel-in">
-      <div className="px-0.5">
-        <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
-          Profile
-        </h1>
-      </div>
+    <div className="space-y-5 animate-panel-in">
+      <PageHeader
+        title="Profile"
+        action={
+          role === 'member' ? (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--sage-border)] bg-[var(--sage-soft)] text-[11px] font-medium text-[var(--sage)]">
+              {syncStatus === 'error' || syncStatus === 'offline' ? (
+                <CloudOff className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <Cloud className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              {syncStatus === 'syncing'
+                ? 'Syncing…'
+                : syncStatus === 'synced'
+                ? 'Cloud synced'
+                : syncStatus === 'offline'
+                ? 'Offline'
+                : syncStatus === 'error'
+                ? 'Sync issue'
+                : 'Member'}
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={onSignIn}
+              className="btn-shimmer min-h-[34px] px-3 rounded-full calm-btn-primary text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <GoogleGlyph className="w-3.5 h-3.5" />
+              Sign in
+            </button>
+          )
+        }
+      />
 
       {/* Compact User Summary Card */}
       <section className="obsidian-card rounded-2xl p-5 space-y-5">
         <div className="flex items-center gap-4">
-          <div
-            aria-hidden="true"
-            className="w-12 h-12 rounded-full bg-[var(--elevated)] border border-[var(--border-strong)] flex items-center justify-center text-[17px] font-semibold text-[var(--ink)] shrink-0"
-          >
-            {initials}
-          </div>
+          {user?.avatarUrl && !avatarFailed ? (
+            <img
+              src={user.avatarUrl}
+              alt=""
+              onError={() => setAvatarFailed(true)}
+              className="w-12 h-12 rounded-full object-cover border border-[var(--border-strong)] shrink-0"
+            />
+          ) : (
+            <div
+              aria-hidden="true"
+              className="w-12 h-12 rounded-full bg-[var(--elevated)] border border-[var(--border-strong)] flex items-center justify-center text-[17px] font-semibold text-[var(--ink)] shrink-0"
+            >
+              {initials}
+            </div>
+          )}
 
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
@@ -136,17 +189,15 @@ export const ProfileView = memo(function ProfileView({
                 {statusText}
               </span>
             </div>
-            <p className="text-[12px] text-[var(--ink-muted)] mt-1.5">
-              {state.isWarmupDay
-                ? 'Morning tasks start tomorrow'
-                : provisional
-                ? `First week · Day ${state.daysElapsed + 1} of 7`
-                : 'Personal consistency rating'}
+            <p className="text-[12px] text-[var(--ink-muted)] mt-1.5 truncate">
+              {user
+                ? `${user.displayName}${user.email ? ` · ${user.email}` : ''}`
+                : 'Guest account · Stored on this device only'}
             </p>
           </div>
         </div>
 
-        {/* 2-Column Quick Stat Strip (Streak, Saves left) */}
+        {/* 2-Column Quick Stat Strip (Streak, Freezes) */}
         <div className="grid grid-cols-2 gap-3 pt-4 border-t border-[var(--border-subtle)]">
           <div className="rounded-xl bg-[var(--elevated)] border border-[var(--border)] px-4 py-3 flex items-center justify-between gap-2">
             <div>
@@ -155,9 +206,7 @@ export const ProfileView = memo(function ProfileView({
                 {state.streak}d
               </div>
             </div>
-            <span className="w-8 h-8 rounded-lg bg-[var(--amber-soft)] border border-[var(--amber-border)] flex items-center justify-center shrink-0">
-              <Flame className="w-4 h-4 text-[var(--amber)]" strokeWidth={2} aria-hidden="true" />
-            </span>
+            <AppEmoji name="streak" size={30} active={state.streak > 0} />
           </div>
 
           <div className="rounded-xl bg-[var(--elevated)] border border-[var(--border)] px-4 py-3 flex items-center justify-between gap-2">
@@ -184,19 +233,36 @@ export const ProfileView = memo(function ProfileView({
       />
 
       {/* Circadian Rhythm Snapshot */}
-      <section className="obsidian-card rounded-2xl p-4 sm:p-5 space-y-2">
-        <div className="flex items-center justify-between gap-3">
+      <section className="obsidian-card rounded-2xl p-4 sm:p-5 space-y-2.5">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2">
             <SunMedium className="w-4 h-4 text-[var(--amber)] shrink-0" strokeWidth={1.9} aria-hidden="true" />
             <h2 className="text-[13px] font-semibold text-[var(--ink)]">{phaseInfo.label}</h2>
           </div>
-          <span className="num text-[11px] text-[var(--ink-muted)]">
-            {phaseInfo.hoursSinceWake}h awake
-          </span>
+          <div className="flex items-center gap-2.5">
+            <span className="num text-[11px] text-[var(--ink-muted)]">
+              {phaseInfo.hoursSinceWake}h awake
+            </span>
+            <button
+              type="button"
+              onClick={onOpenDeepCalibration}
+              data-testid="open-deep-calibration-btn"
+              className="min-h-[34px] px-3 rounded-full calm-btn-secondary text-[11.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[var(--sage)]" aria-hidden="true" />
+              Recalibrate clock &amp; identity
+            </button>
+          </div>
         </div>
         <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
           {phaseInfo.guidance}
         </p>
+        {state.onboardingMeta?.identityHypothesis && (
+          <p className="text-[12.5px] text-[var(--ink)] rounded-xl border border-[var(--sage-border)] bg-[var(--sage-soft)] px-3.5 py-2 leading-relaxed">
+            <span className="font-semibold text-[var(--sage)]">Identity experiment: </span>
+            {state.onboardingMeta.identityHypothesis}
+          </p>
+        )}
       </section>
 
       {/* Short Focus Snapshot Card */}

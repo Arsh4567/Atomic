@@ -1,12 +1,16 @@
 import { memo, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Check, ShieldAlert, Wind } from 'lucide-react';
 import { formatDateKey } from '../engine/eloEngine';
+import { useCountdown } from '../hooks/useCountdown';
+import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 import { getDailyUrgeTelemetry, loadUrgeEvents } from '../services/urgeService';
 import type { UrgeLogEntry, UrgeOutcome } from '../types';
+import { PageHeader } from './ui/PageHeader';
 import { UrgeTelemetryStrip } from './urge/UrgeTelemetryStrip';
 
 interface UrgeSosViewProps {
   logs: UrgeLogEntry[];
+  todayDate?: string;
   initialTrigger?: string;
   onLogUrge: (entry: UrgeLogEntry) => void;
   onGoToFocus: () => void;
@@ -40,41 +44,35 @@ function getBreathCue(cycleSecond: number): { label: string; scale: number } {
 
 export const UrgeSosView = memo(function UrgeSosView({
   logs,
+  todayDate,
   initialTrigger = '',
   onLogUrge,
   onGoToFocus,
   onOpenInterceptor,
 }: UrgeSosViewProps) {
-  const [waveRunning, setWaveRunning] = useState(false);
-  const [secondsLeft, setSecondsLeft] = useState(WAVE_DURATION_SECONDS);
   const [waveComplete, setWaveComplete] = useState(false);
-  const [elapsedCycle, setElapsedCycle] = useState(0);
   const [checkedSteps, setCheckedSteps] = useState<boolean[]>([false, false, false]);
   const [selectedTrigger, setSelectedTrigger] = useState<string>(initialTrigger);
   const [loggedOutcome, setLoggedOutcome] = useState<UrgeOutcome | null>(null);
+  const prefersReducedMotion = usePrefersReducedMotion();
+
+  const {
+    secondsLeft,
+    running: waveRunning,
+    start: startWave,
+    pause: pauseWave,
+    reset: resetWave,
+  } = useCountdown({
+    initialSeconds: WAVE_DURATION_SECONDS,
+    onComplete: () => setWaveComplete(true),
+  });
 
   useEffect(() => {
-    if (!waveRunning) return;
-    const id = window.setInterval(() => {
-      setElapsedCycle((c) => c + 1);
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(id);
-          setWaveRunning(false);
-          setWaveComplete(true);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [waveRunning]);
+    if (initialTrigger) setSelectedTrigger(initialTrigger);
+  }, [initialTrigger]);
 
+  const elapsedCycle = Math.max(0, WAVE_DURATION_SECONDS - secondsLeft);
   const breath = getBreathCue(elapsedCycle);
-  const prefersReducedMotion =
-    typeof window !== 'undefined' &&
-    window.matchMedia &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const handleRecordOutcome = (outcome: UrgeOutcome) => {
     const entry: UrgeLogEntry = {
@@ -82,43 +80,39 @@ export const UrgeSosView = memo(function UrgeSosView({
       timestamp: new Date().toISOString(),
       trigger: selectedTrigger || 'Unspecified',
       outcome,
-      durationSeconds: WAVE_DURATION_SECONDS - secondsLeft,
+      durationSeconds: elapsedCycle,
     };
     onLogUrge(entry);
     setLoggedOutcome(outcome);
   };
 
   const handleRestartWave = () => {
-    setSecondsLeft(WAVE_DURATION_SECONDS);
-    setElapsedCycle(0);
+    resetWave(WAVE_DURATION_SECONDS);
     setWaveComplete(false);
     setLoggedOutcome(null);
-    setWaveRunning(true);
+    startWave(WAVE_DURATION_SECONDS);
   };
 
-  const todayKey = useMemo(() => formatDateKey(), []);
+  const todayKey = todayDate ?? formatDateKey();
   const telemetry = useMemo(() => {
     const events = loadUrgeEvents();
     return getDailyUrgeTelemetry(events, todayKey);
-  }, [logs.length, todayKey]);
+  }, [logs, todayKey]);
 
   const surfedCount = logs.filter((l) => l.outcome === 'surfed' || l.outcome === 'redirected').length;
 
   return (
-    <div className="space-y-6 max-w-3xl mx-auto animate-panel-in">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 px-0.5">
-        <div>
-          <h1 className="text-[22px] sm:text-[24px] font-semibold tracking-[-0.02em] text-[var(--ink)] [text-wrap:balance]">
-            Urge pause
-          </h1>
-          <p className="text-[13px] text-[var(--ink-secondary)] mt-0.5">
-            An urge peaks and drops within 90 seconds if you do not feed it.
-          </p>
-        </div>
-        <span className="num text-[12px] text-[var(--ink-secondary)] whitespace-nowrap">
-          {surfedCount} waves ridden
-        </span>
-      </div>
+    <div className="space-y-5 animate-panel-in">
+      <PageHeader
+        emoji="sos"
+        title="SOS"
+        active={waveRunning}
+        action={
+          <span className="num px-3 py-1 rounded-full border border-[var(--border)] bg-[var(--surface)] text-[11.5px] font-medium text-[var(--ink-secondary)] whitespace-nowrap">
+            {surfedCount} ridden
+          </span>
+        }
+      />
 
       <UrgeTelemetryStrip telemetry={telemetry} />
 
@@ -177,8 +171,10 @@ export const UrgeSosView = memo(function UrgeSosView({
             onClick={() => {
               if (waveComplete) {
                 handleRestartWave();
+              } else if (waveRunning) {
+                pauseWave();
               } else {
-                setWaveRunning((r) => !r);
+                startWave();
               }
             }}
             data-testid="sos-wave-btn"
@@ -272,7 +268,7 @@ export const UrgeSosView = memo(function UrgeSosView({
                 onClick={() => setSelectedTrigger(active ? '' : trigger)}
                 className={`min-h-[38px] px-3.5 rounded-lg border text-[12px] font-medium transition-ui cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'bg-[var(--btn-primary-bg)] border-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)]'
+                    ? 'segment-active text-[var(--sage)]'
                     : 'calm-well text-[var(--ink-secondary)] hover:text-[var(--ink)]'
                 }`}
               >
