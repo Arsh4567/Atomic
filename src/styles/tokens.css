@@ -80,15 +80,15 @@ html[data-theme='daylight'] {
 html[data-theme='dusk'] {
   color-scheme: dark;
 
-  /* Polished deep slate surfaces (reduces OLED glare, enables Liquid Glass refraction) */
+  /* Polished deep slate surfaces (fast, high contrast, zero OLED glare) */
   --canvas: #0B0F17;
-  --surface: rgba(18, 24, 38, 0.72);
-  --surface-solid: #121826;
-  --elevated: rgba(27, 36, 54, 0.78);
-  --surface-hover: rgba(35, 47, 70, 0.86);
-  --surface-glass: rgba(11, 15, 23, 0.68);
-  --dock-surface: rgba(15, 21, 34, 0.78);
-  --inset-well: rgba(9, 13, 21, 0.62);
+  --surface: rgba(18, 25, 39, 0.90);
+  --surface-solid: #121927;
+  --elevated: rgba(26, 35, 53, 0.94);
+  --surface-hover: rgba(34, 46, 69, 0.97);
+  --surface-glass: rgba(11, 15, 23, 0.82);
+  --dock-surface: rgba(15, 21, 34, 0.88);
+  --inset-well: rgba(9, 13, 21, 0.78);
 
   /* Crisp high-contrast slate typography */
   --ink: #F1F5F9;

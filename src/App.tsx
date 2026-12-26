@@ -1144,8 +1144,15 @@ export default function App() {
 
   if (!auth.user && !auth.guestAcknowledged && !isAutostart) {
     return (
-      <Suspense fallback={<ViewFallback />}>
-        <AuthLandingView
+      <>
+        <Suspense fallback={<ViewFallback />}>
+          <AuthLandingView
+            onOpenAuth={openAuthModal}
+            onContinueGuest={auth.continueAsGuest}
+          />
+        </Suspense>
+        <AuthModal
+          open={authModalOpen || auth.passwordRecovery}
           configured={auth.configured}
           providerStatus={auth.providerStatus}
           authError={auth.authError}
@@ -1160,11 +1167,14 @@ export default function App() {
           onConfirmEmailOtp={auth.confirmEmailOtp}
           onRequestPhoneOtp={auth.requestPhoneOtp}
           onConfirmPhoneOtp={auth.confirmPhoneOtp}
-          onContinueGuest={auth.continueAsGuest}
           onDismissError={auth.clearAuthError}
           onDismissMessage={auth.clearAuthMessage}
+          onClose={() => {
+            setAuthModalOpen(false);
+            auth.dismissPasswordRecovery();
+          }}
         />
-      </Suspense>
+      </>
     );
   }
 
@@ -1265,11 +1275,8 @@ export default function App() {
   return (
     <div
       data-ambient={ambientMode}
-      className="min-h-[100dvh] obsidian-canvas text-[var(--ink)] flex flex-col md:pl-[236px]"
+      className="min-h-[100dvh] obsidian-canvas text-[var(--ink)] flex flex-col"
     >
-      <div className="ambient-drift-layer" aria-hidden="true" />
-      <div className="obsidian-grain" aria-hidden="true" />
-
       <Navigation
         activeTab={route.tab}
         activeDate={state.today.date}
@@ -1296,13 +1303,13 @@ export default function App() {
           aria-live="polite"
           data-testid="all-cleared-toast"
           style={{ top: 'calc(env(safe-area-inset-top, 0px) + 64px)' }}
-          className="fixed left-1/2 md:left-[calc(50%+118px)] z-40 pointer-events-none animate-toast-3d px-4 py-2 rounded-full border border-[var(--sage-border)] bg-[var(--surface)] text-[var(--sage)] text-[13px] font-semibold shadow-[var(--shadow-card)] whitespace-nowrap"
+          className="fixed left-1/2 z-40 pointer-events-none animate-toast-3d px-4 py-2 rounded-full border border-[var(--sage-border)] bg-[var(--surface-solid)] text-[var(--sage)] text-[13px] font-semibold shadow-[var(--shadow-card)] whitespace-nowrap"
         >
           Goal met — live offline.
         </div>
       )}
 
-      {/* Subtle Reward Feedback Toast (Elo / XP / Coins / Freeze / System Import) */}
+      {/* Subtle Reward Feedback Toast */}
       {rewardToast && !allClearedToast && (
         <div
           key={rewardToast.key}
@@ -1310,14 +1317,14 @@ export default function App() {
           aria-live="polite"
           data-testid="reward-toast"
           style={{ top: 'calc(env(safe-area-inset-top, 0px) + 64px)' }}
-          className="fixed left-1/2 md:left-[calc(50%+118px)] z-40 pointer-events-none animate-toast-3d px-4 py-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--ink)] text-[12.5px] font-semibold shadow-[var(--shadow-card)] num whitespace-nowrap"
+          className="fixed left-1/2 z-40 pointer-events-none animate-toast-3d px-4 py-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-solid)] text-[var(--ink)] text-[12.5px] font-semibold shadow-[var(--shadow-card)] num whitespace-nowrap"
         >
           {rewardToast.text}
         </div>
       )}
 
       <main
-        className={`relative z-[1] isolate flex-1 mx-auto w-full max-w-3xl px-4 sm:px-6 pt-4 pb-28 md:py-7 ${
+        className={`relative z-[1] flex-1 mx-auto w-full max-w-3xl px-4 sm:px-6 pt-5 pb-16 md:py-8 ${
           isMonkActive ? 'monk-desaturate' : ''
         }`}
       >
