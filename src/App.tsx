@@ -130,6 +130,7 @@ interface ResolvedRoute {
   tab: AppTab;
   isHonor: boolean;
   isIntercept: boolean;
+  isWelcome?: boolean;
 }
 
 const VALID_TABS: ReadonlySet<string> = new Set([
@@ -147,12 +148,16 @@ const VALID_TABS: ReadonlySet<string> = new Set([
 
 function resolveRouteFromLocation(): ResolvedRoute {
   if (typeof window === 'undefined') {
-    return { tab: 'today', isHonor: false, isIntercept: false };
+    return { tab: 'today', isHonor: false, isIntercept: false, isWelcome: false };
   }
+  const params = new URLSearchParams(window.location.search);
   const hashClean = window.location.hash.replace(/^#\/?/, '').split('?')[0].toLowerCase();
   const pathClean = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/')[0].toLowerCase();
   const segment = hashClean || pathClean;
 
+  if (segment === 'welcome' || segment === 'landing' || params.get('landing') === '1') {
+    return { tab: 'today', isHonor: false, isIntercept: false, isWelcome: true };
+  }
   if (segment === 'intercept') {
     return { tab: 'sos', isHonor: false, isIntercept: true };
   }
@@ -169,6 +174,7 @@ function resolveRouteFromLocation(): ResolvedRoute {
 }
 
 function getPathForRoute(route: ResolvedRoute): string {
+  if (route.isWelcome) return '/welcome';
   if (route.isIntercept) return '/intercept';
   if (route.isHonor) return '/honor';
   return route.tab === 'today' ? '/' : `/${route.tab}`;
@@ -1142,13 +1148,18 @@ export default function App() {
     setAuthModalOpen(true);
   };
 
-  if (!auth.user && !auth.guestAcknowledged && !isAutostart) {
+  if (route.isWelcome || (!auth.user && !auth.guestAcknowledged && !isAutostart)) {
     return (
       <>
         <Suspense fallback={<ViewFallback />}>
           <AuthLandingView
             onOpenAuth={openAuthModal}
-            onContinueGuest={auth.continueAsGuest}
+            onContinueGuest={() => {
+              auth.continueAsGuest();
+              if (route.isWelcome) {
+                navigate({ tab: 'today', isHonor: false, isIntercept: false, isWelcome: false }, true);
+              }
+            }}
           />
         </Suspense>
         <AuthModal

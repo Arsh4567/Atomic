@@ -20,7 +20,8 @@ import {
 import type { AuthRole } from '../services/permissions';
 import { clearSyncCache, type SupabaseUserSummary } from '../services/supabaseSync';
 
-const GUEST_MODE_KEY = 'elohabit.guest.v1';
+const GUEST_MODE_KEY = 'elohabit.guest.session.v1';
+const LEGACY_GUEST_MODE_KEY = 'elohabit.guest.v1';
 
 export interface AuthState {
   user: SupabaseUserSummary | null;
@@ -72,7 +73,10 @@ function mapSessionUser(session: Session | null): SupabaseUserSummary | null {
 
 function readGuestFlag(): boolean {
   try {
-    return typeof window !== 'undefined' && window.localStorage.getItem(GUEST_MODE_KEY) === '1';
+    if (typeof window === 'undefined') return false;
+    // Clear legacy persistent flag so returning unsigned-out users see the 3D landing page
+    window.localStorage.removeItem(LEGACY_GUEST_MODE_KEY);
+    return window.sessionStorage.getItem(GUEST_MODE_KEY) === '1';
   } catch {
     return false;
   }
@@ -142,7 +146,8 @@ export function useAuth(): AuthState {
       setUser(mapped);
       if (mapped) {
         try {
-          window.localStorage.removeItem(GUEST_MODE_KEY);
+          window.sessionStorage.removeItem(GUEST_MODE_KEY);
+          window.localStorage.removeItem(LEGACY_GUEST_MODE_KEY);
         } catch {
           // Ignore storage error
         }
@@ -206,7 +211,7 @@ export function useAuth(): AuthState {
     setAuthError(null);
     setAuthMessage(null);
     try {
-      window.localStorage.setItem(GUEST_MODE_KEY, '1');
+      window.sessionStorage.setItem(GUEST_MODE_KEY, '1');
     } catch {
       // Ignore storage error
     }
@@ -225,7 +230,8 @@ export function useAuth(): AuthState {
     setUser(null);
     setPasswordRecovery(false);
     try {
-      window.localStorage.removeItem(GUEST_MODE_KEY);
+      window.sessionStorage.removeItem(GUEST_MODE_KEY);
+      window.localStorage.removeItem(LEGACY_GUEST_MODE_KEY);
     } catch {
       // Ignore
     }
