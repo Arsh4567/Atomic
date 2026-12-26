@@ -86,23 +86,22 @@
   }
 }
 
-/* Deep slate atmospheric canvas (static gradients = zero scroll jank) */
+/* Crisp monochrome Black & White canvas with subtle studio overhead light */
 .obsidian-canvas {
   background-color: var(--canvas);
   color: var(--ink);
   background-image:
-    radial-gradient(ellipse 72% 48% at 18% -6%, rgba(56, 189, 248, 0.085), transparent 64%),
-    radial-gradient(ellipse 62% 46% at 86% 6%, rgba(16, 185, 129, 0.11), transparent 62%),
-    radial-gradient(ellipse 58% 48% at 52% 96%, rgba(99, 102, 241, 0.065), transparent 68%);
+    radial-gradient(ellipse 68% 44% at 50% -10%, rgba(255, 255, 255, 0.075), transparent 65%),
+    radial-gradient(ellipse 52% 40% at 88% 12%, rgba(255, 255, 255, 0.035), transparent 60%),
+    radial-gradient(ellipse 50% 42% at 12% 88%, rgba(255, 255, 255, 0.025), transparent 64%);
   background-repeat: no-repeat;
   position: relative;
 }
 
 .obsidian-canvas[data-ambient='complete'] {
   background-image:
-    radial-gradient(ellipse 84% 50% at 50% -10%, var(--ambient-complete), transparent 68%),
-    radial-gradient(ellipse 62% 44% at 85% 14%, rgba(52, 211, 153, 0.13), transparent 66%),
-    radial-gradient(ellipse 56% 44% at 15% 92%, rgba(56, 189, 248, 0.07), transparent 70%);
+    radial-gradient(ellipse 80% 48% at 50% -8%, rgba(255, 255, 255, 0.12), transparent 68%),
+    radial-gradient(ellipse 58% 42% at 85% 14%, rgba(255, 255, 255, 0.045), transparent 66%);
 }
 
 /* Lightweight ambient placeholders (no expensive feTurbulence or continuous full-screen blur repaints) */
@@ -150,8 +149,8 @@
 .obsidian-hero-glow {
   background-color: var(--surface);
   background-image:
-    radial-gradient(ellipse 84% 72% at 6% -18%, rgba(52, 211, 153, 0.11), transparent 64%),
-    radial-gradient(ellipse 68% 60% at 96% 4%, rgba(56, 189, 248, 0.06), transparent 68%);
+    radial-gradient(ellipse 84% 72% at 10% -18%, rgba(255, 255, 255, 0.09), transparent 64%),
+    radial-gradient(ellipse 68% 60% at 96% 4%, rgba(255, 255, 255, 0.035), transparent 68%);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-card);
   transition:
@@ -190,7 +189,7 @@
 .calm-btn-primary {
   background-color: var(--btn-primary-bg);
   color: var(--btn-primary-fg);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 4px 14px rgba(16, 185, 129, 0.20);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 6px 20px rgba(255, 255, 255, 0.14);
   position: relative;
   overflow: hidden;
   transition:
@@ -202,7 +201,7 @@
 
 .calm-btn-primary:hover:not(:disabled) {
   background-color: var(--btn-primary-bg-hover);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), 0 6px 20px rgba(52, 211, 153, 0.30);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.70), 0 8px 26px rgba(255, 255, 255, 0.24);
   transform: translate3d(0, -1px, 0);
 }
 

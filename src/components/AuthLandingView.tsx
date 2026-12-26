@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useCallback, useState, type MouseEvent } from 'react';
 import {
   ArrowRight,
   Compass,
@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { BrandMark } from './habitVisuals';
 import { AtomicCore3D } from './landing/AtomicCore3D';
+import { ClickCardBurst, type BurstEvent } from './landing/ClickCardBurst';
 import { ScrollReveal } from './ui/ScrollReveal';
 
 interface AuthLandingViewProps {
@@ -78,11 +79,31 @@ export const AuthLandingView = memo(function AuthLandingView({
   onOpenAuth,
   onContinueGuest,
 }: AuthLandingViewProps) {
+  const [burst, setBurst] = useState<BurstEvent | null>(null);
+  const [hasClicked, setHasClicked] = useState(false);
+
+  const handleScreenClick = useCallback((e: MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, a, input, select, textarea, [role="dialog"]')) {
+      return;
+    }
+    setHasClicked(true);
+    setBurst({ seq: Date.now(), x: e.clientX, y: e.clientY });
+    window.dispatchEvent(new CustomEvent('elohabit:core-pulse'));
+  }, []);
+
+  const handleDismissBurst = useCallback(() => {
+    setBurst(null);
+  }, []);
+
   return (
-    <div className="min-h-[100dvh] obsidian-canvas text-[var(--ink)] flex flex-col">
-      {/* Minimal frosted top navbar */}
+    <div
+      onClick={handleScreenClick}
+      className="min-h-[100dvh] obsidian-canvas text-[var(--ink)] flex flex-col cursor-crosshair"
+    >
+      {/* Minimal monochrome top navbar */}
       <header
-        className="sticky top-0 z-30 border-b border-[var(--border)] desktop-header-surface"
+        className="sticky top-0 z-30 border-b border-[var(--border)] desktop-header-surface cursor-default"
         style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
       >
         <div className="mx-auto w-full max-w-6xl h-16 px-5 sm:px-8 flex items-center justify-between gap-4">
@@ -113,11 +134,11 @@ export const AuthLandingView = memo(function AuthLandingView({
       </header>
 
       <main id="top" className="flex-1">
-        {/* Full-impact Hero with Live 3D Atomic Core */}
+        {/* Stark Black & White Hero with Monochrome Liquid-Chrome 3D Core */}
         <section className="mx-auto w-full max-w-6xl px-5 sm:px-8 pt-8 pb-16 sm:pt-12 sm:pb-24 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-6 items-center">
           <div className="lg:col-span-6 space-y-6 text-center lg:text-left order-2 lg:order-1">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[var(--sage-border)] bg-[var(--sage-soft)] text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--sage)]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[var(--sage)]" />
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[var(--border-strong)] bg-[var(--sage-soft)] text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink)]">
+              <span className="w-1.5 h-1.5 rounded-full bg-white" />
               EloHabit · 2027
             </div>
 
@@ -149,9 +170,19 @@ export const AuthLandingView = memo(function AuthLandingView({
                 Preview as guest
               </button>
             </div>
+
+            {/* Subtle discovery hint for the colorful click burst */}
+            <p
+              className={`text-[11.5px] tracking-[0.04em] text-[var(--ink-muted)] inline-flex items-center gap-2 transition-opacity duration-500 ${
+                hasClicked ? 'opacity-40' : 'opacity-100'
+              }`}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-white/70 animate-pulse" aria-hidden="true" />
+              Click anywhere on the screen
+            </p>
           </div>
 
-          {/* 3D Interactive Sculpture */}
+          {/* 3D Monochrome Chrome Sculpture */}
           <div className="lg:col-span-6 order-1 lg:order-2 flex items-center justify-center">
             <div className="relative w-full max-w-[460px] lg:max-w-[560px] aspect-square">
               <AtomicCore3D />
@@ -159,14 +190,14 @@ export const AuthLandingView = memo(function AuthLandingView({
           </div>
         </section>
 
-        {/* What We Offer — Punchy Editorial Bento Cards */}
+        {/* What We Offer — Crisp Monochrome Bento Cards */}
         <section
           id="what-we-offer"
           className="mx-auto w-full max-w-6xl px-5 sm:px-8 pb-20 sm:pb-28 space-y-8 sm:space-y-10"
         >
           <ScrollReveal className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
             <div className="space-y-2">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--sage)]">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-secondary)]">
                 What we offer
               </p>
               <h2 className="text-[30px] sm:text-[42px] font-semibold tracking-[-0.035em] text-[var(--ink)] leading-[1.08]">
@@ -182,7 +213,7 @@ export const AuthLandingView = memo(function AuthLandingView({
             {OFFER_CARDS.map((card, idx) => {
               const Icon = card.icon;
               return (
-                <ScrollReveal key={card.id} delayMs={idx * 45} className={card.span}>
+                <ScrollReveal key={card.id} delayMs={idx * 40} className={card.span}>
                   <article
                     className={`h-full rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-6 bento-tile card-hover-lift ${
                       card.featured ? 'obsidian-hero-glow' : ''
@@ -192,8 +223,8 @@ export const AuthLandingView = memo(function AuthLandingView({
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--border)] bg-[var(--inset-well)] text-[11px] font-medium tracking-[0.04em] uppercase text-[var(--ink-secondary)]">
                         {card.tag}
                       </span>
-                      <span className="w-10 h-10 rounded-2xl bg-[var(--sage-soft)] border border-[var(--sage-border)] flex items-center justify-center shrink-0">
-                        <Icon className="w-4.5 h-4.5 text-[var(--sage)]" strokeWidth={1.9} aria-hidden="true" />
+                      <span className="w-10 h-10 rounded-2xl bg-[var(--sage-soft)] border border-[var(--border-strong)] flex items-center justify-center shrink-0">
+                        <Icon className="w-4.5 h-4.5 text-[var(--ink)]" strokeWidth={1.9} aria-hidden="true" />
                       </span>
                     </div>
 
@@ -215,10 +246,10 @@ export const AuthLandingView = memo(function AuthLandingView({
             })}
 
             {/* Final Action Bento Tile */}
-            <ScrollReveal delayMs={280} className="md:col-span-4">
-              <article className="h-full rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-6 border border-[var(--sage-border)] bg-[var(--sage-soft)] transition-transform duration-200 hover:-translate-y-0.5">
+            <ScrollReveal delayMs={240} className="md:col-span-4">
+              <article className="h-full rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-6 border border-[var(--border-strong)] bg-white/[0.04] transition-transform duration-200 hover:-translate-y-0.5">
                 <div className="space-y-2">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--sage)]">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--ink-secondary)]">
                     Day 1
                   </p>
                   <h3 className="text-[24px] sm:text-[26px] font-semibold tracking-[-0.03em] text-[var(--ink)] leading-[1.12]">
@@ -241,7 +272,7 @@ export const AuthLandingView = memo(function AuthLandingView({
       </main>
 
       {/* Quiet minimal footer */}
-      <footer className="border-t border-[var(--border-subtle)] py-7 px-5 sm:px-8">
+      <footer className="border-t border-[var(--border-subtle)] py-7 px-5 sm:px-8 cursor-default">
         <div className="mx-auto w-full max-w-6xl flex flex-col sm:flex-row items-center justify-between gap-3 text-[12px] text-[var(--ink-muted)]">
           <div className="flex items-center gap-2">
             <BrandMark size={18} />
@@ -267,6 +298,9 @@ export const AuthLandingView = memo(function AuthLandingView({
           </div>
         </div>
       </footer>
+
+      {/* Colorful Glowing Side-Spread Cards bursting out on screen click */}
+      <ClickCardBurst burst={burst} onDismiss={handleDismissBurst} />
     </div>
   );
 });
