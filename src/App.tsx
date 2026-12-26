@@ -7,6 +7,7 @@ import { GuardrailsView } from './components/GuardrailsView';
 import { MissionsView } from './components/MissionsView';
 import { ProfileView } from './components/ProfileView';
 import { SystemsView } from './components/SystemsView';
+import { AuthModal } from './components/auth/AuthModal';
 import { ViewErrorBoundary } from './components/ui/ViewErrorBoundary';
 
 const AuthLandingView = lazy(() =>
@@ -194,6 +195,7 @@ export default function App() {
   const [isRecalibrating, setIsRecalibrating] = useState(false);
   const [deepCalOpen, setDeepCalOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
   const [rewardToast, setRewardToast] = useState<{ key: number; text: string } | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('guest');
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -1134,15 +1136,33 @@ export default function App() {
     );
   }
 
+  const openAuthModal = () => {
+    auth.clearAuthError();
+    auth.clearAuthMessage();
+    setAuthModalOpen(true);
+  };
+
   if (!auth.user && !auth.guestAcknowledged && !isAutostart) {
     return (
       <Suspense fallback={<ViewFallback />}>
         <AuthLandingView
           configured={auth.configured}
+          providerStatus={auth.providerStatus}
           authError={auth.authError}
-          onSignInGoogle={() => void auth.signInWithGoogle()}
+          authMessage={auth.authMessage}
+          passwordRecovery={auth.passwordRecovery}
+          onSignInGoogle={auth.signInWithGoogle}
+          onSignInEmail={auth.signInWithEmail}
+          onSignUpEmail={auth.signUpWithEmail}
+          onRequestPasswordReset={auth.requestPasswordReset}
+          onCompletePasswordRecovery={auth.completePasswordRecovery}
+          onRequestEmailOtp={auth.requestEmailOtp}
+          onConfirmEmailOtp={auth.confirmEmailOtp}
+          onRequestPhoneOtp={auth.requestPhoneOtp}
+          onConfirmPhoneOtp={auth.confirmPhoneOtp}
           onContinueGuest={auth.continueAsGuest}
           onDismissError={auth.clearAuthError}
+          onDismissMessage={auth.clearAuthMessage}
         />
       </Suspense>
     );
@@ -1160,11 +1180,34 @@ export default function App() {
             simulatedHour={state.simulatedHour}
             canCancel={state.onboarded}
             role={auth.role}
-            onSignIn={() => void auth.signInWithGoogle()}
+            onSignIn={openAuthModal}
             onCancel={handleCancelOnboarding}
             onComplete={handleOnboardingComplete}
           />
         </Suspense>
+        <AuthModal
+          open={authModalOpen || auth.passwordRecovery}
+          configured={auth.configured}
+          providerStatus={auth.providerStatus}
+          authError={auth.authError}
+          authMessage={auth.authMessage}
+          passwordRecovery={auth.passwordRecovery}
+          onSignInGoogle={auth.signInWithGoogle}
+          onSignInEmail={auth.signInWithEmail}
+          onSignUpEmail={auth.signUpWithEmail}
+          onRequestPasswordReset={auth.requestPasswordReset}
+          onCompletePasswordRecovery={auth.completePasswordRecovery}
+          onRequestEmailOtp={auth.requestEmailOtp}
+          onConfirmEmailOtp={auth.confirmEmailOtp}
+          onRequestPhoneOtp={auth.requestPhoneOtp}
+          onConfirmPhoneOtp={auth.confirmPhoneOtp}
+          onDismissError={auth.clearAuthError}
+          onDismissMessage={auth.clearAuthMessage}
+          onClose={() => {
+            setAuthModalOpen(false);
+            auth.dismissPasswordRecovery();
+          }}
+        />
       </div>
     );
   }
@@ -1241,7 +1284,7 @@ export default function App() {
         onSelectTab={handleSelectTab}
         onToggleMonkMode={handleToggleMonkMode}
         onOpenAssistant={() => setAssistantOpen(true)}
-        onSignInGoogle={() => void auth.signInWithGoogle()}
+        onSignInGoogle={openAuthModal}
         onSignOut={() => void handleSignOut()}
       />
 
@@ -1287,7 +1330,7 @@ export default function App() {
               localHour={localHour}
               phaseInfo={phaseInfo}
               role={auth.role}
-              onSignIn={() => void auth.signInWithGoogle()}
+              onSignIn={openAuthModal}
               challengeTapSeq={challengeTapSeq}
               scoreActionSeq={scoreActionSeq}
               firstHabitPulseSeq={firstHabitPulseSeq}
@@ -1326,7 +1369,7 @@ export default function App() {
             <FocusView
               sessions={state.focusSessions}
               role={auth.role}
-              onSignIn={() => void auth.signInWithGoogle()}
+              onSignIn={openAuthModal}
               onCompleteSession={handleCompleteFocusSession}
               onUpdateResumeNote={handleUpdateFocusResumeNote}
             />
@@ -1348,7 +1391,7 @@ export default function App() {
               notes={state.voiceNotes}
               userId={auth.user?.id ?? null}
               role={auth.role}
-              onSignIn={() => void auth.signInWithGoogle()}
+              onSignIn={openAuthModal}
               onAddNote={handleAddVoiceNote}
               onDeleteNote={handleDeleteVoiceNote}
             />
@@ -1359,7 +1402,7 @@ export default function App() {
               state={state}
               habitMap={habitMap}
               role={auth.role}
-              onSignIn={() => void auth.signInWithGoogle()}
+              onSignIn={openAuthModal}
               onSwapHabit={handleSwapHabit}
               onAddHabit={handleAddHabit}
               onRemoveHabit={handleRemoveHabit}
@@ -1372,7 +1415,7 @@ export default function App() {
               state={state}
               habitMap={habitMap}
               role={auth.role}
-              onSignIn={() => void auth.signInWithGoogle()}
+              onSignIn={openAuthModal}
               onUpdateAkrasia={handleUpdateAkrasia}
               onUpdateInnMode={handleUpdateInnMode}
               onRateMicroSuck={handleRateMicroSuck}
@@ -1400,7 +1443,7 @@ export default function App() {
               user={auth.user}
               role={auth.role}
               syncStatus={syncStatus}
-              onSignIn={() => void auth.signInWithGoogle()}
+              onSignIn={openAuthModal}
               onOpenDeepCalibration={() => setDeepCalOpen(true)}
               onOpenHonorPage={() => navigate({ tab: 'profile', isHonor: true, isIntercept: false })}
               onEditPlan={handleOpenManageHabits}
@@ -1417,7 +1460,7 @@ export default function App() {
               syncStatus={syncStatus}
               syncError={syncError}
               onSyncNow={() => void handleSyncNow()}
-              onSignIn={() => void auth.signInWithGoogle()}
+              onSignIn={openAuthModal}
               onSignOut={() => void handleSignOut()}
               onChangePreviewHonor={setPreviewHonor}
               onUpdateCircadian={handleUpdateCircadian}
@@ -1455,9 +1498,35 @@ export default function App() {
         <AiAssistantDrawer
           open={assistantOpen}
           state={state}
+          displayName={auth.user?.displayName}
+          phaseInfo={phaseInfo}
           onClose={() => setAssistantOpen(false)}
         />
       )}
+
+      <AuthModal
+        open={authModalOpen || auth.passwordRecovery}
+        configured={auth.configured}
+        providerStatus={auth.providerStatus}
+        authError={auth.authError}
+        authMessage={auth.authMessage}
+        passwordRecovery={auth.passwordRecovery}
+        onSignInGoogle={auth.signInWithGoogle}
+        onSignInEmail={auth.signInWithEmail}
+        onSignUpEmail={auth.signUpWithEmail}
+        onRequestPasswordReset={auth.requestPasswordReset}
+        onCompletePasswordRecovery={auth.completePasswordRecovery}
+        onRequestEmailOtp={auth.requestEmailOtp}
+        onConfirmEmailOtp={auth.confirmEmailOtp}
+        onRequestPhoneOtp={auth.requestPhoneOtp}
+        onConfirmPhoneOtp={auth.confirmPhoneOtp}
+        onDismissError={auth.clearAuthError}
+        onDismissMessage={auth.clearAuthMessage}
+        onClose={() => {
+          setAuthModalOpen(false);
+          auth.dismissPasswordRecovery();
+        }}
+      />
     </div>
   );
 }

@@ -192,7 +192,7 @@ export const ProfileView = memo(function ProfileView({
             </div>
             <p className="text-[12px] text-[var(--ink-muted)] mt-1.5 truncate">
               {user
-                ? `${user.displayName}${user.email ? ` · ${user.email}` : ''}`
+                ? `${user.displayName}${user.email ? ` · ${user.email}` : user.phone ? ` · ${user.phone}` : ''}`
                 : 'Guest account · Stored on this device only'}
             </p>
           </div>

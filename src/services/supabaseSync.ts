@@ -40,6 +40,7 @@ export const VOICE_BUCKET = 'voice-notes';
 export interface SupabaseUserSummary {
   id: string;
   email: string | null;
+  phone?: string | null;
   displayName: string;
   avatarUrl: string | null;
 }
@@ -53,7 +54,11 @@ export function clearSyncCache(): void {
 }
 
 function getSafeDisplayName(meta: SupabaseUserSummary): string {
-  return meta.displayName.trim() || meta.email?.split('@')[0] || 'Member';
+  const trimmed = meta.displayName.trim();
+  if (trimmed) return trimmed;
+  if (meta.email) return meta.email.split('@')[0];
+  if (meta.phone) return `Member ${meta.phone.slice(-4)}`;
+  return 'Member';
 }
 
 function buildStateSyncFingerprint(state: UserState): string {

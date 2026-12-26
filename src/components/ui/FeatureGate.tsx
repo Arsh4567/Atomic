@@ -90,8 +90,8 @@ export const FeatureGate = memo(function FeatureGate({
         onClick={onSignIn}
         className="min-h-[40px] px-4 rounded-xl calm-btn-secondary text-[12.5px] font-medium inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
       >
-        <GoogleGlyph className="w-4 h-4" />
-        Sign in with Google
+        <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+        Sign in
       </button>
     </div>
   );

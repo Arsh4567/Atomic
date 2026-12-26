@@ -254,7 +254,7 @@ export function SettingsView({
             </div>
             <p className="text-[12.5px] text-[var(--ink-secondary)] truncate">
               {user
-                ? `${user.displayName}${user.email ? ` · ${user.email}` : ''}`
+                ? `${user.displayName}${user.email ? ` · ${user.email}` : user.phone ? ` · ${user.phone}` : ''}`
                 : 'Sign in to sync across devices.'}
             </p>
             {syncError && role === 'member' && (
@@ -289,10 +289,9 @@ export function SettingsView({
               <button
                 type="button"
                 onClick={onSignIn}
-                className="min-h-[38px] px-4 rounded-xl calm-btn-secondary text-[12.5px] font-medium inline-flex items-center gap-2 cursor-pointer"
+                className="min-h-[38px] px-4 rounded-xl calm-btn-primary text-[12.5px] font-semibold inline-flex items-center gap-2 cursor-pointer"
               >
-                <GoogleGlyph className="w-4 h-4" />
-                Sign in with Google
+                Sign in
               </button>
             )}
           </div>

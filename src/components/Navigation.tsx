@@ -317,8 +317,8 @@ export const Navigation = memo(function Navigation({
                 onClick={onSignInGoogle}
                 className="btn-shimmer w-full min-h-[34px] px-2.5 rounded-lg calm-btn-secondary text-[11.5px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <GoogleGlyph className="w-3.5 h-3.5" />
-                Sign in with Google
+                <User className="w-3.5 h-3.5" aria-hidden="true" />
+                Sign in
               </button>
             )}
           </div>
