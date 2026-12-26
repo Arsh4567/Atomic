@@ -833,48 +833,15 @@
   will-change: auto;
 }
 
-@keyframes burstOriginRing {
-  0% {
-    opacity: 0.9;
-    box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.7), 0 0 32px rgba(34, 211, 238, 0.65), 0 0 60px rgba(168, 85, 247, 0.45);
-    transform: translate(-50%, -50%) scale(0.6);
-  }
-  100% {
-    opacity: 0;
-    box-shadow: 0 0 0 110px rgba(255, 255, 255, 0), 0 0 0 140px rgba(34, 211, 238, 0);
-    transform: translate(-50%, -50%) scale(2.8);
-  }
+@keyframes journeyBarFill {
+  from { width: 0%; }
+  to { width: 100%; }
 }
 
-@keyframes burstFloatA {
-  0%, 100% { transform: translate3d(0, 0px, 0); }
-  50% { transform: translate3d(0, -7px, 0); }
-}
-
-@keyframes burstFloatB {
-  0%, 100% { transform: translate3d(0, -4px, 0); }
-  50% { transform: translate3d(0, 5px, 0); }
-}
-
-@keyframes burstFloatC {
-  0%, 100% { transform: translate3d(0, 2px, 0); }
-  50% { transform: translate3d(0, -8px, 0); }
-}
-
-.burst-origin-ring {
-  animation: burstOriginRing 620ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.burst-float-0 {
-  animation: burstFloatA 4.8s ease-in-out infinite;
-}
-
-.burst-float-1 {
-  animation: burstFloatB 5.4s ease-in-out infinite;
-}
-
-.burst-float-2 {
-  animation: burstFloatC 4.4s ease-in-out infinite;
+.journey-bar-fill {
+  animation-name: journeyBarFill;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -886,10 +853,7 @@
   .action-morph-success,
   .action-check-path,
   .micro-check-pop,
-  .burst-origin-ring,
-  .burst-float-0,
-  .burst-float-1,
-  .burst-float-2 {
+  .journey-bar-fill {
     animation: none !important;
   }
 }
