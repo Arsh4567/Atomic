@@ -4,7 +4,17 @@ import { getFocusAudioEngine, type SoundscapeMode } from '../services/focusAudio
 import { sendFocusCompleteNotification } from '../services/reminders';
 import type { FocusSessionRecord, FocusSoundPreset } from '../types';
 
+export const MAX_FOCUS_HOURS = 24;
+export const MAX_FOCUS_SECONDS = MAX_FOCUS_HOURS * 3600; // 24:00:00 (86,400s)
+
+export interface FocusHMS {
+  hours: number;
+  minutes: number;
+  seconds: number;
+}
+
 export interface FocusTimerController {
+  selectedSeconds: number;
   selectedMinutes: number;
   taskName: string;
   soundPreset: FocusSoundPreset;
@@ -14,7 +24,10 @@ export interface FocusTimerController {
   totalSeconds: number;
   running: boolean;
   isSessionInProgress: boolean;
+  canStart: boolean;
+  setDurationSeconds: (seconds: number) => void;
   selectMinutes: (minutes: number) => void;
+  addSeconds: (delta: number) => void;
   setTaskName: (name: string) => void;
   setSoundPreset: (preset: FocusSoundPreset) => void;
   setVolume: (vol: number) => void;
@@ -22,24 +35,70 @@ export interface FocusTimerController {
   resetTimer: () => void;
 }
 
+/** Clamp any raw second count into the valid 0:00:00 – 24:00:00 range. */
+export function clampFocusSeconds(totalSec: number): number {
+  if (!Number.isFinite(totalSec)) return 0;
+  return Math.min(MAX_FOCUS_SECONDS, Math.max(0, Math.round(totalSec)));
+}
+
+/** Split total seconds into { hours, minutes, seconds } in 0..24, 0..59, 0..59. */
+export function splitFocusHMS(totalSec: number): FocusHMS {
+  const safe = clampFocusSeconds(totalSec);
+  const hours = Math.floor(safe / 3600);
+  const minutes = Math.floor((safe % 3600) / 60);
+  const seconds = safe % 60;
+  return { hours, minutes, seconds };
+}
+
+/** Combine H/M/S inputs cleanly, capping 24h at exactly 24:00:00. */
+export function combineFocusHMS(hours: number, minutes: number, seconds: number): number {
+  const h = Number.isFinite(hours) ? Math.min(MAX_FOCUS_HOURS, Math.max(0, Math.floor(hours))) : 0;
+  if (h >= MAX_FOCUS_HOURS) return MAX_FOCUS_SECONDS;
+  const m = Number.isFinite(minutes) ? Math.min(59, Math.max(0, Math.floor(minutes))) : 0;
+  const s = Number.isFinite(seconds) ? Math.min(59, Math.max(0, Math.floor(seconds))) : 0;
+  return clampFocusSeconds(h * 3600 + m * 60 + s);
+}
+
+/** Format clock string: H:MM:SS when >= 1 hour (up to 24:00:00), MM:SS below 1 hour. */
 export function formatFocusClock(totalSec: number): string {
-  const s = Math.max(0, Math.floor(totalSec));
-  const m = Math.floor(s / 60);
-  const rem = s % 60;
-  return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  const { hours, minutes, seconds } = splitFocusHMS(totalSec);
+  if (hours > 0) {
+    return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  }
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
+
+/** Human-readable duration summary (e.g. "24h", "1h 30m", "25m", "45s"). */
+export function formatDurationSummary(totalSec: number): string {
+  const { hours, minutes, seconds } = splitFocusHMS(totalSec);
+  const parts: string[] = [];
+  if (hours > 0) parts.push(`${hours}h`);
+  if (minutes > 0) parts.push(`${minutes}m`);
+  if (seconds > 0 && hours === 0) parts.push(`${seconds}s`);
+  return parts.length > 0 ? parts.join(' ') : '0s';
+}
+
+/** Format wall-clock ETA label like "16:45" or "4:45 PM" using user locale. */
+export function formatEndsAtTime(secondsLeft: number, nowMs: number = Date.now()): string {
+  const target = new Date(nowMs + Math.max(0, Math.round(secondsLeft)) * 1000);
+  try {
+    return target.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  } catch {
+    return `${String(target.getHours()).padStart(2, '0')}:${String(target.getMinutes()).padStart(2, '0')}`;
+  }
 }
 
 export function useFocusTimer(
   onCompleteSession: (record: FocusSessionRecord) => void
 ): FocusTimerController {
-  const [selectedMinutes, setSelectedMinutes] = useState<number>(25);
+  const [selectedSeconds, setSelectedSeconds] = useState<number>(25 * 60);
   const [taskName, setTaskName] = useState<string>('');
   const [soundPreset, setSoundPresetState] = useState<FocusSoundPreset>('none');
   const [volume, setVolumeState] = useState<number>(0.45);
   const [justFinished, setJustFinished] = useState<boolean>(false);
 
-  const selectedMinutesRef = useRef(selectedMinutes);
-  selectedMinutesRef.current = selectedMinutes;
+  const selectedSecondsRef = useRef(selectedSeconds);
+  selectedSecondsRef.current = selectedSeconds;
   const taskNameRef = useRef(taskName);
   taskNameRef.current = taskName;
   const soundPresetRef = useRef(soundPreset);
@@ -49,7 +108,8 @@ export function useFocusTimer(
   const onCompleteRef = useRef(onCompleteSession);
   onCompleteRef.current = onCompleteSession;
 
-  const totalSeconds = selectedMinutes * 60;
+  const totalSeconds = selectedSeconds;
+  const selectedMinutes = Math.round(selectedSeconds / 60);
 
   const { secondsLeft, running, start, pause, reset } = useCountdown({
     initialSeconds: totalSeconds,
@@ -58,13 +118,15 @@ export function useFocusTimer(
       audio.stopSoundscape();
       audio.playChime('complete', true);
       setJustFinished(true);
-      const mins = selectedMinutesRef.current;
+      const durSec = selectedSecondsRef.current;
+      const mins = Math.max(1, Math.round(durSec / 60));
+      const label = formatDurationSummary(durSec);
       void sendFocusCompleteNotification(mins);
       onCompleteRef.current({
         id: `focus_${Date.now().toString(36)}`,
         completedAt: new Date().toISOString(),
         durationMinutes: mins,
-        intention: taskNameRef.current.trim() || `${mins} min study block`,
+        intention: taskNameRef.current.trim() || `${label} focus block`,
         status: 'completed',
         kind: 'focus',
         soundPreset: soundPresetRef.current,
@@ -99,11 +161,30 @@ export function useFocusTimer(
     setSoundPresetState(preset);
   }, []);
 
+  const setDurationSeconds = useCallback(
+    (seconds: number) => {
+      if (running) return;
+      const clamped = clampFocusSeconds(seconds);
+      setSelectedSeconds(clamped);
+      reset(clamped);
+      setJustFinished(false);
+    },
+    [running, reset]
+  );
+
   const selectMinutes = useCallback(
     (minutes: number) => {
+      setDurationSeconds(minutes * 60);
+    },
+    [setDurationSeconds]
+  );
+
+  const addSeconds = useCallback(
+    (delta: number) => {
       if (running) return;
-      setSelectedMinutes(minutes);
-      reset(minutes * 60);
+      const next = clampFocusSeconds(selectedSecondsRef.current + delta);
+      setSelectedSeconds(next);
+      reset(next);
       setJustFinished(false);
     },
     [running, reset]
@@ -115,7 +196,8 @@ export function useFocusTimer(
     if (running) {
       pause();
     } else {
-      const targetTotal = selectedMinutesRef.current * 60;
+      const targetTotal = selectedSecondsRef.current;
+      if (targetTotal <= 0) return;
       const restarting = justFinished || secondsLeft <= 0;
       setJustFinished(false);
       if (restarting || secondsLeft === targetTotal) {
@@ -132,13 +214,16 @@ export function useFocusTimer(
   const resetTimer = useCallback(() => {
     pause();
     getFocusAudioEngine().stopSoundscape();
-    reset(selectedMinutesRef.current * 60);
+    reset(selectedSecondsRef.current);
     setJustFinished(false);
   }, [pause, reset]);
 
-  const isSessionInProgress = running || (!justFinished && secondsLeft > 0 && secondsLeft < totalSeconds);
+  const canStart = selectedSeconds > 0;
+  const isSessionInProgress =
+    running || (!justFinished && secondsLeft > 0 && secondsLeft < totalSeconds);
 
   return {
+    selectedSeconds,
     selectedMinutes,
     taskName,
     soundPreset,
@@ -148,7 +233,10 @@ export function useFocusTimer(
     totalSeconds,
     running,
     isSessionInProgress,
+    canStart,
+    setDurationSeconds,
     selectMinutes,
+    addSeconds,
     setTaskName,
     setSoundPreset,
     setVolume,

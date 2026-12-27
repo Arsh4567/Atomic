@@ -1,6 +1,10 @@
 import { memo } from 'react';
 import { Pause, Play } from 'lucide-react';
-import { formatFocusClock, type FocusTimerController } from '../hooks/useFocusTimer';
+import {
+  formatDurationSummary,
+  formatFocusClock,
+  type FocusTimerController,
+} from '../hooks/useFocusTimer';
 
 interface FloatingFocusBarProps {
   timer: FocusTimerController;
@@ -34,7 +38,7 @@ export const FloatingFocusBar = memo(function FloatingFocusBar({
           {formatFocusClock(timer.secondsLeft)}
         </span>
         <span className="text-[12.5px] text-[var(--ink-secondary)] truncate">
-          {timer.taskName.trim() || `${timer.selectedMinutes}m focus`}
+          {timer.taskName.trim() || `${formatDurationSummary(timer.selectedSeconds)} focus`}
           {!timer.running ? ' (paused)' : ''}
         </span>
       </button>
