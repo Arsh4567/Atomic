@@ -1561,6 +1561,7 @@ export default function App() {
               initialTrigger={sosInitialTrigger}
               onLogUrge={handleLogUrge}
               onGoToFocus={() => handleSelectTab('focus')}
+              onExit={() => handleSelectTab('today')}
               onOpenInterceptor={handleOpenInterceptor}
             />
           )}
