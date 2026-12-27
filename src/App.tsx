@@ -1551,8 +1551,14 @@ export default function App() {
         <AiAssistantDrawer
           open={assistantOpen}
           state={state}
+          role={auth.role}
           displayName={auth.user?.displayName}
           phaseInfo={phaseInfo}
+          onUpdateUserState={(nextState, toastText) => {
+            stateRef.current = nextState;
+            setState(nextState);
+            if (toastText) triggerRewardToast(toastText);
+          }}
           onClose={() => setAssistantOpen(false)}
         />
       )}

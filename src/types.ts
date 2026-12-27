@@ -546,6 +546,10 @@ export interface AssistantMessage {
   content: string;
   createdAt: string; // ISO string
   source?: 'gemini' | 'local';
+  actions?: Array<{
+    kind: 'added' | 'edited' | 'deleted' | 'swapped' | 'viewed' | 'skipped';
+    label: string;
+  }>;
 }
 
 export type SyncStatus = 'guest' | 'idle' | 'syncing' | 'synced' | 'offline' | 'error';

@@ -1,15 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { KeyRound, RotateCcw, Send, Sparkles, X } from 'lucide-react';
+import { Check, Eye, KeyRound, RotateCcw, Send, Sparkles, Undo2, X } from 'lucide-react';
 import { getProgression } from '../engine/missionsEngine';
 import type { CircadianPhaseInfo } from '../hooks/useCircadianTheme';
+import {
+  applyHabitActions,
+  buildCompactAssignedHabits,
+  restoreHabitUndoSnapshot,
+  selectLibraryMatches,
+  type AiHabitAction,
+  type HabitUndoSnapshot,
+} from '../services/aiHabitActions';
+import type { AuthRole } from '../services/permissions';
 import type { AssistantMessage, UserState } from '../types';
 import { AppEmoji } from './ui/AppEmoji';
 
 interface AiAssistantDrawerProps {
   open: boolean;
   state: UserState;
+  role?: AuthRole;
   displayName?: string;
   phaseInfo?: CircadianPhaseInfo;
+  onUpdateUserState?: (nextState: UserState, toastText?: string) => void;
   onClose: () => void;
 }
 
@@ -17,10 +28,10 @@ const CHAT_STORAGE_KEY = 'elohabit_ai_chat_v1';
 const MAX_STORED_MESSAGES = 40;
 
 const QUICK_PROMPTS = [
-  'What should I do next today?',
-  'I feel like scrolling, help me stop',
-  'Check my Elo and streak progress',
-  'How do I earn Streak Freezes?',
+  'Show my habits',
+  'Add a 15m reading habit',
+  'I feel like scrolling',
+  'Check my streak & Elo',
 ];
 
 interface StoredChat {
@@ -33,7 +44,10 @@ function createWelcomeMessage(displayName?: string): AssistantMessage {
   return {
     id: 'welcome',
     role: 'assistant',
-    content: `Hi${who}! I am your EloHabit Coach. I can see your daily habits, streak, and Elo score. Ask me anything whenever you feel stuck or tempted to scroll.`, 
+    content:
+      `• Hey${who}! I am your EloHabit coach. 👋\n` +
+      '• I can view, add, edit, swap, or remove your habits anytime you ask.\n' +
+      '• Try saying "Show my habits" or "Add a 10 min walk". ✨',
     createdAt: new Date().toISOString(),
     source: 'local',
   };
@@ -75,28 +89,44 @@ function buildLocalReply(prompt: string, state: UserState, pendingNames: string[
   const prog = getProgression(state);
   const doneToday = Object.keys(state.today.completedDeltas).length;
 
+  if (q.includes('show') || q.includes('list') || q.includes('my habit')) {
+    const map = new Map(state.catalog.map((h) => [h.id, h]));
+    const lines = state.assignedHabitIds
+      .map((id) => map.get(id))
+      .filter((h): h is NonNullable<typeof h> => Boolean(h))
+      .map((h) => {
+        const done = Object.prototype.hasOwnProperty.call(state.today.completedDeltas, h.id);
+        return `• ${done ? '✅' : '▫️'} ${h.name} (${h.timeNeeded})`;
+      });
+    return lines.length > 0 ? lines.join('\n') : '• You do not have any habits yet. Ask me to add one!';
+  }
   if (q.includes('scroll') || q.includes('urge') || q.includes('distract')) {
-    return 'Tap Urge SOS in the bottom bar and run one 60-second breathing reset. Put your phone across the room for 5 minutes and drink a glass of water to break the loop.';
+    return (
+      '• Tap Urge SOS in the bottom bar for a quick 60s reset. 🫁\n' +
+      '• Put your phone across the room and grab a glass of water.'
+    );
   }
   if (q.includes('freeze') || q.includes('save')) {
-    return `You have ${state.freezes}/5 Streak Freezes. Open the Missions trophy button at the top to earn more Freezes by hitting consistency goals.`;
-  }
-  if (q.includes('slip') || q.includes('recover') || q.includes('miss')) {
-    return 'One slip does not ruin your progress. Log it honestly in Urge SOS, take a deep breath, and finish just one small habit today to get your momentum back.';
+    return `• You have ${state.freezes}/5 Streak Freezes. 🛡️\n• Open Missions to earn more by staying consistent.`;
   }
   if (q.includes('xp') || q.includes('elo') || q.includes('streak') || q.includes('progress')) {
-    return `Your stats: ${Math.round(state.elo)} Elo, ${state.streak}-day streak (best ${state.longestStreak} days), Level ${prog.level} (${prog.xp} XP), and ${doneToday}/${state.assignedHabitIds.length} habits done today.`;
+    return (
+      `• ${Math.round(state.elo)} Elo and a ${state.streak} day streak (best ${state.longestStreak}d). 🔥\n` +
+      `• Level ${prog.level} (${prog.xp} XP), ${doneToday}/${state.assignedHabitIds.length} habits done today.`
+    );
   }
   if (pendingNames.length > 0) {
-    return `You have finished ${doneToday} of ${state.assignedHabitIds.length} habits today. Start with "${pendingNames[0]}" next. Just tap Start on Today and focus on that one step.`;
+    return `• You finished ${doneToday}/${state.assignedHabitIds.length} today. 💪\n• Start with "${pendingNames[0]}" next.`;
   }
   return state.assignedHabitIds.length === 0
-    ? 'Tap "+ Add habit" on the Today page to add your first daily habit and start building your streak.'
-    : `You finished all ${state.assignedHabitIds.length} habits today! Great job. Close the app, rest well, and protect your streak.`;
+    ? '• Tap "+ Add habit" on Today to add your first habit.'
+    : `• All ${state.assignedHabitIds.length} habits are done today! Rest well and protect your streak. ✨`;
 }
 
 function renderLines(content: string) {
-  const lines = content.split('\n').filter((l, i, arr) => !(l.trim() === '' && arr[i - 1]?.trim() === ''));
+  const lines = content
+    .split('\n')
+    .filter((l, i, arr) => !(l.trim() === '' && arr[i - 1]?.trim() === ''));
   return lines.map((line, idx) => (
     <p key={idx} className={idx > 0 ? 'mt-1.5' : ''}>
       {line}
@@ -107,8 +137,9 @@ function renderLines(content: string) {
 export function AiAssistantDrawer({
   open,
   state,
+  role = 'member',
   displayName,
-  phaseInfo,
+  onUpdateUserState,
   onClose,
 }: AiAssistantDrawerProps) {
   const initialChat = useMemo(() => loadStoredChat(displayName), []);
@@ -117,6 +148,7 @@ export function AiAssistantDrawer({
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [keyMissing, setKeyMissing] = useState(false);
+  const [undoMap, setUndoMap] = useState<Record<string, HabitUndoSnapshot>>({});
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   const habitNames = useMemo(() => {
@@ -160,6 +192,29 @@ export function AiAssistantDrawer({
     setMessages([createWelcomeMessage(displayName)]);
     setInteractionId(null);
     setKeyMissing(false);
+    setUndoMap({});
+  };
+
+  const handleUndo = (messageId: string) => {
+    const snap = undoMap[messageId];
+    if (!snap || !onUpdateUserState) return;
+    const restored = restoreHabitUndoSnapshot(state, snap);
+    onUpdateUserState(restored, 'Reverted AI habit change');
+    setUndoMap((prev) => {
+      const copy = { ...prev };
+      delete copy[messageId];
+      return copy;
+    });
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `u_undo_${Date.now()}`,
+        role: 'assistant',
+        content: '• Undid that change and restored your previous habits. ↩️',
+        createdAt: new Date().toISOString(),
+        source: 'local',
+      },
+    ]);
   };
 
   const sendMessage = async (textRaw: string) => {
@@ -175,11 +230,13 @@ export function AiAssistantDrawer({
     setInput('');
     setLoading(true);
 
-    const prog = getProgression(state);
-    const tierMatch = state.systemMeta?.name?.match(/Tier\s+(\d+)/i);
-    const recentShipLogs = (state.dailyRhythms?.shipLogs ?? [])
-      .slice(0, 4)
-      .map((s) => `${s.date}: ${s.summary}`);
+    const assignedHabits = buildCompactAssignedHabits(state);
+    const libraryMatches = selectLibraryMatches(
+      state.catalog,
+      state.assignedHabitIds,
+      text,
+      6
+    );
 
     try {
       const res = await fetch('/api/assistant', {
@@ -189,27 +246,19 @@ export function AiAssistantDrawer({
           message: text,
           previousInteractionId: interactionId ?? undefined,
           context: {
-            displayName: displayName || 'Member',
-            systemName: state.systemMeta?.name ?? 'Custom System',
-            systemTier: tierMatch ? Number(tierMatch[1]) : undefined,
+            displayName: displayName || 'Friend',
             elo: Math.round(state.elo),
             honor: Math.round(state.honor),
             streak: state.streak,
             longestStreak: state.longestStreak,
             freezes: state.freezes,
-            xp: prog.xp,
-            level: prog.level,
-            coins: prog.coins,
             activeHabits: state.assignedHabitIds.length,
             completedToday: habitNames.completed.length,
-            catalogCount: state.catalog.length,
-            phaseLabel: phaseInfo?.label ?? 'Active phase',
-            wakeTime: state.circadian.wakeTime,
-            primaryBottleneck: state.primaryBottleneck || 'Build daily consistency',
+            primaryBottleneck: state.primaryBottleneck || '',
             pendingHabits: habitNames.pending,
-            completedHabitNames: habitNames.completed,
-            recentShipLogs,
             urgesSurfedToday: state.today.urgesSurfed ?? 0,
+            assignedHabits,
+            ...(libraryMatches.length > 0 ? { libraryMatches } : {}),
           },
         }),
       });
@@ -217,6 +266,7 @@ export function AiAssistantDrawer({
       if (res.ok) {
         const data = (await res.json()) as {
           reply?: string;
+          actions?: AiHabitAction[];
           source?: 'gemini' | 'local';
           interactionId?: string | null;
         };
@@ -225,14 +275,40 @@ export function AiAssistantDrawer({
           if (data.interactionId) {
             setInteractionId(data.interactionId);
           }
+
+          let finalContent = data.reply;
+          let badges: AssistantMessage['actions'];
+          const msgId = `a_${Date.now()}`;
+
+          if (Array.isArray(data.actions) && data.actions.length > 0) {
+            const result = applyHabitActions(state, data.actions, role);
+            if (result.badges.length > 0) {
+              badges = result.badges;
+            }
+            if (result.skippedReasons.length > 0) {
+              const notes = result.skippedReasons.map((r) => `• ${r}`).join('\n');
+              finalContent = `${finalContent}\n${notes}`;
+            }
+            if (result.mutated && onUpdateUserState) {
+              const firstLabel = result.badges.find(
+                (b) => b.kind !== 'viewed' && b.kind !== 'skipped'
+              )?.label;
+              onUpdateUserState(result.nextState, firstLabel || 'Updated habits');
+              if (result.undoSnapshot) {
+                setUndoMap((prev) => ({ ...prev, [msgId]: result.undoSnapshot! }));
+              }
+            }
+          }
+
           setMessages((prev) => [
             ...prev,
             {
-              id: `a_${Date.now()}`,
+              id: msgId,
               role: 'assistant',
-              content: data.reply!,
+              content: finalContent,
               createdAt: new Date().toISOString(),
               source: data.source ?? 'gemini',
+              actions: badges,
             },
           ]);
           setLoading(false);
@@ -282,7 +358,7 @@ export function AiAssistantDrawer({
                 Personal AI Coach
               </h2>
               <p className="text-[11px] text-[var(--ink-muted)] truncate">
-                {keyMissing ? 'Local fallback · Gemini key needed' : 'Gemini · Context-aware'}
+                {keyMissing ? 'Local fallback · Gemini key needed' : 'Gemini · Can manage habits'}
               </p>
             </div>
           </div>
@@ -332,6 +408,41 @@ export function AiAssistantDrawer({
               >
                 {renderLines(m.content)}
               </div>
+
+              {m.actions && m.actions.length > 0 && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 px-1">
+                  {m.actions.map((act, i) => (
+                    <span
+                      key={i}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium border ${
+                        act.kind === 'deleted' || act.kind === 'skipped'
+                          ? 'bg-[var(--terracotta-soft)] border-[var(--terracotta-border)] text-[var(--terracotta)]'
+                          : act.kind === 'viewed'
+                          ? 'bg-[var(--elevated)] border-[var(--border)] text-[var(--ink-secondary)]'
+                          : 'bg-[var(--sage-soft)] border-[var(--sage-border)] text-[var(--sage)]'
+                      }`}
+                    >
+                      {act.kind === 'viewed' ? (
+                        <Eye className="w-2.5 h-2.5" aria-hidden="true" />
+                      ) : act.kind === 'skipped' ? null : (
+                        <Check className="w-2.5 h-2.5" aria-hidden="true" />
+                      )}
+                      {act.label}
+                    </span>
+                  ))}
+                  {undoMap[m.id] && onUpdateUserState && (
+                    <button
+                      type="button"
+                      onClick={() => handleUndo(m.id)}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold border border-[var(--border)] bg-[var(--surface-solid)] text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] cursor-pointer transition-ui"
+                    >
+                      <Undo2 className="w-2.5 h-2.5" aria-hidden="true" />
+                      Undo
+                    </button>
+                  )}
+                </div>
+              )}
+
               {m.role === 'assistant' && m.source && (
                 <span className="mt-1 px-1 text-[10.5px] text-[var(--ink-muted)] inline-flex items-center gap-1">
                   <Sparkles className="w-2.5 h-2.5" aria-hidden="true" />
@@ -343,7 +454,7 @@ export function AiAssistantDrawer({
           {loading && (
             <div className="text-[12px] text-[var(--ink-muted)] px-1 inline-flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--sage)] animate-pulse" />
-              Thinking with your live System…
+              Thinking…
             </div>
           )}
           <div ref={bottomRef} />
@@ -374,7 +485,7 @@ export function AiAssistantDrawer({
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask your personal AI coach…"
+              placeholder="Ask or tell me to edit habits…"
               aria-label="Message AI Assistant"
               className="calm-input flex-1 min-h-[42px] rounded-xl px-3.5 text-[13px]"
             />
