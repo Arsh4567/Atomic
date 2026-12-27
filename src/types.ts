@@ -553,6 +553,63 @@ export interface AssistantMessage {
   }>;
 }
 
+export type ProfileEffectId =
+  | 'none'
+  | 'aurora_shimmer'
+  | 'rising_embers'
+  | 'sakura_drift'
+  | 'prism_sparkle'
+  | 'neon_pulse'
+  | 'starlight_drift'
+  | 'frost_shimmer'
+  | 'holo_sheen';
+
+export interface ProfileCustomization {
+  username: string;
+  displayName: string;
+  bio: string;
+  avatarDataUrl: string | null;
+  bannerId: string;
+  frameId: string;
+  effectId: ProfileEffectId;
+}
+
+export interface PublicProfile {
+  userId: string;
+  username: string | null;
+  displayName: string;
+  bio: string;
+  avatarUrl: string | null;
+  bannerId: string;
+  frameId: string;
+  effectId: ProfileEffectId;
+  elo: number;
+  streak: number;
+  longestStreak: number;
+  honor: number;
+  level: number;
+  topCrest: string | null;
+  updatedAt: string;
+}
+
+export interface FriendshipRecord {
+  id: string;
+  requesterId: string;
+  addresseeId: string;
+  status: 'pending' | 'accepted';
+  createdAt: string;
+  profile: PublicProfile;
+}
+
+export interface DirectMessage {
+  id: string;
+  senderId: string;
+  receiverId: string;
+  body: string;
+  createdAt: string;
+  readAt: string | null;
+}
+
 export type SyncStatus = 'guest' | 'idle' | 'syncing' | 'synced' | 'offline' | 'error';
 
 export interface UserState {
@@ -597,4 +654,6 @@ export interface UserState {
   systemMeta?: SystemMeta | null;
   /** Optional side-feature progression (XP, Coins, Missions, Leaderboard opt-in) */
   progression?: ProgressionState;
+  /** Optional Profile Studio customization (banner, frame, effect, bio, avatar, username) */
+  profileCustomization?: ProfileCustomization;
 }

@@ -1,10 +1,28 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { Award, Check, ChevronRight, Cloud, CloudOff, Share2, SlidersHorizontal, Target } from 'lucide-react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Award,
+  Check,
+  ChevronRight,
+  Cloud,
+  CloudOff,
+  MessageCircle,
+  Palette,
+  Share2,
+  SlidersHorizontal,
+  Target,
+  UserPlus,
+  Users,
+} from 'lucide-react';
+import { getProfileCustomization } from '../data/profileCosmetics';
 import { COIN_SHOP_ITEMS, getProgression } from '../engine/missionsEngine';
 import type { CircadianPhaseInfo } from '../hooks/useCircadianTheme';
 import type { AuthRole } from '../services/permissions';
+import { fetchFriendBundle, type FriendBundle } from '../services/socialService';
 import type { SupabaseUserSummary } from '../services/supabaseSync';
-import type { SyncStatus, UserState } from '../types';
+import type { ProfileCustomization, SyncStatus, UserState } from '../types';
+import { FriendsHubModal } from './profile/FriendsHubModal';
+import { FramedAvatar, ProfileBannerCard } from './profile/ProfileBannerCard';
+import { ProfileStudioModal } from './profile/ProfileStudioModal';
 
 interface ProfileViewProps {
   state: UserState;
@@ -18,6 +36,12 @@ interface ProfileViewProps {
   onOpenDeepCalibration?: () => void;
   onOpenHonorPage: () => void;
   onEditPlan: () => void;
+  onSaveProfile: (next: ProfileCustomization) => Promise<{ ok: boolean; error?: string | null }>;
+  onUnlockCosmetic: (
+    unlockKey: string,
+    itemName: string,
+    cost: number
+  ) => { ok: boolean; error?: string };
 }
 
 function getRankTitle(elo: number): string {
@@ -36,10 +60,27 @@ export const ProfileView = memo(function ProfileView({
   onSignIn,
   onOpenHonorPage,
   onEditPlan,
+  onSaveProfile,
+  onUnlockCosmetic,
 }: ProfileViewProps) {
   const roundedElo = Math.round(state.elo);
   const rankTitle = getRankTitle(roundedElo);
+  const prog = getProgression(state);
+  const custom = useMemo(
+    () => getProfileCustomization(state, user?.displayName, user?.avatarUrl),
+    [state, user?.displayName, user?.avatarUrl]
+  );
+
   const [copiedRank, setCopiedRank] = useState(false);
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [friendsOpen, setFriendsOpen] = useState(false);
+  const [friendsInitialTab, setFriendsInitialTab] = useState<'friends' | 'add' | 'requests'>('friends');
+  const [friendBundle, setFriendBundle] = useState<FriendBundle>({
+    friends: [],
+    incoming: [],
+    outgoing: [],
+    unreadByFriend: {},
+  });
   const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -48,15 +89,35 @@ export const ProfileView = memo(function ProfileView({
     };
   }, []);
 
+  // Quietly load friend counts & unread badges when signed in
+  useEffect(() => {
+    if (role !== 'member' || !user?.id) return;
+    let active = true;
+    void fetchFriendBundle(user.id).then((res) => {
+      if (active && !res.error) {
+        setFriendBundle(res.data);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [role, user?.id]);
+
   const topCrest = useMemo(() => {
     const unlocked = new Set(getProgression(state).unlockedItems);
     const crests = COIN_SHOP_ITEMS.filter((i) => i.category === 'crest' && unlocked.has(i.id));
     return crests.length > 0 ? crests[crests.length - 1] : null;
   }, [state.progression]);
 
+  const totalUnread = useMemo(
+    () => Object.values(friendBundle.unreadByFriend).reduce((sum, n) => sum + n, 0),
+    [friendBundle.unreadByFriend]
+  );
+
   const handleShareRank = async () => {
+    const handlePart = custom.username ? ` (@${custom.username})` : '';
     const crestLine = topCrest ? ` | Crest: ${topCrest.name}` : '';
-    const text = `EloHabit Progress: ${roundedElo} Elo (${rankTitle}${crestLine}) | ${state.streak}-day streak | ${Math.round(displayedHonor)}% consistency`;
+    const text = `EloHabit${handlePart}: ${roundedElo} Elo (${rankTitle}${crestLine}) | ${state.streak}-day streak | ${Math.round(displayedHonor)}% consistency`;
     try {
       if (navigator.share) {
         await navigator.share({ title: 'My EloHabit Rank', text });
@@ -72,6 +133,11 @@ export const ProfileView = memo(function ProfileView({
       // Ignore canceled share dialog
     }
   };
+
+  const openFriends = useCallback((initial: 'friends' | 'add' | 'requests') => {
+    setFriendsInitialTab(initial);
+    setFriendsOpen(true);
+  }, []);
 
   const last14Days = useMemo(() => {
     const map = new Map(state.history.map((h) => [h.date, h.outcome]));
@@ -106,59 +172,138 @@ export const ProfileView = memo(function ProfileView({
 
   return (
     <div className="space-y-5 animate-panel-in">
-      {/* Header */}
-      <header className="flex items-center justify-between gap-3 pt-1">
-        <div>
-          <h1 className="text-[24px] sm:text-[26px] font-semibold tracking-[-0.03em] text-[var(--ink)]">
-            {user?.displayName || 'Your Profile'}
-          </h1>
-          <p className="text-[13px] text-[var(--ink-secondary)] mt-0.5 flex items-center gap-1.5">
-            {role === 'member' ? (
-              <>
-                <Cloud className="w-3.5 h-3.5 text-[var(--sage)]" />
-                {syncStatus === 'synced' ? 'Synced to cloud' : 'Cloud account active'}
-              </>
-            ) : (
-              <>
-                <CloudOff className="w-3.5 h-3.5 text-[var(--ink-muted)]" />
-                Guest mode (saved on this device)
-              </>
-            )}
-          </p>
+      {/* Upgraded Aesthetic Hero Profile Card (Banner + Live Effect + 3D Frame + Identity) */}
+      <ProfileBannerCard
+        displayName={custom.displayName}
+        username={custom.username}
+        bio={custom.bio}
+        avatarUrl={custom.avatarDataUrl}
+        bannerId={custom.bannerId}
+        frameId={custom.frameId}
+        effectId={custom.effectId}
+        elo={state.elo}
+        streak={state.streak}
+        level={prog.level}
+        topCrest={topCrest?.name ?? null}
+        statusLine={
+          role === 'member' ? (
+            <>
+              <Cloud className="w-3.5 h-3.5 text-[var(--sage)]" />
+              <span>{syncStatus === 'synced' ? 'Synced to cloud' : 'Cloud account'}</span>
+            </>
+          ) : (
+            <>
+              <CloudOff className="w-3.5 h-3.5 text-[var(--ink-muted)]" />
+              <span>Guest mode</span>
+            </>
+          )
+        }
+        headerActions={
+          <>
+            <button
+              type="button"
+              onClick={() => setStudioOpen(true)}
+              className="min-h-[34px] px-3 rounded-xl bg-black/55 hover:bg-black/70 backdrop-blur-md border border-white/20 text-white text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <Palette className="w-3.5 h-3.5" />
+              Customize
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleShareRank()}
+              className="min-h-[34px] px-2.5 rounded-xl bg-black/55 hover:bg-black/70 backdrop-blur-md border border-white/20 text-white text-[12px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors"
+              aria-label="Share rank"
+            >
+              {copiedRank ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-300" />
+                  <span>Copied</span>
+                </>
+              ) : (
+                <Share2 className="w-3.5 h-3.5" />
+              )}
+            </button>
+          </>
+        }
+      />
+
+      {/* Friends & Direct Messages Hub Card */}
+      <section className="calm-card rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-[var(--sage-soft)] text-[var(--sage-strong)] flex items-center justify-center shrink-0">
+            <Users className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <p className="text-[14px] font-semibold text-[var(--ink)]">
+                Friends & Messages
+              </p>
+              {friendBundle.incoming.length > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-[var(--sage)] text-[var(--ink-on-accent)] text-[10.5px] font-bold">
+                  {friendBundle.incoming.length} new request
+                </span>
+              )}
+              {totalUnread > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-[var(--amber-soft)] text-[var(--amber)] text-[10.5px] font-bold inline-flex items-center gap-1">
+                  <MessageCircle className="w-3 h-3" />
+                  {totalUnread} unread
+                </span>
+              )}
+            </div>
+            <p className="text-[12px] text-[var(--ink-muted)] mt-0.5">
+              {role === 'member'
+                ? friendBundle.friends.length > 0
+                  ? `${friendBundle.friends.length} friends connected. View profiles or chat.`
+                  : 'Add friends by @username to view profiles and chat.'
+                : 'Sign in to add friends, view their profiles, and message.'}
+            </p>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          {friendBundle.friends.length > 0 && (
+            <div className="hidden sm:flex items-center -space-x-2 mr-1">
+              {friendBundle.friends.slice(0, 3).map((f) => (
+                <FramedAvatar
+                  key={f.id}
+                  avatarUrl={f.profile.avatarUrl}
+                  displayName={f.profile.displayName}
+                  frameId={f.profile.frameId}
+                  size="sm"
+                />
+              ))}
+            </div>
+          )}
+
           <button
             type="button"
-            onClick={() => void handleShareRank()}
-            className="min-h-[36px] px-3 rounded-xl calm-btn-secondary text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            onClick={() => openFriends('friends')}
+            className="min-h-[38px] px-3.5 rounded-xl calm-btn-primary text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
-            {copiedRank ? (
-              <>
-                <Check className="w-3.5 h-3.5 text-[var(--sage)]" />
-                Copied!
-              </>
-            ) : (
-              <>
-                <Share2 className="w-3.5 h-3.5" />
-                Share
-              </>
-            )}
+            <Users className="w-3.5 h-3.5" />
+            Friends
           </button>
-
+          <button
+            type="button"
+            onClick={() => openFriends('add')}
+            className="min-h-[38px] px-3.5 rounded-xl calm-btn-secondary text-[12.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            Add
+          </button>
           {role !== 'member' && onSignIn && (
             <button
               type="button"
               onClick={onSignIn}
-              className="min-h-[36px] px-4 rounded-xl calm-btn-primary text-[12.5px] font-semibold cursor-pointer"
+              className="min-h-[38px] px-3.5 rounded-xl calm-btn-secondary text-[12.5px] font-semibold cursor-pointer"
             >
               Sign in
             </button>
           )}
         </div>
-      </header>
+      </section>
 
-      {/* Main 3-Card Score Overview (Elo lives here cleanly!) */}
+      {/* Main 3-Card Score Overview */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="calm-card rounded-2xl p-4 space-y-1">
           <p className="text-[11.5px] font-semibold uppercase tracking-[0.05em] text-[var(--ink-muted)]">
@@ -277,6 +422,34 @@ export const ProfileView = memo(function ProfileView({
           Manage habits
         </button>
       </section>
+
+      {/* Profile Studio Modal */}
+      {studioOpen && (
+        <ProfileStudioModal
+          open={studioOpen}
+          state={state}
+          userId={role === 'member' ? user?.id : null}
+          fallbackDisplayName={user?.displayName}
+          fallbackAvatarUrl={user?.avatarUrl}
+          onClose={() => setStudioOpen(false)}
+          onSaveProfile={onSaveProfile}
+          onUnlockCosmetic={onUnlockCosmetic}
+        />
+      )}
+
+      {/* Friends & Direct Messaging Hub Modal */}
+      {friendsOpen && (
+        <FriendsHubModal
+          open={friendsOpen}
+          currentUserId={role === 'member' ? user?.id : null}
+          currentUsername={custom.username}
+          initialTab={friendsInitialTab}
+          onClose={() => setFriendsOpen(false)}
+          onSignIn={onSignIn}
+          onOpenStudio={() => setStudioOpen(true)}
+          onBundleChange={setFriendBundle}
+        />
+      )}
     </div>
   );
 });

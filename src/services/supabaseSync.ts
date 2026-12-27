@@ -1,3 +1,4 @@
+import { syncPublicProfile } from './socialService';
 import { DEFAULT_AKRASIA_STATE } from '../engine/akrasiaEngine';
 import {
   catchUpMissedDays,
@@ -390,6 +391,13 @@ export async function loadStateFromSupabase(
         coins: Number(p.coins ?? (p.progression_state as Partial<ProgressionState> | null)?.coins ?? 0),
         level: Number(p.level ?? (p.progression_state as Partial<ProgressionState> | null)?.level ?? 1),
       },
+      ...(((p.progression_state as Record<string, unknown> | null)?.profileCustomization &&
+        typeof (p.progression_state as Record<string, unknown>).profileCustomization === 'object')
+        ? {
+            profileCustomization: (p.progression_state as Record<string, unknown>)
+              .profileCustomization as UserState['profileCustomization'],
+          }
+        : {}),
     };
 
     const caughtUp = catchUpMissedDays(rebuilt, todayDate);
@@ -441,7 +449,10 @@ export async function pushStateToSupabase(
       xp: prog.xp,
       coins: prog.coins,
       level: prog.level,
-      progression_state: prog,
+      progression_state: {
+        ...prog,
+        ...(state.profileCustomization ? { profileCustomization: state.profileCustomization } : {}),
+      },
       elo: state.elo,
       starting_elo: state.startingElo,
       honor: state.honor,
@@ -458,6 +469,9 @@ export async function pushStateToSupabase(
 
     const profileUpsert = await sb.from('profiles').upsert(profilePayload, { onConflict: 'id' });
     if (profileUpsert.error) return { ok: false, error: profileUpsert.error.message };
+
+    // Sync public-safe social profile card (silently skips if social tables are not migrated yet)
+    void syncPublicProfile(uid, state, safeName, userMeta.avatarUrl);
 
     if (prog.leaderboardOptIn) {
       await sb.from('leaderboard_entries').upsert(

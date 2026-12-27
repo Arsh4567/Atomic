@@ -836,10 +836,26 @@ export function migrateV1ToV2(
                   ? p.lastConsistencyCoinDate
                   : null,
               unlockedItems: Array.isArray(p.unlockedItems)
-                ? p.unlockedItems.filter((x): x is string => typeof x === 'string').slice(0, 50)
+                ? p.unlockedItems.filter((x): x is string => typeof x === 'string').slice(0, 100)
                 : [],
               coinLedger: Array.isArray(p.coinLedger) ? p.coinLedger.slice(0, 40) : [],
               leaderboardOptIn: p.leaderboardOptIn !== false,
+            };
+          })(),
+        }
+      : {}),
+    ...(obj.profileCustomization && typeof obj.profileCustomization === 'object'
+      ? {
+          profileCustomization: (() => {
+            const pc = obj.profileCustomization as Record<string, unknown>;
+            return {
+              username: typeof pc.username === 'string' ? pc.username.slice(0, 20) : '',
+              displayName: typeof pc.displayName === 'string' ? pc.displayName.slice(0, 40) : '',
+              bio: typeof pc.bio === 'string' ? pc.bio.slice(0, 90) : '',
+              avatarDataUrl: typeof pc.avatarDataUrl === 'string' ? pc.avatarDataUrl : null,
+              bannerId: typeof pc.bannerId === 'string' ? pc.bannerId : 'emerald-aurora',
+              frameId: typeof pc.frameId === 'string' ? pc.frameId : 'emerald-halo',
+              effectId: (typeof pc.effectId === 'string' ? pc.effectId : 'aurora_shimmer') as import('../types').ProfileEffectId,
             };
           })(),
         }

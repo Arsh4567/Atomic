@@ -1,3 +1,4 @@
+import { syncPublicProfile } from './services/socialService';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FloatingFocusBar } from './components/FloatingFocusBar';
 import { Navigation, type AppTab } from './components/Navigation';
@@ -92,6 +93,7 @@ import {
   claimMissionReward,
   getProgression,
   purchaseCoinShopItem,
+  purchaseProfileCosmetic,
 } from './engine/missionsEngine';
 import { useAuth } from './hooks/useAuth';
 import { useCircadianTheme } from './hooks/useCircadianTheme';
@@ -126,6 +128,7 @@ import type {
   CircadianPreferences,
   FocusSessionRecord,
   Habit,
+  ProfileCustomization,
   InnModeState,
   LimbicFriction,
   MorningPriority,
@@ -1078,6 +1081,46 @@ export default function App() {
     hapticHabitToggle();
   }, []);
 
+
+  const handleSaveProfile = useCallback(
+    async (next: ProfileCustomization): Promise<{ ok: boolean; error?: string | null }> => {
+      const updated: UserState = {
+        ...stateRef.current,
+        profileCustomization: next,
+      };
+      if (auth.role === 'member' && auth.user?.id) {
+        const res = await syncPublicProfile(
+          auth.user.id,
+          updated,
+          auth.user.displayName,
+          auth.user.avatarUrl
+        );
+        if (!res.ok && !res.needsSchemaSetup) {
+          return { ok: false, error: res.error };
+        }
+      }
+      stateRef.current = updated;
+      setState(updated);
+      triggerRewardToast('Profile saved!');
+      return { ok: true };
+    },
+    [auth.role, auth.user, triggerRewardToast]
+  );
+
+  const handleUnlockCosmetic = useCallback(
+    (unlockKey: string, itemName: string, cost: number): { ok: boolean; error?: string } => {
+      const res = purchaseProfileCosmetic(stateRef.current, unlockKey, itemName, cost);
+      if (!res.purchased) {
+        return { ok: false, error: res.error };
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      triggerRewardToast(`Unlocked ${itemName}!`);
+      return { ok: true };
+    },
+    [triggerRewardToast]
+  );
+
   const handleOpenManageHabits = useCallback(() => {
     handleSelectTab('progress');
   }, [handleSelectTab]);
@@ -1577,6 +1620,8 @@ export default function App() {
               onOpenDeepCalibration={() => setDeepCalOpen(true)}
               onOpenHonorPage={() => navigate({ tab: 'profile', isHonor: true, isIntercept: false })}
               onEditPlan={handleOpenManageHabits}
+              onSaveProfile={handleSaveProfile}
+              onUnlockCosmetic={handleUnlockCosmetic}
             />
           )}
 

@@ -491,3 +491,32 @@ export function buildPreviewLeaderboard(
   ];
   return [...benchmarks, current].sort((a, b) => b.xp - a.xp || b.elo - a.elo);
 }
+
+/** Unlock a Profile Studio cosmetic (banner, frame, or live effect) using EloHabit Coins. */
+export function purchaseProfileCosmetic(
+  state: UserState,
+  unlockKey: string,
+  itemName: string,
+  cost: number,
+  nowIso: string = new Date().toISOString()
+): { state: UserState; purchased: boolean; error?: string } {
+  const prog = getProgression(state);
+  if (cost <= 0 || prog.unlockedItems.includes(unlockKey)) {
+    return { state, purchased: true };
+  }
+  if (prog.coins < cost) {
+    return { state, purchased: false, error: `Need ${cost - prog.coins} more Coins.` };
+  }
+  return {
+    state: {
+      ...state,
+      progression: {
+        ...prog,
+        coins: prog.coins - cost,
+        unlockedItems: [...prog.unlockedItems, unlockKey],
+        coinLedger: appendLedger(prog.coinLedger, -cost, `Unlocked ${itemName}`, 'shop', nowIso),
+      },
+    },
+    purchased: true,
+  };
+}
