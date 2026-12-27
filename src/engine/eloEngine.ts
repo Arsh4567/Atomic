@@ -29,7 +29,7 @@ export const DEFAULT_CIRCADIAN_PREFS: CircadianPreferences = {
   wakeTime: '07:00',
   bedTime: '22:30',
   autoCircadian: false,
-  themePreference: 'dusk',
+  themePreference: 'daylight',
   monkModeActive: false,
 };
 

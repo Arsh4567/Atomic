@@ -1297,6 +1297,8 @@ export default function App() {
         user={auth.user}
         role={auth.role}
         syncStatus={syncStatus}
+        elo={Math.round(state.elo)}
+        streak={state.streak}
         coins={progression.coins}
         level={progression.level}
         onSelectTab={handleSelectTab}
@@ -1335,7 +1337,7 @@ export default function App() {
       )}
 
       <main
-        className={`relative z-[1] flex-1 mx-auto w-full max-w-3xl px-4 sm:px-6 pt-5 pb-16 md:py-8 ${
+        className={`relative z-[1] flex-1 mx-auto w-full max-w-3xl px-4 sm:px-6 pt-5 pb-24 md:py-8 ${
           isMonkActive ? 'monk-desaturate' : ''
         }`}
       >

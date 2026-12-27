@@ -133,6 +133,10 @@ export function useCircadianTheme(
   useEffect(() => {
     if (typeof document === 'undefined') return;
     document.documentElement.setAttribute('data-theme', info.resolvedTheme);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', info.resolvedTheme === 'daylight' ? '#F8F9FA' : '#0B0C0F');
+    }
   }, [info.resolvedTheme]);
 
   return info;

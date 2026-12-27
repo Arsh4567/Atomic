@@ -51,7 +51,7 @@ export const AuthLandingView = memo(function AuthLandingView({
         <section className="mx-auto w-full max-w-6xl px-5 sm:px-8 py-10 sm:py-12 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-6 items-center">
           <div className="lg:col-span-6 space-y-7 text-center lg:text-left order-2 lg:order-1">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[var(--border-strong)] bg-[var(--sage-soft)] text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--ink)]">
-              <span className="w-1.5 h-1.5 rounded-full bg-white" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--sage)]" />
               EloHabit · 2027
             </div>
 

@@ -190,7 +190,7 @@ test('migrateV1ToV2 is pure, idempotent, and normalizes malformed v2 fields safe
   assert.equal(pass1.state.circadian.wakeTime, '07:00');
   assert.equal(pass1.state.circadian.bedTime, '22:30');
   assert.equal(pass1.state.circadian.autoCircadian, false);
-  assert.equal(pass1.state.circadian.themePreference, 'dusk');
+  assert.equal(pass1.state.circadian.themePreference, 'daylight');
   assert.equal(pass1.state.circadian.monkModeActive, true);
   assert.equal(pass1.state.focusSessions.length, 1);
   assert.equal(pass1.state.urgeLogs.length, 1);

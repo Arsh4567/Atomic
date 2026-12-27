@@ -3,10 +3,10 @@ import {
   Cloud,
   CloudOff,
   Download,
-  EyeOff,
   FastForward,
   Loader2,
   LogOut,
+  Moon,
   RefreshCw,
   RotateCcw,
   Sparkles,
@@ -19,7 +19,7 @@ import type { CircadianPhaseInfo } from '../hooks/useCircadianTheme';
 import { canAccess, type AuthRole } from '../services/permissions';
 import { exportUserStateJson, importUserStateJson } from '../services/storage';
 import type { SupabaseUserSummary } from '../services/supabaseSync';
-import type { CircadianPreferences, Habit, SyncStatus, ThemePreference, UserState } from '../types';
+import type { CircadianPreferences, Habit, SyncStatus, UserState } from '../types';
 import { GoogleDriveSync } from './GoogleDriveSync';
 import { getHonorBand, MiniHonorRing } from './HonorWaterRing';
 import { SaveShieldRow } from './SaveShieldRow';
@@ -56,13 +56,6 @@ interface SettingsViewProps {
   onToggleLateNightSignup: () => void;
   onResetAll: () => void;
 }
-
-const THEME_OPTIONS: { id: ThemePreference; label: string }[] = [
-  { id: 'auto', label: 'Auto' },
-  { id: 'daylight', label: 'Daylight' },
-  { id: 'dusk', label: 'Dusk' },
-  { id: 'monk', label: 'Monk' },
-];
 
 function SwitchControl({
   checked,
@@ -110,7 +103,6 @@ export function SettingsView({
   onSignOut = () => {},
   onChangePreviewHonor,
   onUpdateCircadian,
-  onToggleMonkMode,
   onRerunOnboarding,
   onOpenDeepCalibration = () => {},
   onReplaceCatalog,
@@ -298,101 +290,68 @@ export function SettingsView({
         </div>
       </section>
 
-      {/* Circadian & Theme System */}
+      {/* Appearance (Light / Dark Mode) */}
       <section className="obsidian-card rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-[14px] font-semibold text-[var(--ink)] flex items-center gap-2">
-              <SunMedium className="w-4 h-4 text-[var(--sage)]" strokeWidth={1.9} aria-hidden="true" />
-              Circadian &amp; Theme
+              {phaseInfo.resolvedTheme === 'dusk' ? (
+                <Moon className="w-4 h-4 text-[var(--sage)]" strokeWidth={1.9} aria-hidden="true" />
+              ) : (
+                <SunMedium className="w-4 h-4 text-[var(--sage)]" strokeWidth={1.9} aria-hidden="true" />
+              )}
+              Appearance
             </h2>
             <p className="text-[13px] text-[var(--ink-secondary)] mt-0.5">
-              {phaseInfo.label} · {phaseInfo.hoursSinceWake}h since wake
+              Choose Light or Dark mode. Both themes are clean and consistent across every screen.
             </p>
           </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[var(--inset-well)] border border-[var(--border)]">
+          <button
+            type="button"
+            data-testid="theme-btn-daylight"
+            onClick={() =>
+              onUpdateCircadian({
+                themePreference: 'daylight',
+                autoCircadian: false,
+                monkModeActive: false,
+                shutdownDuskDate: null,
+              })
+            }
+            aria-pressed={phaseInfo.resolvedTheme === 'daylight'}
+            className={`min-h-[38px] px-3 rounded-lg text-[13px] font-medium inline-flex items-center justify-center gap-2 transition-ui cursor-pointer border ${
+              phaseInfo.resolvedTheme === 'daylight'
+                ? 'segment-active'
+                : 'border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+            }`}
+          >
+            <SunMedium className="w-4 h-4" strokeWidth={1.9} aria-hidden="true" />
+            Light Mode
+          </button>
 
           <button
             type="button"
-            onClick={onToggleMonkMode}
-            aria-pressed={state.circadian.monkModeActive}
-            data-testid="settings-monk-toggle"
-            className={`min-h-[36px] px-3 rounded-xl border text-[12px] font-medium inline-flex items-center gap-1.5 transition-ui cursor-pointer whitespace-nowrap ${
-              state.circadian.monkModeActive
+            data-testid="theme-btn-dusk"
+            onClick={() =>
+              onUpdateCircadian({
+                themePreference: 'dusk',
+                autoCircadian: false,
+                monkModeActive: false,
+                shutdownDuskDate: null,
+              })
+            }
+            aria-pressed={phaseInfo.resolvedTheme !== 'daylight'}
+            className={`min-h-[38px] px-3 rounded-lg text-[13px] font-medium inline-flex items-center justify-center gap-2 transition-ui cursor-pointer border ${
+              phaseInfo.resolvedTheme !== 'daylight'
                 ? 'segment-active'
-                : 'calm-btn-secondary'
+                : 'border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink)]'
             }`}
           >
-            <EyeOff className="w-3.5 h-3.5" strokeWidth={1.9} />
-            {state.circadian.monkModeActive ? 'Monk on' : 'Monk mode'}
+            <Moon className="w-4 h-4" strokeWidth={1.9} aria-hidden="true" />
+            Dark Mode
           </button>
-        </div>
-
-        {/* Theme selector */}
-        <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[var(--inset-well)] border border-[var(--border)]">
-          {THEME_OPTIONS.map((opt) => {
-            const active =
-              !state.circadian.monkModeActive && state.circadian.themePreference === opt.id
-                ? true
-                : state.circadian.monkModeActive && opt.id === 'monk';
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                data-testid={`theme-btn-${opt.id}`}
-                onClick={() => {
-                  if (opt.id === 'monk') {
-                    onUpdateCircadian({ themePreference: 'monk', monkModeActive: true });
-                  } else {
-                    onUpdateCircadian({ themePreference: opt.id, monkModeActive: false });
-                  }
-                }}
-                aria-pressed={active}
-                className={`min-h-[34px] px-2 rounded-lg text-[12px] font-medium transition-ui cursor-pointer whitespace-nowrap border ${
-                  active
-                    ? 'segment-active'
-                    : 'border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink)]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Wake & Bed times */}
-        <div className="grid grid-cols-2 gap-3">
-          <label className="space-y-1.5 block">
-            <span className="text-[12px] font-medium text-[var(--ink-secondary)]">Wake time</span>
-            <input
-              type="time"
-              value={state.circadian.wakeTime}
-              onChange={(e) => onUpdateCircadian({ wakeTime: e.target.value })}
-              className="calm-input num w-full min-h-[42px] rounded-xl px-3 text-[13px]"
-            />
-          </label>
-          <label className="space-y-1.5 block">
-            <span className="text-[12px] font-medium text-[var(--ink-secondary)]">Bedtime</span>
-            <input
-              type="time"
-              value={state.circadian.bedTime}
-              onChange={(e) => onUpdateCircadian({ bedTime: e.target.value })}
-              className="calm-input num w-full min-h-[42px] rounded-xl px-3 text-[13px]"
-            />
-          </label>
-        </div>
-
-        <div className="flex items-center justify-between gap-4 pt-1 border-t border-[var(--border-subtle)]">
-          <div>
-            <p className="text-[13px] font-medium text-[var(--ink)]">Auto-shift to Dusk</p>
-            <p className="text-[12px] text-[var(--ink-muted)] mt-0.5">
-              Switches to Dusk 2h before bedtime.
-            </p>
-          </div>
-          <SwitchControl
-            checked={state.circadian.autoCircadian}
-            label="Toggle automatic Dusk shift before bedtime"
-            onToggle={() => onUpdateCircadian({ autoCircadian: !state.circadian.autoCircadian })}
-          />
         </div>
       </section>
 

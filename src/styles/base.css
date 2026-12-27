@@ -28,8 +28,8 @@
     overflow-x: clip;
     overscroll-behavior-y: none;
     scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
-    transition: background-color 240ms ease, color 240ms ease;
+    scrollbar-color: var(--border-strong) transparent;
+    transition: background-color 200ms ease, color 200ms ease;
   }
 
   h1,
@@ -49,12 +49,12 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    background: rgba(140, 140, 152, 0.22);
+    background: var(--border-strong);
     border-radius: 9999px;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(140, 140, 152, 0.36);
+    background: var(--ink-muted);
   }
 
   button,
@@ -86,58 +86,41 @@
   }
 }
 
-/* Crisp monochrome Black & White canvas with subtle studio overhead light */
+/* Clean, flat, uniform canvas in both Light and Dark modes (no hardcoded white glows) */
 .obsidian-canvas {
   background-color: var(--canvas);
   color: var(--ink);
-  background-image:
-    radial-gradient(ellipse 68% 44% at 50% -10%, rgba(255, 255, 255, 0.075), transparent 65%),
-    radial-gradient(ellipse 52% 40% at 88% 12%, rgba(255, 255, 255, 0.035), transparent 60%),
-    radial-gradient(ellipse 50% 42% at 12% 88%, rgba(255, 255, 255, 0.025), transparent 64%);
-  background-repeat: no-repeat;
   position: relative;
+  transition: background-color 200ms ease, color 200ms ease;
 }
 
 .obsidian-canvas[data-ambient='complete'] {
-  background-image:
-    radial-gradient(ellipse 80% 48% at 50% -8%, rgba(255, 255, 255, 0.12), transparent 68%),
-    radial-gradient(ellipse 58% 42% at 85% 14%, rgba(255, 255, 255, 0.045), transparent 66%);
+  background-color: var(--canvas);
 }
 
-/* Lightweight ambient placeholders (no expensive feTurbulence or continuous full-screen blur repaints) */
-.obsidian-grain {
-  display: none;
-}
-
+.obsidian-grain,
 .ambient-drift-layer {
   display: none;
 }
 
-/* Fast, crisp Bento cards & surfaces (backdrop-filter reserved for header/modals only) */
+/* Crisp Notion/Linear style cards */
 .obsidian-card,
-.calm-card {
+.calm-card,
+.bento-tile,
+.obsidian-hero-glow {
   background-color: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-card);
   transition:
     transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 180ms ease,
-    box-shadow 180ms ease;
-}
-
-.bento-tile {
-  background-color: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-card);
-  transition:
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 200ms ease,
     border-color 180ms ease,
     box-shadow 180ms ease;
 }
 
 .bento-tile:hover,
 .card-hover-lift:hover {
-  transform: translate3d(0, -2px, 0);
+  transform: translate3d(0, -1px, 0);
   border-color: var(--border-strong);
   box-shadow: var(--shadow-card-hover);
 }
@@ -146,38 +129,23 @@
   transform: translate3d(0, 0, 0) scale3d(0.99, 0.99, 1);
 }
 
-.obsidian-hero-glow {
-  background-color: var(--surface);
-  background-image:
-    radial-gradient(ellipse 84% 72% at 10% -18%, rgba(255, 255, 255, 0.09), transparent 64%),
-    radial-gradient(ellipse 68% 60% at 96% 4%, rgba(255, 255, 255, 0.035), transparent 68%);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-card);
-  transition:
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 180ms ease,
-    box-shadow 180ms ease;
-}
-
 .obsidian-row {
   background-color: var(--elevated);
   border: 1px solid var(--border-subtle);
-  transition: background-color 160ms ease, border-color 160ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .obsidian-row:hover {
   background-color: var(--surface-hover);
   border-color: var(--border-strong);
-  transform: translate3d(0, -1px, 0);
 }
 
 .obsidian-row-done {
   background-color: var(--surface);
-  background-image: linear-gradient(
-    90deg,
-    var(--sage-soft) 0%,
-    transparent 72%
-  );
+  background-image: linear-gradient(90deg, var(--sage-soft) 0%, transparent 72%);
   border: 1px solid var(--sage-border);
 }
 
@@ -189,7 +157,7 @@
 .calm-btn-primary {
   background-color: var(--btn-primary-bg);
   color: var(--btn-primary-fg);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 6px 20px rgba(255, 255, 255, 0.14);
+  box-shadow: var(--btn-primary-shadow);
   position: relative;
   overflow: hidden;
   transition:
@@ -201,20 +169,23 @@
 
 .calm-btn-primary:hover:not(:disabled) {
   background-color: var(--btn-primary-bg-hover);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.70), 0 8px 26px rgba(255, 255, 255, 0.24);
+  box-shadow: var(--btn-primary-shadow-hover);
   transform: translate3d(0, -1px, 0);
 }
 
 .calm-btn-primary:active:not(:disabled) {
-  transform: scale3d(0.95, 0.95, 1);
+  transform: scale3d(0.97, 0.97, 1);
 }
 
 .calm-btn-secondary {
   background-color: var(--elevated);
   color: var(--ink);
   border: 1px solid var(--border);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  transition: background-color 150ms ease, border-color 150ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 150ms ease;
 }
 
 .calm-btn-secondary:hover:not(:disabled) {
@@ -223,31 +194,34 @@
 }
 
 .calm-btn-secondary:active:not(:disabled) {
-  transform: scale3d(0.975, 0.975, 1);
+  transform: scale3d(0.98, 0.98, 1);
 }
 
 .segment-active {
   background-color: var(--segment-active-bg);
   color: var(--segment-active-fg);
   border: 1px solid var(--segment-active-border);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.24);
+  box-shadow: var(--segment-active-shadow);
 }
 
 .calm-btn-sos {
   background-color: var(--surface);
   color: var(--terracotta);
-  border: 1px solid var(--border);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  border: 1px solid var(--terracotta-border);
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .calm-btn-sos:hover:not(:disabled) {
   background-color: var(--terracotta-soft);
-  border-color: var(--terracotta-border);
+  border-color: var(--terracotta);
   color: var(--terracotta-strong);
 }
 
-/* Sleek custom range slider for Focus audio */
+/* Custom range slider for Focus audio */
 .focus-range {
   -webkit-appearance: none;
   appearance: none;
@@ -327,21 +301,21 @@
 
 .desktop-header-surface {
   background-color: var(--surface-glass);
-  backdrop-filter: blur(10px) saturate(115%);
-  -webkit-backdrop-filter: blur(10px) saturate(115%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
 }
 
 .mobile-bar-surface {
   background-color: var(--surface-glass);
-  backdrop-filter: blur(10px) saturate(115%);
-  -webkit-backdrop-filter: blur(10px) saturate(115%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
 }
 
 .mobile-dock-surface {
   background-color: var(--dock-surface);
-  backdrop-filter: blur(10px) saturate(115%);
-  -webkit-backdrop-filter: blur(10px) saturate(115%);
-  border: 1px solid var(--border);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  border-top: 1px solid var(--border);
   box-shadow: var(--shadow-dock);
 }
 
