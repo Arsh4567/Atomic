@@ -14,7 +14,7 @@ interface HabitSessionPlayerProps {
   onClose: () => void;
 }
 
-const PHASE_LABELS = ['Settle & enter', 'Deep execution', 'Hold steady', 'Close & integrate'] as const;
+const PHASE_LABELS = ['Get ready', 'Focus now', 'Keep going', 'Finish strong'] as const;
 
 function buildStepsForHabit(habit: Habit): HabitSystemStep[] {
   if (Array.isArray(habit.steps) && habit.steps.length > 0) {
@@ -37,22 +37,22 @@ function buildStepsForHabit(habit: Habit): HabitSystemStep[] {
   return [
     {
       id: `${habit.id}_prep`,
-      title: 'Prepare your environment',
+      title: 'Get ready',
       instruction: `Remove distractions, settle your posture, and commit to: ${habit.name}.`,
       durationSeconds: prepSec,
     },
     {
       id: `${habit.id}_core`,
-      title: 'Execute the protocol',
+      title: 'Do the habit',
       instruction: habit.actionSpec,
       durationSeconds: coreSec,
     },
     {
       id: `${habit.id}_close`,
-      title: 'Close with intention',
+      title: 'Finish strong',
       instruction:
         habit.coreBenefit ||
-        'Take two calm exhales and notice the friction you just cleared.',
+        'Take two slow breaths and enjoy finishing this habit.',
       durationSeconds: closeSec,
     },
   ];

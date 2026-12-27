@@ -1,16 +1,9 @@
-import { memo, useState } from 'react';
-import { ChevronRight, Cloud, CloudOff, Shield, Sparkles, SunMedium, Target } from 'lucide-react';
-import { formatEloDisplay, isProvisional, MAX_FREEZES } from '../engine/eloEngine';
+import { memo, useMemo } from 'react';
+import { ChevronRight, Cloud, CloudOff, SlidersHorizontal, Target } from 'lucide-react';
 import type { CircadianPhaseInfo } from '../hooks/useCircadianTheme';
-import { useTiltPress } from '../hooks/useTiltPress';
 import type { AuthRole } from '../services/permissions';
 import type { SupabaseUserSummary } from '../services/supabaseSync';
 import type { SyncStatus, UserState } from '../types';
-import { getHonorBand, MiniHonorRing } from './HonorWaterRing';
-import { AppEmoji } from './ui/AppEmoji';
-import { GoogleGlyph } from './ui/FeatureGate';
-import { PageHeader } from './ui/PageHeader';
-import { ScrollReveal } from './ui/ScrollReveal';
 
 interface ProfileViewProps {
   state: UserState;
@@ -26,274 +19,200 @@ interface ProfileViewProps {
   onEditPlan: () => void;
 }
 
-interface HonorPreviewButtonProps {
-  displayedHonor: number;
-  isPreviewingHonor: boolean;
-  bandLabel: string;
-  bandPillClasses: string;
-  onOpenHonorPage: () => void;
+function getRankTitle(elo: number): string {
+  if (elo >= 1600) return 'Master';
+  if (elo >= 1300) return 'Sharp';
+  if (elo >= 1050) return 'Steady';
+  return 'Rising';
 }
-
-const HonorPreviewButton = memo(function HonorPreviewButton({
-  displayedHonor,
-  isPreviewingHonor,
-  bandLabel,
-  bandPillClasses,
-  onOpenHonorPage,
-}: HonorPreviewButtonProps) {
-  const tilt = useTiltPress<HTMLButtonElement>(2.5, 3);
-
-  return (
-    <button
-      {...tilt.tiltProps}
-      type="button"
-      onClick={onOpenHonorPage}
-      data-testid="honor-preview-card"
-      className="w-full obsidian-card tilt-card rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-4 text-left hover:bg-[var(--surface-hover)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sage)]"
-    >
-      <div className="tilt-glint" aria-hidden="true" />
-
-      <div className="relative z-[1] flex items-center gap-3.5 min-w-0 flex-1">
-        <MiniHonorRing score={displayedHonor} size={52} />
-
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[15px] font-semibold text-[var(--ink)] leading-snug">
-              Honor
-            </span>
-            <span
-              className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[11px] font-medium leading-none whitespace-nowrap ${bandPillClasses}`}
-            >
-              {bandLabel}
-            </span>
-            {isPreviewingHonor && (
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-[var(--amber-border)] bg-[var(--amber-soft)] text-[10px] font-medium text-[var(--amber)] leading-none whitespace-nowrap">
-                Preview
-              </span>
-            )}
-          </div>
-          <p className="text-[12px] text-[var(--ink-muted)] mt-1 leading-snug">
-            Tap to view your Honor ring and pace details
-          </p>
-        </div>
-      </div>
-
-      <div className="relative z-[1] flex items-center gap-2.5 shrink-0">
-        <span className="num text-[24px] font-semibold tracking-[-0.03em] text-[var(--ink)] leading-none">
-          {displayedHonor}
-        </span>
-        <ChevronRight className="w-4 h-4 text-[var(--ink-muted)]" aria-hidden="true" />
-      </div>
-    </button>
-  );
-});
 
 export const ProfileView = memo(function ProfileView({
   state,
   displayedHonor,
-  isPreviewingHonor,
-  phaseInfo,
-  user = null,
+  user,
   role = 'guest',
   syncStatus = 'guest',
-  onSignIn = () => {},
-  onOpenDeepCalibration = () => {},
+  onSignIn,
   onOpenHonorPage,
   onEditPlan,
 }: ProfileViewProps) {
-  const [avatarFailed, setAvatarFailed] = useState(false);
-  const provisional = isProvisional(state.daysElapsed);
-  const band = getHonorBand(displayedHonor);
-  const ratingText = formatEloDisplay(state.elo, state.daysElapsed);
+  const roundedElo = Math.round(state.elo);
+  const rankTitle = getRankTitle(roundedElo);
 
-  const initials = (() => {
-    if (user?.displayName) return user.displayName.slice(0, 1).toUpperCase();
-    const firstWord = state.onboardingAnswers?.selfDescription
-      ?.trim()
-      .split(/\s+/)
-      .find((w) => /[a-zA-Z]/.test(w));
-    return firstWord ? firstWord[0].toUpperCase() : 'G';
-  })();
-
-  const statusText = state.isWarmupDay
-    ? 'First day'
-    : provisional
-    ? 'Adjusting'
-    : 'Active';
+  const last14Days = useMemo(() => {
+    const map = new Map(state.history.map((h) => [h.date, h.outcome]));
+    const days: { date: string; status: 'done' | 'missed' | 'empty' }[] = [];
+    const today = new Date();
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date(today);
+      d.setDate(today.getDate() - i);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+        d.getDate()
+      ).padStart(2, '0')}`;
+      if (key === state.today.date) {
+        const doneAny = Object.keys(state.today.completedDeltas).length > 0;
+        days.push({ date: key, status: doneAny ? 'done' : 'empty' });
+      } else {
+        const outcome = map.get(key);
+        if (outcome === 'consistent' || outcome === 'warmup' || outcome === 'freeze' || outcome === 'inn') {
+          days.push({ date: key, status: 'done' });
+        } else if (outcome === 'missed') {
+          days.push({ date: key, status: 'missed' });
+        } else {
+          days.push({ date: key, status: 'empty' });
+        }
+      }
+    }
+    return days;
+  }, [state.history, state.today.date, state.today.completedDeltas]);
 
   return (
     <div className="space-y-5 animate-panel-in">
-      <PageHeader
-        title="Profile"
-        action={
-          role === 'member' ? (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--sage-border)] bg-[var(--sage-soft)] text-[11px] font-medium text-[var(--sage)]">
-              {syncStatus === 'error' || syncStatus === 'offline' ? (
-                <CloudOff className="w-3.5 h-3.5" aria-hidden="true" />
-              ) : (
-                <Cloud className="w-3.5 h-3.5" aria-hidden="true" />
-              )}
-              {syncStatus === 'syncing'
-                ? 'Syncing…'
-                : syncStatus === 'synced'
-                ? 'Cloud synced'
-                : syncStatus === 'offline'
-                ? 'Offline'
-                : syncStatus === 'error'
-                ? 'Sync issue'
-                : 'Member'}
-            </span>
-          ) : (
-            <button
-              type="button"
-              onClick={onSignIn}
-              className="btn-shimmer min-h-[34px] px-3 rounded-full calm-btn-primary text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <GoogleGlyph className="w-3.5 h-3.5" />
-              Sign in
-            </button>
-          )
-        }
-      />
-
-      {/* Compact User Summary Card */}
-      <section className="obsidian-card rounded-2xl p-5 space-y-5">
-        <div className="flex items-center gap-4">
-          {user?.avatarUrl && !avatarFailed ? (
-            <img
-              src={user.avatarUrl}
-              alt=""
-              onError={() => setAvatarFailed(true)}
-              className="w-12 h-12 rounded-full object-cover border border-[var(--border-strong)] shrink-0"
-            />
-          ) : (
-            <div
-              aria-hidden="true"
-              className="w-12 h-12 rounded-full bg-[var(--elevated)] border border-[var(--border-strong)] flex items-center justify-center text-[17px] font-semibold text-[var(--ink)] shrink-0"
-            >
-              {initials}
-            </div>
-          )}
-
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="num text-[32px] font-semibold tracking-[-0.03em] text-[var(--ink)] leading-none">
-                {ratingText}
-              </span>
-              <span
-                className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-medium leading-none ${
-                  provisional || state.isWarmupDay
-                    ? 'border-[var(--amber-border)] bg-[var(--amber-soft)] text-[var(--amber)]'
-                    : 'border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage)]'
-                }`}
-              >
-                {statusText}
-              </span>
-            </div>
-            <p className="text-[12px] text-[var(--ink-muted)] mt-1.5 truncate">
-              {user
-                ? `${user.displayName}${user.email ? ` · ${user.email}` : user.phone ? ` · ${user.phone}` : ''}`
-                : 'Guest account · Stored on this device only'}
-            </p>
-          </div>
+      {/* Header */}
+      <header className="flex items-center justify-between gap-3 pt-1">
+        <div>
+          <h1 className="text-[24px] sm:text-[26px] font-semibold tracking-[-0.03em] text-[var(--ink)]">
+            {user?.displayName || 'Your Profile'}
+          </h1>
+          <p className="text-[13px] text-[var(--ink-secondary)] mt-0.5 flex items-center gap-1.5">
+            {role === 'member' ? (
+              <>
+                <Cloud className="w-3.5 h-3.5 text-[var(--sage)]" />
+                {syncStatus === 'synced' ? 'Synced to cloud' : 'Cloud account active'}
+              </>
+            ) : (
+              <>
+                <CloudOff className="w-3.5 h-3.5 text-[var(--ink-muted)]" />
+                Guest mode (saved on this device)
+              </>
+            )}
+          </p>
         </div>
 
-        {/* 2-Column Quick Stat Strip (Streak, Freezes) */}
-        <div className="grid grid-cols-2 gap-3 pt-4 border-t border-[var(--border-subtle)]">
-          <div className="bento-tile card-hover-lift rounded-2xl px-4 py-3.5 flex items-center justify-between gap-2">
-            <div>
-              <div className="text-[11px] font-medium text-[var(--ink-secondary)]">Streak</div>
-              <div className="num text-[22px] font-semibold tracking-[-0.03em] text-[var(--ink)] mt-0.5 leading-none">
-                {state.streak}d
-              </div>
-            </div>
-            <AppEmoji name="streak" size={30} active={state.streak > 0} />
-          </div>
+        {role !== 'member' && onSignIn && (
+          <button
+            type="button"
+            onClick={onSignIn}
+            className="min-h-[36px] px-4 rounded-xl calm-btn-primary text-[12.5px] font-semibold cursor-pointer"
+          >
+            Sign in to sync
+          </button>
+        )}
+      </header>
 
-          <div className="bento-tile card-hover-lift rounded-2xl px-4 py-3.5 flex items-center justify-between gap-2">
-            <div>
-              <div className="text-[11px] font-medium text-[var(--ink-secondary)]">Saves left</div>
-              <div className="num text-[22px] font-semibold tracking-[-0.03em] text-[var(--ink)] mt-0.5 leading-none">
-                {state.freezes}/{MAX_FREEZES}
-              </div>
-            </div>
-            <span className="w-8 h-8 rounded-lg bg-[var(--slate-soft)] border border-[var(--slate-border)] flex items-center justify-center shrink-0">
-              <Shield className="w-4 h-4 text-[var(--slate)]" strokeWidth={2} aria-hidden="true" />
+      {/* Main 3-Card Score Overview (Elo lives here cleanly!) */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="calm-card rounded-2xl p-4 space-y-1">
+          <p className="text-[11.5px] font-semibold uppercase tracking-[0.05em] text-[var(--ink-muted)]">
+            Elo Rating
+          </p>
+          <div className="flex items-baseline gap-2">
+            <span className="num text-[28px] font-semibold text-[var(--ink)]">{roundedElo}</span>
+            <span className="px-2 py-0.5 rounded-full bg-[var(--sage-soft)] text-[var(--sage-strong)] text-[11px] font-semibold">
+              {rankTitle}
             </span>
           </div>
+          <p className="text-[12px] text-[var(--ink-muted)]">
+            Grows every day you stay consistent
+          </p>
+        </div>
+
+        <div className="calm-card rounded-2xl p-4 flex items-center justify-between gap-3">
+          <div className="space-y-1">
+            <p className="text-[11.5px] font-semibold uppercase tracking-[0.05em] text-[var(--ink-muted)]">
+              Streak
+            </p>
+            <p className="num text-[28px] font-semibold text-[var(--amber)]">
+              {state.streak} <span className="text-[14px] font-medium">days</span>
+            </p>
+            <p className="text-[12px] text-[var(--ink-muted)]">
+              Best: {state.longestStreak} days
+            </p>
+          </div>
+          <img
+            src="/icons/streak-flame.webp"
+            alt="Streak flame"
+            width={44}
+            height={44}
+            className="w-11 h-11 object-contain shrink-0 select-none"
+          />
+        </div>
+
+        <button
+          type="button"
+          onClick={onOpenHonorPage}
+          className="calm-card card-hover-lift rounded-2xl p-4 text-left space-y-1 cursor-pointer"
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-[11.5px] font-semibold uppercase tracking-[0.05em] text-[var(--ink-muted)]">
+              Consistency
+            </p>
+            <ChevronRight className="w-4 h-4 text-[var(--ink-muted)]" />
+          </div>
+          <p className="num text-[28px] font-semibold text-[var(--ink)]">
+            {Math.round(displayedHonor)}%
+          </p>
+          <p className="text-[12px] text-[var(--ink-muted)]">
+            Tap to view full ring
+          </p>
+        </button>
+      </div>
+
+      {/* Last 14 Days Visual Consistency Strip */}
+      <section className="calm-card rounded-2xl p-4 sm:p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-[14px] font-semibold text-[var(--ink)]">Last 14 days</h2>
+          <span className="text-[12px] text-[var(--ink-muted)]">
+            {last14Days.filter((d) => d.status === 'done').length} active days
+          </span>
+        </div>
+
+        <div className="grid grid-cols-7 gap-2">
+          {last14Days.map((day) => {
+            const dayNum = Number(day.date.slice(-2));
+            return (
+              <div
+                key={day.date}
+                title={day.date}
+                className={`h-9 rounded-xl border flex items-center justify-center text-[11.5px] font-medium num transition-ui ${
+                  day.status === 'done'
+                    ? 'bg-[var(--sage)] border-[var(--sage-strong)] text-[var(--ink-on-accent)] font-semibold'
+                    : day.status === 'missed'
+                    ? 'bg-[var(--terracotta-soft)] border-[var(--terracotta-border)] text-[var(--terracotta)]'
+                    : 'bg-[var(--inset-well)] border-[var(--border-subtle)] text-[var(--ink-muted)]'
+                }`}
+              >
+                {dayNum}
+              </div>
+            );
+          })}
         </div>
       </section>
 
-      {/* Interactive Honor Preview Card */}
-      <ScrollReveal delayMs={40}>
-        <HonorPreviewButton
-          displayedHonor={displayedHonor}
-          isPreviewingHonor={isPreviewingHonor}
-          bandLabel={band.label}
-          bandPillClasses={band.pillClasses}
-          onOpenHonorPage={onOpenHonorPage}
-        />
-      </ScrollReveal>
-
-      {/* Circadian & Focus Bento Row */}
-      <ScrollReveal delayMs={80}>
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
-          <section className="md:col-span-7 bento-tile card-hover-lift rounded-2xl p-4 sm:p-5 space-y-2.5">
-            <div className="flex items-center justify-between gap-3 flex-wrap">
-              <div className="flex items-center gap-2">
-                <SunMedium className="w-4 h-4 text-[var(--amber)] shrink-0" strokeWidth={1.9} aria-hidden="true" />
-                <h2 className="text-[13px] font-semibold text-[var(--ink)]">{phaseInfo.label}</h2>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <span className="num text-[11px] text-[var(--ink-muted)]">
-                  {phaseInfo.hoursSinceWake}h awake
-                </span>
-                <button
-                  type="button"
-                  onClick={onOpenDeepCalibration}
-                  data-testid="open-deep-calibration-btn"
-                  className="min-h-[34px] px-3 rounded-full calm-btn-secondary text-[11.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap active:scale-[0.95]"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-[var(--sage)]" aria-hidden="true" />
-                  Recalibrate clock &amp; identity
-                </button>
-              </div>
-            </div>
-            <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
-              {phaseInfo.guidance}
+      {/* Current Focus & Manage Habits */}
+      <section className="calm-card rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-3 min-w-0">
+          <Target className="w-5 h-5 text-[var(--sage)] shrink-0 mt-0.5" />
+          <div className="min-w-0">
+            <p className="text-[12px] font-medium text-[var(--ink-muted)]">Your current goal</p>
+            <p className="text-[14.5px] font-semibold text-[var(--ink)] mt-0.5">
+              {state.primaryBottleneck || 'Build steady daily habits'}
             </p>
-            {state.onboardingMeta?.identityHypothesis && (
-              <p className="text-[12.5px] text-[var(--ink)] rounded-xl border border-[var(--sage-border)] bg-[var(--sage-soft)] px-3.5 py-2 leading-relaxed">
-                <span className="font-semibold text-[var(--sage)]">Identity experiment: </span>
-                {state.onboardingMeta.identityHypothesis}
-              </p>
-            )}
-          </section>
-
-          <section className="md:col-span-5 bento-tile card-hover-lift rounded-2xl p-4 sm:p-5 space-y-2.5 flex flex-col justify-between">
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <Target className="w-4 h-4 text-[var(--ink-secondary)] shrink-0" strokeWidth={1.9} aria-hidden="true" />
-                  <h2 className="text-[13px] font-semibold text-[var(--ink)]">Current focus</h2>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={onEditPlan}
-                  className="min-h-[36px] px-3 py-1 rounded-full calm-btn-secondary text-[12px] font-medium cursor-pointer whitespace-nowrap active:scale-[0.95]"
-                >
-                  Edit plan
-                </button>
-              </div>
-
-              <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
-                {state.primaryBottleneck || 'Build daily consistency across your active habits.'}
-              </p>
-            </div>
-          </section>
+            <p className="text-[12px] text-[var(--ink-secondary)] mt-0.5">
+              {state.assignedHabitIds.length} active daily habits
+            </p>
+          </div>
         </div>
-      </ScrollReveal>
+
+        <button
+          type="button"
+          onClick={onEditPlan}
+          className="min-h-[40px] px-4 rounded-xl calm-btn-secondary text-[13px] font-medium inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+        >
+          <SlidersHorizontal className="w-4 h-4" />
+          Manage habits
+        </button>
+      </section>
     </div>
   );
 });

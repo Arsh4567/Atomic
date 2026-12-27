@@ -17,9 +17,9 @@ const CHAT_STORAGE_KEY = 'elohabit_ai_chat_v1';
 const MAX_STORED_MESSAGES = 40;
 
 const QUICK_PROMPTS = [
-  'Coach me on my remaining protocols today',
-  'Analyze my Elo, Honor & streak',
-  'Build a quick recovery plan if I slip',
+  'What should I do next today?',
+  'I feel like scrolling, help me stop',
+  'Check my Elo and streak progress',
   'How do I earn Streak Freezes?',
 ];
 
@@ -33,7 +33,7 @@ function createWelcomeMessage(displayName?: string): AssistantMessage {
   return {
     id: 'welcome',
     role: 'assistant',
-    content: `I’m your personal EloHabit AI coach${who}. I can see your active System, remaining protocols, circadian phase, Ship Logs, and Elo/Honor stats. What should we work on?`,
+    content: `Hi${who}! I am your EloHabit Coach. I can see your daily habits, streak, and Elo score. Ask me anything whenever you feel stuck or tempted to scroll.`, 
     createdAt: new Date().toISOString(),
     source: 'local',
   };
@@ -75,21 +75,24 @@ function buildLocalReply(prompt: string, state: UserState, pendingNames: string[
   const prog = getProgression(state);
   const doneToday = Object.keys(state.today.completedDeltas).length;
 
+  if (q.includes('scroll') || q.includes('urge') || q.includes('distract')) {
+    return 'Tap Urge SOS in the bottom bar and run one 60-second breathing reset. Put your phone across the room for 5 minutes and drink a glass of water to break the loop.';
+  }
   if (q.includes('freeze') || q.includes('save')) {
-    return `You currently hold ${state.freezes}/5 Streak Freezes. Freezes are earned strictly from Moderate and Hard Missions (for example: 3-day System streak grants +1 Freeze, 60m Focus grants +1, and a 7-day unbroken streak grants +2). Open Missions in the sidebar to track progress.`;
+    return `You have ${state.freezes}/5 Streak Freezes. Open the Missions trophy button at the top to earn more Freezes by hitting consistency goals.`;
   }
   if (q.includes('slip') || q.includes('recover') || q.includes('miss')) {
-    return `If you slip, log it honestly with a positive replacement action — that halves the Elo slip penalty (-1.5 instead of -3.0) and avoids Honor loss. Then reset with one short timed protocol (even 2–5 minutes) to restore momentum before tomorrow.`;
+    return 'One slip does not ruin your progress. Log it honestly in Urge SOS, take a deep breath, and finish just one small habit today to get your momentum back.';
   }
-  if (q.includes('coin') || q.includes('xp') || q.includes('elo') || q.includes('honor') || q.includes('stat')) {
-    return `Live snapshot: Elo ${Math.round(state.elo)}, Honor ${Math.round(state.honor)}%, Streak ${state.streak}d (best ${state.longestStreak}d), Level ${prog.level} (${prog.xp} XP), ${prog.coins} Coins, and ${doneToday}/${state.assignedHabitIds.length} protocols completed today.`;
+  if (q.includes('xp') || q.includes('elo') || q.includes('streak') || q.includes('progress')) {
+    return `Your stats: ${Math.round(state.elo)} Elo, ${state.streak}-day streak (best ${state.longestStreak} days), Level ${prog.level} (${prog.xp} XP), and ${doneToday}/${state.assignedHabitIds.length} habits done today.`;
   }
   if (pendingNames.length > 0) {
-    return `You have ${doneToday}/${state.assignedHabitIds.length} done today. Next up: "${pendingNames[0]}". Tap Start to run the guided timer and lock in your daily consistency bonus (+20 Coins, +50 XP).`;
+    return `You have finished ${doneToday} of ${state.assignedHabitIds.length} habits today. Start with "${pendingNames[0]}" next. Just tap Start on Today and focus on that one step.`;
   }
   return state.assignedHabitIds.length === 0
-    ? 'Open Blueprints in the sidebar to activate a Progressive System (Tier 1–7), then press Start on your first protocol to build Elo, XP, and Coins.'
-    : `All ${state.assignedHabitIds.length} active protocols are completed today. Log a Ship Log entry or start your Evening Shutdown to close the loop cleanly.`;
+    ? 'Tap "+ Add habit" on the Today page to add your first daily habit and start building your streak.'
+    : `You finished all ${state.assignedHabitIds.length} habits today! Great job. Close the app, rest well, and protect your streak.`;
 }
 
 function renderLines(content: string) {

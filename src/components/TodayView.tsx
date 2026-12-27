@@ -1,64 +1,18 @@
 import { useMemo, useState } from 'react';
-import { Inbox, ListChecks, ShieldCheck, X } from 'lucide-react';
-import { addDays, isHabitLockedForToday, RANDOM_CHALLENGE_BONUS_ELO } from '../engine/eloEngine';
+import { Check, Clock, Play, Plus, SlidersHorizontal, X } from 'lucide-react';
+import { isHabitLockedForToday } from '../engine/eloEngine';
 import type { CircadianPhaseInfo } from '../hooks/useCircadianTheme';
-import { getSessionLocalDate } from '../services/focusService';
 import { canAccess, type AuthRole } from '../services/permissions';
-import {
-  getDailyRitualForDate,
-  getDailyRhythms,
-  parseHabitMinutes,
-} from '../services/ritualService';
-import type { Habit, LimbicFriction, MorningPriority, ShipLogCategory, UserState } from '../types';
-import { TelemetryHero } from './HudBar';
-import { FailureResumeDrawer } from './today/FailureResumeDrawer';
-import { HabitPhaseList } from './today/HabitPhaseList';
+import type {
+  Habit,
+  LimbicFriction,
+  MorningPriority,
+  ShipLogCategory,
+  SystemMeta,
+  UserState,
+} from '../types';
 import { HabitSessionPlayer } from './today/HabitSessionPlayer';
-import { MorningRitualModal } from './today/MorningRitualModal';
-import { SacredBookendsCard } from './today/SacredBookendsCard';
-import { ShipLogCard } from './today/ShipLogCard';
-import { ShutdownRitualModal } from './today/ShutdownRitualModal';
-import { SurpriseExtraCard } from './today/SurpriseExtraCard';
-import { SystemImportModal } from './today/SystemImportModal';
 import { FeatureGate } from './ui/FeatureGate';
-import { ScrollReveal } from './ui/ScrollReveal';
-import type { SystemMeta } from '../types';
-
-const PREVIEW_SAMPLE_HABIT: Habit = {
-  id: 'preview_session',
-  pillar: 'Focus & Mind',
-  tier: 2,
-  tierLabel: 'Standard',
-  habitElo: 1000,
-  name: 'Deep Execution Preview',
-  actionSpec: 'Sample timed protocol — inhale slowly, hold attention on one target, and notice the calm backdrop transitions.',
-  timeNeeded: '1 min',
-  durationSeconds: 45,
-  coreBenefit: 'Demonstrates how every habit in your System runs with timer + guided steps.',
-  fixesProblem: '',
-  contextTag: 'Solo',
-  timeWindow: 'anytime',
-  steps: [
-    {
-      id: 'pv_1',
-      title: 'Settle & clear distractions',
-      instruction: 'Put your phone face down, relax your shoulders, and pick a single outcome.',
-      durationSeconds: 15,
-    },
-    {
-      id: 'pv_2',
-      title: 'Execute with single-point focus',
-      instruction: 'When your System file is loaded, your exact habit instructions appear right here as the ambient scene shifts.',
-      durationSeconds: 15,
-    },
-    {
-      id: 'pv_3',
-      title: 'Close & lock the rep',
-      instruction: 'Exhale slowly. Completing the timer verifies the habit and awards Elo, XP, and Coins.',
-      durationSeconds: 15,
-    },
-  ],
-};
 
 interface TodayViewProps {
   state: UserState;
@@ -93,329 +47,316 @@ interface TodayViewProps {
   onRateMicroSuck?: (habitId: string, resistance: LimbicFriction) => void;
 }
 
+function getGreeting(hour: number): string {
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+function formatReadableDate(dateKey: string): string {
+  const parts = dateKey.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return dateKey;
+  const d = new Date(parts[0], parts[1] - 1, parts[2]);
+  return d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+}
+
 export function TodayView({
   state,
   habitMap,
   localHour,
-  phaseInfo,
   role = 'member',
   onSignIn = () => {},
-  challengeTapSeq,
-  scoreActionSeq,
-  firstHabitPulseSeq,
   onCompleteHabitSession,
-  onImportSystem = () => {},
   onAddCustomHabit,
-  onRollChallenge,
-  onToggleChallenge,
   onOpenManageHabits,
-  onOpenBlueprints,
-  onOpenGuardrails = () => {},
   onLaunchFocus = () => {},
   onOpenIntercept = () => {},
-  onToggleBookend = () => {},
-  onSaveMorningRitual = () => {},
-  onAddShipLog = () => {},
-  onChangeConsumerMinutes = () => {},
-  onAddFailureResume = () => {},
-  onCompleteShutdown = () => {},
-  onRateMicroSuck = () => {},
 }: TodayViewProps) {
-  const [morningOpen, setMorningOpen] = useState(false);
-  const [shutdownOpen, setShutdownOpen] = useState(false);
-  const [failureResumeOpen, setFailureResumeOpen] = useState(false);
-  const [importOpen, setImportOpen] = useState(false);
   const [activeSession, setActiveSession] = useState<{ habit: Habit; isPreview: boolean } | null>(null);
-  const [dismissedInboxDate, setDismissedInboxDate] = useState<string | null>(null);
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [customName, setCustomName] = useState('');
+  const [customAction, setCustomAction] = useState('');
+  const [customMinutes, setCustomMinutes] = useState(10);
 
-  const { activeList, lockedList } = useMemo(() => {
-    const active: Habit[] = [];
-    const locked: Habit[] = [];
+  const activeList = useMemo(() => {
+    const list: Habit[] = [];
     for (const id of state.assignedHabitIds) {
       const habit = habitMap.get(id);
       if (!habit) continue;
       const isDone = Object.prototype.hasOwnProperty.call(state.today.completedDeltas, habit.id);
-      if (!isDone && isHabitLockedForToday(state, habit)) {
-        locked.push(habit);
-      } else {
-        active.push(habit);
-      }
+      if (!isDone && isHabitLockedForToday(state, habit)) continue;
+      list.push(habit);
     }
-    return { activeList: active, lockedList: locked };
+    return list;
   }, [state.assignedHabitIds, state.today.completedDeltas, state.isWarmupDay, state.simulatedHour, habitMap]);
 
-  const habitDeltaSum = useMemo(
-    () => Object.values(state.today.completedDeltas).reduce((sum, d) => sum + d, 0),
+  const completedIds = useMemo(
+    () => new Set(Object.keys(state.today.completedDeltas)),
     [state.today.completedDeltas]
   );
 
-  const randomDelta = state.today.randomChallengeCompleted
-    ? state.today.randomChallengeBonusDelta ?? RANDOM_CHALLENGE_BONUS_ELO
-    : 0;
-  const todayDelta = habitDeltaSum + randomDelta;
-
-  const completedHabits = useMemo(
-    () => activeList.filter((h) => Object.prototype.hasOwnProperty.call(state.today.completedDeltas, h.id)),
-    [activeList, state.today.completedDeltas]
+  const doneCount = useMemo(
+    () => activeList.filter((h) => completedIds.has(h.id)).length,
+    [activeList, completedIds]
   );
 
-  const habitCreationMinutes = useMemo(
-    () => completedHabits.reduce((sum, h) => sum + parseHabitMinutes(h.timeNeeded), 0),
-    [completedHabits]
+  const totalCount = activeList.length;
+  const progressPct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+  const allDone = totalCount > 0 && doneCount >= totalCount;
+  const nextHabit = useMemo(
+    () => activeList.find((h) => !completedIds.has(h.id)) ?? null,
+    [activeList, completedIds]
   );
 
-  const todayFocusMinutes = useMemo(() => {
-    if (typeof state.today.deepFocusMinutes === 'number') return state.today.deepFocusMinutes;
-    return state.focusSessions
-      .filter(
-        (s) =>
-          s.status !== 'abandoned' &&
-          s.kind !== 'nsdr' &&
-          getSessionLocalDate(s) === state.today.date
-      )
-      .reduce((sum, s) => sum + s.durationMinutes, 0);
-  }, [state.focusSessions, state.today.date, state.today.deepFocusMinutes]);
-
-  const rhythms = useMemo(() => getDailyRhythms(state), [state.dailyRhythms]);
-  const ritual = useMemo(
-    () => getDailyRitualForDate(state, state.today.date),
-    [state.dailyRhythms, state.today.date]
-  );
-  const yesterdayDate = useMemo(() => addDays(state.today.date, -1), [state.today.date]);
-  const yesterdayInbox = useMemo(() => {
-    const prev = rhythms.dailyRituals[yesterdayDate];
-    return prev?.tomorrowInbox?.trim() ?? '';
-  }, [rhythms.dailyRituals, yesterdayDate]);
-
-  const todayShips = useMemo(
-    () => rhythms.shipLogs.filter((s) => s.date === state.today.date),
-    [rhythms.shipLogs, state.today.date]
-  );
-
-  const challengeHabit = state.today.randomChallengeHabitId
-    ? habitMap.get(state.today.randomChallengeHabitId) ?? null
-    : null;
-
-  const microHabitId =
-    ritual.microSuckHabitId ??
-    state.microSuckTracker?.habitId ??
-    activeList.find((h) => h.isMicroSuckCandidate)?.id ??
-    activeList[0]?.id ??
-    null;
-  const microHabit = microHabitId ? habitMap.get(microHabitId) ?? null : null;
-  const tracker = state.microSuckTracker;
   const showCloudBanner = !canAccess(role, 'cloud_sync');
 
+  const handleSaveCustomHabit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedName = customName.trim();
+    if (!trimmedName || !onAddCustomHabit) return;
+    const mins = Math.max(1, Math.min(120, Math.round(customMinutes) || 10));
+    const newHabit: Habit = {
+      id: `custom_${Date.now().toString(36)}`,
+      pillar: 'Focus & Mind',
+      tier: 2,
+      tierLabel: 'Standard',
+      habitElo: 1000,
+      name: trimmedName,
+      actionSpec: customAction.trim() || `Spend ${mins} focused minutes on ${trimmedName}.`,
+      timeNeeded: `${mins} min`,
+      durationSeconds: mins * 60,
+      coreBenefit: 'Builds daily consistency.',
+      fixesProblem: 'Procrastination',
+      contextTag: 'Daily',
+      timeWindow: 'anytime',
+    };
+    onAddCustomHabit(newHabit);
+    setCustomName('');
+    setCustomAction('');
+    setCustomMinutes(10);
+    setAddModalOpen(false);
+  };
+
   return (
-    <div className="space-y-3.5 sm:space-y-5 animate-panel-in">
+    <div className="space-y-5 animate-panel-in">
       {showCloudBanner && (
         <FeatureGate permission="cloud_sync" onSignIn={onSignIn} compact />
       )}
 
-      <TelemetryHero
-        elo={state.elo}
-        todayDelta={todayDelta}
-        streak={state.streak}
-        freezes={state.freezes}
-        daysElapsed={state.daysElapsed}
-        isWarmupDay={state.isWarmupDay}
-        activeCount={activeList.length}
-        doneCount={completedHabits.length}
-        todayDate={state.today.date}
-        history={state.history}
-        scoreActionSeq={scoreActionSeq}
-        firstHabitPulseSeq={firstHabitPulseSeq}
-      />
+      {/* Clean Greeting Header */}
+      <header className="flex items-end justify-between gap-3 pt-1">
+        <div>
+          <p className="text-[12.5px] font-medium text-[var(--ink-muted)]">
+            {formatReadableDate(state.today.date)}
+          </p>
+          <h1 className="text-[24px] sm:text-[28px] font-semibold tracking-[-0.03em] text-[var(--ink)] mt-0.5">
+            {getGreeting(localHour)}
+          </h1>
+        </div>
 
-      {/* Yesterday's Shutdown Inbox Handoff */}
-      {yesterdayInbox && dismissedInboxDate !== yesterdayDate && (
-        <div
-          data-testid="yesterday-inbox-card"
-          className="rounded-2xl border border-[var(--slate-border)] bg-[var(--slate-soft)] px-4 py-3 flex items-start justify-between gap-3"
+        <button
+          type="button"
+          onClick={onOpenManageHabits}
+          className="min-h-[34px] px-3 rounded-xl calm-btn-secondary text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
         >
-          <div className="flex items-start gap-2.5 min-w-0">
-            <Inbox className="w-4 h-4 text-[var(--slate)] mt-0.5 shrink-0" aria-hidden="true" />
-            <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--slate)]">
-                Left by yesterday&apos;s shutdown
-              </p>
-              <p className="text-[13px] text-[var(--ink)] mt-0.5 whitespace-pre-wrap break-words">
-                {yesterdayInbox}
-              </p>
-            </div>
+          <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+          Edit habits
+        </button>
+      </header>
+
+      {/* Main Progress Card (No giant Elo box — pure, clear next step) */}
+      <section className="calm-card rounded-2xl p-5 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between gap-4">
+          <div className="space-y-1 min-w-0">
+            <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--sage)]">
+              {allDone ? 'Day Complete' : "Today's Path"}
+            </p>
+            <h2 className="text-[18px] sm:text-[20px] font-semibold text-[var(--ink)] leading-snug">
+              {allDone
+                ? 'You finished every habit today.'
+                : totalCount === 0
+                ? 'Add your first daily habit to begin.'
+                : `${doneCount} of ${totalCount} habits done`}
+            </h2>
+            <p className="text-[13px] text-[var(--ink-secondary)]">
+              {allDone
+                ? 'Close the app, rest well, and protect your streak.'
+                : nextHabit
+                ? `Up next: ${nextHabit.name}`
+                : 'Keep it simple. One habit at a time.'}
+            </p>
           </div>
+
+          <img
+            src={allDone ? '/icons/win-trophy.webp' : '/icons/streak-flame.webp'}
+            alt={allDone ? 'Completed trophy' : 'Daily streak flame'}
+            width={56}
+            height={56}
+            className="w-14 h-14 object-contain shrink-0 select-none"
+          />
+        </div>
+
+        {/* Clean Progress Bar */}
+        <div className="space-y-1.5">
+          <div className="h-2 w-full rounded-full bg-[var(--inset-well)] overflow-hidden border border-[var(--border-subtle)]">
+            <div
+              className="h-full rounded-full bg-[var(--sage)] transition-all duration-500 ease-out"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+          <div className="flex items-center justify-between text-[11.5px] text-[var(--ink-muted)] num">
+            <span>{progressPct}% complete</span>
+            <span>{state.streak > 0 ? `${state.streak} day streak` : 'Day 1 starts now'}</span>
+          </div>
+        </div>
+
+        {/* Single Clear Primary CTA */}
+        {nextHabit && (
           <button
             type="button"
-            onClick={() => setDismissedInboxDate(yesterdayDate)}
-            aria-label="Dismiss yesterday's note"
-            className="min-h-[34px] min-w-[34px] rounded-lg flex items-center justify-center text-[var(--slate)] hover:bg-[var(--elevated)] cursor-pointer shrink-0"
+            onClick={() => setActiveSession({ habit: nextHabit, isPreview: false })}
+            className="w-full min-h-[46px] px-4 rounded-xl calm-btn-primary text-[14px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <Play className="w-4 h-4 fill-current" aria-hidden="true" />
+            Start: {nextHabit.name}
           </button>
-        </div>
-      )}
+        )}
+      </section>
 
-      <ScrollReveal delayMs={40}>
-        <SacredBookendsCard
-          localHour={localHour}
-          phaseInfo={phaseInfo}
-          doneCount={completedHabits.length}
-          activeCount={activeList.length}
-          sacredMorningDone={Boolean(state.today.sacredMorningDone)}
-          sacredEveningDone={Boolean(state.today.sacredEveningDone)}
-          morningRitualDone={ritual.morningCompleted}
-          shutdownDone={ritual.shutdownCompleted}
-          onToggleBookend={onToggleBookend}
-          onOpenMorning={() => setMorningOpen(true)}
-          onOpenShutdown={() => setShutdownOpen(true)}
-          onOpenFailureResume={() => setFailureResumeOpen(true)}
-        />
-      </ScrollReveal>
-
-      {/* Morning Ritual Priorities & Available Window */}
-      {ritual.morningCompleted && ritual.priorities.length > 0 && (
-        <section
-          data-testid="morning-priorities-card"
-          className="calm-card rounded-2xl px-4 py-3.5 sm:px-5 space-y-2.5"
+      {/* 2 Clean Quick Tools: Urge SOS & Study Focus */}
+      <div className="grid grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={onOpenIntercept}
+          className="calm-card card-hover-lift rounded-2xl p-3.5 sm:p-4 text-left flex items-center gap-3 cursor-pointer"
         >
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[13px] font-semibold text-[var(--ink)] flex items-center gap-2">
-              <ListChecks className="w-4 h-4 text-[var(--sage)]" aria-hidden="true" />
-              Today&apos;s focus plan
-            </h2>
-            <span className="num text-[11px] font-medium text-[var(--ink-muted)]">
-              {ritual.availableHours}h available
-            </span>
+          <img
+            src="/icons/urge-shield.webp"
+            alt="Urge SOS shield"
+            width={40}
+            height={40}
+            className="w-10 h-10 object-contain shrink-0 select-none"
+          />
+          <div className="min-w-0">
+            <p className="text-[13.5px] font-semibold text-[var(--ink)] truncate">Beat an Urge</p>
+            <p className="text-[11.5px] text-[var(--ink-muted)] truncate">60s calm reset</p>
           </div>
-          <ul className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            {ritual.priorities.map((p, idx) => (
-              <li
-                key={p.id}
-                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--inset-well)] px-3 py-2 flex items-baseline justify-between gap-2"
-              >
-                <span className="text-[12.5px] text-[var(--ink)] truncate">
-                  <span className="num text-[var(--ink-muted)] mr-1.5">{idx + 1}.</span>
-                  {p.title}
-                </span>
-                <span className="num text-[11px] text-[var(--ink-muted)] shrink-0">
-                  {p.estimatedMinutes}m
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+        </button>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
-        <ScrollReveal className="lg:col-span-8" delayMs={60}>
-          <HabitPhaseList
-            systemName={state.systemMeta?.name}
-            activeList={activeList}
-            lockedList={lockedList}
-            completedDeltas={state.today.completedDeltas}
-            microSuckHabitId={microHabitId}
-            todayDate={state.today.date}
-            onStartHabit={(habit) => setActiveSession({ habit, isPreview: false })}
-            onOpenManageHabits={onOpenManageHabits}
-            onOpenBlueprints={onOpenBlueprints}
-            onOpenImport={() => setImportOpen(true)}
-            onPreviewPlayer={() =>
-              setActiveSession({ habit: PREVIEW_SAMPLE_HABIT, isPreview: true })
-            }
-            onAddCustomHabit={onAddCustomHabit}
+        <button
+          type="button"
+          onClick={onLaunchFocus}
+          className="calm-card card-hover-lift rounded-2xl p-3.5 sm:p-4 text-left flex items-center gap-3 cursor-pointer"
+        >
+          <img
+            src="/icons/focus-timer.webp"
+            alt="Study focus timer"
+            width={40}
+            height={40}
+            className="w-10 h-10 object-contain shrink-0 select-none"
           />
-        </ScrollReveal>
-
-        <ScrollReveal className="lg:col-span-4 space-y-3.5 lg:pt-7" delayMs={110}>
-          <aside className="space-y-3.5">
-          {microHabit && (
-            <section
-              data-testid="micro-suck-quick-card"
-              className="calm-card rounded-2xl p-4 space-y-2.5 stagger-in stagger-1"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--amber)]">
-                    Micro-Suck check
-                  </p>
-                  <p className="text-[13px] font-semibold text-[var(--ink)] truncate mt-0.5">
-                    {microHabit.name}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={onOpenGuardrails}
-                  className="text-[11px] font-medium text-[var(--slate)] hover:underline shrink-0 cursor-pointer inline-flex items-center gap-1"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                  Rules
-                </button>
-              </div>
-              <p className="text-[11.5px] text-[var(--ink-secondary)]">
-                Rate today&apos;s resistance (1 easy → 5 heavy):
-              </p>
-              <div className="grid grid-cols-5 gap-1.5" role="group" aria-label="Micro-suck resistance rating">
-                {([1, 2, 3, 4, 5] as LimbicFriction[]).map((val) => {
-                  const active =
-                    tracker?.lastRatedDate === state.today.date &&
-                    tracker?.habitId === microHabit.id &&
-                    tracker.lastResistance === val;
-                  return (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => onRateMicroSuck(microHabit.id, val)}
-                      aria-pressed={active}
-                      className={`min-h-[38px] rounded-lg border text-[12.5px] font-semibold num cursor-pointer transition-ui ${
-                        active
-                          ? 'bg-[var(--amber)] border-[var(--amber)] text-[var(--ink-on-accent)]'
-                          : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
-                      }`}
-                    >
-                      {val}
-                    </button>
-                  );
-                })}
-              </div>
-              {tracker?.graduationPrompted && tracker.habitId === microHabit.id && (
-                <p className="text-[11px] font-medium text-[var(--sage)]">
-                  14 low-resistance days reached — ready to graduate this habit in Guardrails.
-                </p>
-              )}
-            </section>
-          )}
-
-          <ShipLogCard
-            shipLogs={rhythms.shipLogs}
-            todayDate={state.today.date}
-            elo={state.elo}
-            focusMinutes={todayFocusMinutes}
-            habitCreationMinutes={habitCreationMinutes}
-            consumerMinutes={ritual.phoneConsumeMinutes}
-            role={role}
-            onSignIn={onSignIn}
-            onAddShipLog={onAddShipLog}
-            onChangeConsumerMinutes={onChangeConsumerMinutes}
-          />
-
-          {state.catalog.length > state.assignedHabitIds.length && (
-            <SurpriseExtraCard
-              catalog={state.catalog}
-              assignedHabitIds={state.assignedHabitIds}
-              challengeHabit={challengeHabit}
-              challengeCompleted={state.today.randomChallengeCompleted}
-              bonusDelta={state.today.randomChallengeBonusDelta}
-              dateKey={state.today.date}
-              challengeTapSeq={challengeTapSeq}
-              onRollChallenge={onRollChallenge}
-              onToggleChallenge={onToggleChallenge}
-            />
-          )}
-          </aside>
-        </ScrollReveal>
+          <div className="min-w-0">
+            <p className="text-[13.5px] font-semibold text-[var(--ink)] truncate">Study Timer</p>
+            <p className="text-[11.5px] text-[var(--ink-muted)] truncate">25m deep focus</p>
+          </div>
+        </button>
       </div>
 
-      {/* Drawers / Modals / Guided Session Player */}
+      {/* Clean Daily Habit Checklist */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between px-0.5">
+          <h3 className="text-[13px] font-semibold text-[var(--ink-secondary)]">
+            Today&apos;s habits
+          </h3>
+          {onAddCustomHabit && (
+            <button
+              type="button"
+              onClick={() => setAddModalOpen(true)}
+              className="text-[12.5px] font-medium text-[var(--sage-strong)] hover:underline inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              Add habit
+            </button>
+          )}
+        </div>
+
+        <div className="space-y-2.5">
+          {activeList.map((habit) => {
+            const isDone = completedIds.has(habit.id);
+            return (
+              <div
+                key={habit.id}
+                className={`rounded-2xl p-4 flex items-center justify-between gap-3.5 transition-ui ${
+                  isDone ? 'obsidian-row-done' : 'calm-card'
+                }`}
+              >
+                <div className="flex items-start gap-3 min-w-0">
+                  <div
+                    className={`w-6 h-6 mt-0.5 rounded-full flex items-center justify-center shrink-0 border transition-ui ${
+                      isDone
+                        ? 'bg-[var(--sage)] border-[var(--sage)] text-[var(--ink-on-accent)]'
+                        : 'bg-[var(--inset-well)] border-[var(--border-strong)] text-transparent'
+                    }`}
+                  >
+                    <Check className="w-3.5 h-3.5" strokeWidth={2.5} aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <p
+                      className={`text-[14.5px] font-semibold leading-snug ${
+                        isDone ? 'text-[var(--ink-secondary)] line-through' : 'text-[var(--ink)]'
+                      }`}
+                    >
+                      {habit.name}
+                    </p>
+                    <p className="text-[12.5px] text-[var(--ink-secondary)] mt-0.5 line-clamp-2">
+                      {habit.actionSpec}
+                    </p>
+                    <span className="inline-flex items-center gap-1 text-[11px] text-[var(--ink-muted)] mt-1.5 num">
+                      <Clock className="w-3 h-3" aria-hidden="true" />
+                      {habit.timeNeeded || '5 min'}
+                    </span>
+                  </div>
+                </div>
+
+                {isDone ? (
+                  <span className="px-2.5 py-1 rounded-full bg-[var(--sage-soft)] border border-[var(--sage-border)] text-[var(--sage-strong)] text-[11.5px] font-semibold shrink-0">
+                    Done
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setActiveSession({ habit, isPreview: false })}
+                    className="min-h-[36px] px-3.5 rounded-xl calm-btn-primary text-[12.5px] font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  >
+                    <Play className="w-3 h-3 fill-current" aria-hidden="true" />
+                    Start
+                  </button>
+                )}
+              </div>
+            );
+          })}
+
+          {activeList.length === 0 && (
+            <div className="calm-card rounded-2xl p-6 text-center space-y-3">
+              <p className="text-[14px] text-[var(--ink-secondary)]">
+                No habits active right now. Add one small habit to start your streak.
+              </p>
+              {onAddCustomHabit && (
+                <button
+                  type="button"
+                  onClick={() => setAddModalOpen(true)}
+                  className="min-h-[40px] px-4 rounded-xl calm-btn-primary text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  Add my first habit
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Guided Timed Habit Player */}
       <HabitSessionPlayer
         habit={activeSession?.habit ?? null}
         isPreview={activeSession?.isPreview ?? false}
@@ -423,44 +364,92 @@ export function TodayView({
         onClose={() => setActiveSession(null)}
       />
 
-      <SystemImportModal
-        open={importOpen}
-        onImport={(habits, meta) => onImportSystem(habits, meta)}
-        onClose={() => setImportOpen(false)}
-      />
+      {/* Simple Add Custom Habit Modal */}
+      {addModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--backdrop-scrim)]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="add-habit-title"
+        >
+          <div className="w-full max-w-md calm-card rounded-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 id="add-habit-title" className="text-[16px] font-semibold text-[var(--ink)]">
+                Add a daily habit
+              </h2>
+              <button
+                type="button"
+                onClick={() => setAddModalOpen(false)}
+                aria-label="Close"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--ink-muted)] hover:bg-[var(--elevated)] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
-      <MorningRitualModal
-        open={morningOpen}
-        habits={activeList}
-        ritual={ritual}
-        onSave={onSaveMorningRitual}
-        onClose={() => setMorningOpen(false)}
-      />
+            <form onSubmit={handleSaveCustomHabit} className="space-y-3.5">
+              <label className="block space-y-1">
+                <span className="text-[12.5px] font-medium text-[var(--ink-secondary)]">
+                  Habit name
+                </span>
+                <input
+                  type="text"
+                  required
+                  maxLength={60}
+                  placeholder="e.g. Study Maths without phone"
+                  value={customName}
+                  onChange={(e) => setCustomName(e.target.value)}
+                  className="calm-input w-full min-h-[42px] rounded-xl px-3 text-[13.5px]"
+                />
+              </label>
 
-      <ShutdownRitualModal
-        open={shutdownOpen}
-        ritual={ritual}
-        todayShips={todayShips}
-        completedHabitCount={completedHabits.length}
-        activeHabitCount={activeList.length}
-        onOpenFailureResume={() => {
-          setShutdownOpen(false);
-          setFailureResumeOpen(true);
-        }}
-        onOpenIntercept={() => {
-          setShutdownOpen(false);
-          onOpenIntercept();
-        }}
-        onCloseDay={onCompleteShutdown}
-        onClose={() => setShutdownOpen(false)}
-      />
+              <label className="block space-y-1">
+                <span className="text-[12.5px] font-medium text-[var(--ink-secondary)]">
+                  Simple action (optional)
+                </span>
+                <input
+                  type="text"
+                  maxLength={120}
+                  placeholder="e.g. Put phone in another room and solve 5 problems"
+                  value={customAction}
+                  onChange={(e) => setCustomAction(e.target.value)}
+                  className="calm-input w-full min-h-[42px] rounded-xl px-3 text-[13.5px]"
+                />
+              </label>
 
-      <FailureResumeDrawer
-        open={failureResumeOpen}
-        entries={rhythms.failureResumes}
-        onAddEntry={onAddFailureResume}
-        onClose={() => setFailureResumeOpen(false)}
-      />
+              <label className="block space-y-1">
+                <span className="text-[12.5px] font-medium text-[var(--ink-secondary)]">
+                  Time needed (minutes)
+                </span>
+                <input
+                  type="number"
+                  min={1}
+                  max={120}
+                  value={customMinutes}
+                  onChange={(e) => setCustomMinutes(Number(e.target.value))}
+                  className="calm-input num w-full min-h-[42px] rounded-xl px-3 text-[13.5px]"
+                />
+              </label>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setAddModalOpen(false)}
+                  className="min-h-[40px] px-4 rounded-xl calm-btn-secondary text-[13px] font-medium cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="min-h-[40px] px-4 rounded-xl calm-btn-primary text-[13px] font-semibold cursor-pointer"
+                >
+                  Save habit
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

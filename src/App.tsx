@@ -1,3 +1,4 @@
+import { Sparkles } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigation, type AppTab } from './components/Navigation';
 import { TodayView } from './components/TodayView';
@@ -1363,7 +1364,7 @@ export default function App() {
               onOpenBlueprints={() => handleSelectTab('systems')}
               onOpenGuardrails={() => handleSelectTab('guardrails')}
               onLaunchFocus={() => handleSelectTab('focus')}
-              onOpenIntercept={handleOpenInterceptor}
+              onOpenIntercept={() => handleSelectTab('sos')}
               onToggleBookend={handleToggleBookend}
               onSaveMorningRitual={handleSaveMorningRitual}
               onAddShipLog={handleAddShipLog}
@@ -1512,6 +1513,19 @@ export default function App() {
             />
           </Suspense>
         </ViewErrorBoundary>
+      )}
+
+      {/* Floating AI Coach Button */}
+      {!assistantOpen && (
+        <button
+          type="button"
+          onClick={() => setAssistantOpen(true)}
+          aria-label="Open AI Coach"
+          className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-30 min-h-[44px] px-4 rounded-full calm-btn-primary text-[13px] font-semibold inline-flex items-center gap-2 cursor-pointer"
+        >
+          <Sparkles className="w-4 h-4" aria-hidden="true" />
+          <span>Coach</span>
+        </button>
       )}
 
       {assistantOpen && (
