@@ -1,134 +1,142 @@
 /* ==========================================================================
-   REWIRE — 0.1% Editorial Cinema & WebGL Obsidian World
+   REWIRE — True Full-Screen 26s Kinetic Film & Bold Impact Typography
    ========================================================================== */
 
-.rewire-fullscreen {
+.rewire-film-overlay {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  width: 100vw;
+  height: 100dvh;
+  z-index: 99999;
   background: #050507;
-  color: #f5f3ee;
+  color: #ffffff;
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
-  touch-action: pan-y;
+  touch-action: manipulation;
 }
 
-.rewire-serif {
-  font-family: 'Instrument Serif', Georgia, 'Times New Roman', serif;
-  font-weight: 400;
-  letter-spacing: -0.025em;
+.rewire-impact {
+  font-family: 'Syne', 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
+  line-height: 0.94;
 }
 
-.rewire-mono {
+.rewire-kicker {
   font-family: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
-  letter-spacing: 0.18em;
+  font-weight: 700;
+  letter-spacing: 0.24em;
   text-transform: uppercase;
 }
 
-/* Masked editorial kinetic line reveal */
-.rewire-mask {
-  overflow: hidden;
-  display: block;
-}
-
-@keyframes rewireEditorialRise {
+/* Punchy kinetic slam-in animation for strong influence headlines */
+@keyframes rewireSlam {
   0% {
     opacity: 0;
-    transform: translate3d(0, 105%, 0);
+    transform: scale(1.18) translate3d(0, 26px, 0);
+    filter: blur(8px);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: scale(1) translate3d(0, 0, 0);
+    filter: blur(0px);
   }
 }
 
-.rewire-rise {
-  display: block;
-  animation: rewireEditorialRise 820ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  will-change: transform, opacity;
+.rewire-slam {
+  animation: rewireSlam 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity, filter;
 }
 
-.rewire-rise-d1 {
-  animation-delay: 110ms;
+.rewire-slam-d1 {
+  animation-delay: 140ms;
 }
 
-.rewire-rise-d2 {
-  animation-delay: 240ms;
+.rewire-slam-d2 {
+  animation-delay: 320ms;
 }
 
-.rewire-rise-d3 {
-  animation-delay: 380ms;
+.rewire-slam-d3 {
+  animation-delay: 520ms;
 }
 
-@keyframes rewireFadeSoft {
+/* Slow continuous cinema camera push while each scene plays */
+@keyframes rewireCameraPush {
   0% {
-    opacity: 0;
-    transform: translate3d(0, 10px, 0);
+    transform: scale(0.97);
   }
   100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: scale(1.045);
   }
 }
 
-.rewire-fade {
-  animation: rewireFadeSoft 640ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-/* Sculpted magnetic tactile ring (Portal + Hold-to-Chase + Hold-to-Forge) */
-.rewire-magnetic-ring {
-  position: relative;
-  border-radius: 9999px;
-  border: 1px solid rgba(245, 243, 238, 0.28);
-  background: radial-gradient(circle at 50% 50%, rgba(245, 243, 238, 0.08) 0%, rgba(5, 5, 7, 0.35) 72%);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1), border-color 320ms ease, background 320ms ease;
+.rewire-camera-push {
+  animation: rewireCameraPush 3.6s linear forwards;
   will-change: transform;
 }
 
-.rewire-magnetic-ring:hover {
-  border-color: rgba(245, 243, 238, 0.58);
-}
-
-.rewire-magnetic-ring:active {
-  transform: scale(0.94);
-}
-
-@keyframes rewireBreathHalo {
-  0%, 100% {
-    transform: scale(1);
-    opacity: 0.22;
+/* Animated dopamine spike & crash SVG stroke reveal */
+@keyframes rewireDrawSpike {
+  0% {
+    stroke-dashoffset: 520;
   }
-  50% {
-    transform: scale(1.16);
-    opacity: 0.52;
+  100% {
+    stroke-dashoffset: 0;
   }
 }
 
-.rewire-halo-pulse {
+.rewire-draw-spike {
+  stroke-dasharray: 520;
+  stroke-dashoffset: 520;
+  animation: rewireDrawSpike 2.1s cubic-bezier(0.22, 1, 0.36, 1) 180ms forwards;
+}
+
+/* Rapid 4-word beat flash for Scene 4 */
+@keyframes rewireBeatPop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.rewire-beat-1 { animation: rewireBeatPop 340ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both; }
+.rewire-beat-2 { animation: rewireBeatPop 340ms cubic-bezier(0.16, 1, 0.3, 1) 540ms both; }
+.rewire-beat-3 { animation: rewireBeatPop 340ms cubic-bezier(0.16, 1, 0.3, 1) 960ms both; }
+.rewire-beat-4 { animation: rewireBeatPop 340ms cubic-bezier(0.16, 1, 0.3, 1) 1380ms both; }
+
+/* Subtle vignette flash on scene cuts */
+@keyframes rewireCutFlash {
+  0% { opacity: 0.22; }
+  100% { opacity: 0; }
+}
+
+.rewire-cut-flash {
   position: absolute;
-  inset: -14px;
-  border-radius: 9999px;
-  border: 1px solid rgba(245, 243, 238, 0.2);
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.35), transparent 70%);
   pointer-events: none;
-  animation: rewireBreathHalo 4.2s ease-in-out infinite;
-}
-
-/* Hairline architectural dividers */
-.rewire-hairline {
-  background: linear-gradient(90deg, transparent, rgba(245, 243, 238, 0.18), transparent);
-  height: 1px;
+  animation: rewireCutFlash 380ms ease-out forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rewire-rise,
-  .rewire-fade,
-  .rewire-halo-pulse {
+  .rewire-slam,
+  .rewire-camera-push,
+  .rewire-draw-spike,
+  .rewire-beat-1,
+  .rewire-beat-2,
+  .rewire-beat-3,
+  .rewire-beat-4,
+  .rewire-cut-flash {
     animation: none !important;
-  }
-  .rewire-magnetic-ring {
-    transition-duration: 100ms !important;
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+    stroke-dashoffset: 0 !important;
   }
 }

@@ -13,10 +13,7 @@ const PORT = Number.isInteger(rawPort) && rawPort > 0 && rawPort <= 65535 ? rawP
 const isProduction = process.env.NODE_ENV === 'production';
 const ONBOARDING_RATE_WINDOW_MS = 60_000;
 const ONBOARDING_RATE_MAX = 20;
-const ONBOARDING_TIMEOUT_MS = 8_000;
 const onboardingHits = new Map<string, number[]>();
-
-const EXPECTED_OAUTH_CLIENT_ID = process.env.GOOGLE_OAUTH_CLIENT_ID?.trim() || '';
 
 function isRateLimited(key: string): boolean {
   const now = Date.now();
@@ -589,103 +586,6 @@ async function startServer() {
         }
       }
       res.status(502).json({ error: 'Assistant temporarily unavailable.' });
-    }
-  });
-
-  const ALLOWED_ROOT_FILES = [
-    'index.html',
-    'metadata.json',
-    'package.json',
-    'server.ts',
-    'tsconfig.json',
-    'vite.config.ts',
-  ];
-  const ALLOWED_SRC_EXTS = new Set(['.ts', '.tsx', '.css', '.json']);
-
-  function collectSourceFiles(dirAbs: string, relPrefix: string, out: { path: string; content: string; mimeType: string }[]) {
-    if (!fs.existsSync(dirAbs)) return;
-    const entries = fs.readdirSync(dirAbs, { withFileTypes: true });
-    for (const entry of entries) {
-      if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
-      const full = path.join(dirAbs, entry.name);
-      const rel = `${relPrefix}/${entry.name}`;
-      if (entry.isDirectory()) {
-        collectSourceFiles(full, rel, out);
-      } else if (entry.isFile()) {
-        const ext = path.extname(entry.name).toLowerCase();
-        if (!ALLOWED_SRC_EXTS.has(ext)) continue;
-        const stat = fs.statSync(full);
-        if (stat.size > 512_000) continue;
-        const content = fs.readFileSync(full, 'utf-8');
-        const mimeType = ext === '.json' ? 'application/json' : ext === '.css' ? 'text/css' : 'text/plain';
-        out.push({ path: rel, content, mimeType });
-      }
-    }
-  }
-
-  app.get('/api/export-source', async (req, res) => {
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      res.status(401).json({ error: 'Missing Google access token.' });
-      return;
-    }
-    const accessToken = authHeader.slice('Bearer '.length).trim();
-    if (!accessToken) {
-      res.status(401).json({ error: 'Empty access token.' });
-      return;
-    }
-
-    try {
-      const verifyRes = await fetch('https://oauth2.googleapis.com/tokeninfo', {
-        method: 'GET',
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      if (!verifyRes.ok) {
-        res.status(401).json({ error: 'Google access token expired or invalid.' });
-        return;
-      }
-      const tokenInfo = (await verifyRes.json()) as {
-        aud?: string;
-        azp?: string;
-        expires_in?: string | number;
-        scope?: string;
-      };
-      const expiresIn = Number(tokenInfo.expires_in);
-      if (!Number.isFinite(expiresIn) || expiresIn <= 0) {
-        res.status(401).json({ error: 'Google access token expired.' });
-        return;
-      }
-      if (
-        EXPECTED_OAUTH_CLIENT_ID &&
-        tokenInfo.aud !== EXPECTED_OAUTH_CLIENT_ID &&
-        tokenInfo.azp !== EXPECTED_OAUTH_CLIENT_ID
-      ) {
-        res.status(403).json({ error: 'Token was not issued for this application.' });
-        return;
-      }
-      const scopes = typeof tokenInfo.scope === 'string' ? tokenInfo.scope.split(/\s+/) : [];
-      if (!scopes.some((s) => s === 'https://www.googleapis.com/auth/drive.file' || s === 'https://www.googleapis.com/auth/drive')) {
-        res.status(403).json({ error: 'Token lacks required Google Drive scope.' });
-        return;
-      }
-
-      const files: { path: string; content: string; mimeType: string }[] = [];
-      for (const fileName of ALLOWED_ROOT_FILES) {
-        const full = path.resolve(__dirname, fileName);
-        if (fs.existsSync(full) && fs.statSync(full).isFile()) {
-          const ext = path.extname(fileName).toLowerCase();
-          files.push({
-            path: fileName,
-            content: fs.readFileSync(full, 'utf-8'),
-            mimeType: ext === '.json' ? 'application/json' : ext === '.html' ? 'text/html' : 'text/plain',
-          });
-        }
-      }
-      collectSourceFiles(path.resolve(__dirname, 'src'), 'src', files);
-      res.json({ files });
-    } catch (err) {
-      console.error('Export source error:', err instanceof Error ? err.message : err);
-      res.status(500).json({ error: 'Failed to export source files.' });
     }
   });
 

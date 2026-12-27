@@ -1,14 +1,10 @@
-import { memo, useCallback, useEffect, useState } from 'react';
-import { Volume2, VolumeX, X } from 'lucide-react';
+import { memo, useMemo, useState } from 'react';
+import { ArrowRight, Check, Play, Sparkles } from 'lucide-react';
+import { formatDateKey } from '../engine/eloEngine';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
-import { REWIRE_ACTS } from '../data/rewireContent';
-import { rewireAudio } from '../services/rewireAudio';
+import { REWIRE_LOOPS } from '../data/rewireContent';
 import type { UrgeLogEntry } from '../types';
-import { ObsidianFluidShader } from './rewire/ObsidianFluidShader';
-import { SilkOscilloscope } from './rewire/SilkOscilloscope';
-import { MercuryLoopDial } from './rewire/MercuryLoopDial';
-import { MonolithLaws } from './rewire/MonolithLaws';
-import { FilamentForge } from './rewire/FilamentForge';
+import { RewireCinemaFilm } from './rewire/RewireCinemaFilm';
 
 interface UrgeSosViewProps {
   logs: UrgeLogEntry[];
@@ -20,318 +16,223 @@ interface UrgeSosViewProps {
   onOpenInterceptor?: () => void;
 }
 
+const SIMPLE_RULES = [
+  {
+    num: '01',
+    title: 'Hide the trigger',
+    desc: 'Put your phone in another room. If you do not see it, you stop craving it.',
+  },
+  {
+    num: '02',
+    title: 'Add 20 seconds of effort',
+    desc: 'Log out or remove the app from your home screen. Extra effort breaks autopilot.',
+  },
+  {
+    num: '03',
+    title: 'Swap the action right away',
+    desc: 'Stand up, drink water, or start 2 minutes of study so your mind shifts fast.',
+  },
+] as const;
+
 export const UrgeSosView = memo(function UrgeSosView({
+  logs,
+  todayDate,
   initialTrigger = '',
   onLogUrge,
   onGoToFocus,
-  onExit,
 }: UrgeSosViewProps) {
-  const [act, setAct] = useState(0);
-  const [warpTrigger, setWarpTrigger] = useState(0);
-  const [intensity, setIntensity] = useState(0);
-  const [soundOn, setSoundOn] = useState<boolean>(() => rewireAudio.isEnabled());
+  const [filmOpen, setFilmOpen] = useState(false);
+  const [selectedLoop, setSelectedLoop] = useState<string>(initialTrigger || REWIRE_LOOPS[0]);
+  const [loggedWin, setLoggedWin] = useState(false);
   const prefersReducedMotion = usePrefersReducedMotion();
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && onExit) {
-        onExit();
-      }
+  const activeDate = todayDate ?? formatDateKey();
+  const wonToday = useMemo(() => {
+    return logs.filter((l) => {
+      const dt = new Date(l.timestamp);
+      const localDay = Number.isNaN(dt.getTime()) ? l.timestamp.slice(0, 10) : formatDateKey(dt);
+      return localDay === activeDate && (l.outcome === 'surfed' || l.outcome === 'redirected');
+    }).length;
+  }, [logs, activeDate]);
+
+  const handleLogWin = () => {
+    const entry: UrgeLogEntry = {
+      id: `rewire_${Date.now().toString(36)}`,
+      timestamp: new Date().toISOString(),
+      trigger: selectedLoop,
+      outcome: 'surfed',
+      durationSeconds: 26,
+      targetApp: selectedLoop,
+      eventOutcome: 'surfed',
+      positiveCargoAction: 'Broke the loop in Rewire',
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      rewireAudio.dispose();
-    };
-  }, [onExit]);
-
-  const goToAct = useCallback(
-    (next: number, isPortalEntry = false) => {
-      const clamped = Math.max(0, Math.min(REWIRE_ACTS.length - 1, next));
-      setAct(clamped);
-      setIntensity(0);
-      setWarpTrigger((w) => w + 1);
-
-      if (soundOn) {
-        if (isPortalEntry) {
-          rewireAudio.play('portal');
-          rewireAudio.startAmbient();
-        } else {
-          rewireAudio.play('chapter');
-          if (clamped > 0 && !rewireAudio.isAmbientActive()) {
-            rewireAudio.startAmbient();
-          }
-        }
-      }
-    },
-    [soundOn]
-  );
-
-  const handleToggleSound = () => {
-    const next = rewireAudio.toggleEnabled();
-    setSoundOn(next);
-    if (next && act > 0) {
-      rewireAudio.startAmbient();
-    }
+    onLogUrge(entry);
+    setLoggedWin(true);
   };
 
-  const handleExit = useCallback(() => {
-    rewireAudio.dispose();
-    if (onExit) {
-      onExit();
-    } else {
-      onGoToFocus();
-    }
-  }, [onExit, onGoToFocus]);
-
-  const handleCommitRewire = useCallback(
-    (loopName: string) => {
-      const entry: UrgeLogEntry = {
-        id: `rewire_${Date.now().toString(36)}`,
-        timestamp: new Date().toISOString(),
-        trigger: loopName,
-        outcome: 'surfed',
-        durationSeconds: 30,
-        targetApp: loopName,
-        eventOutcome: 'surfed',
-        positiveCargoAction: 'Forged new neural wire in Rewire',
-      };
-      onLogUrge(entry);
-    },
-    [onLogUrge]
-  );
-
-  const currentAct = REWIRE_ACTS[act] ?? REWIRE_ACTS[0];
-
   return (
-    <div className="rewire-fullscreen flex flex-col">
-      {/* Real-Time WebGL Liquid Obsidian Shader */}
-      <ObsidianFluidShader
-        act={act}
-        intensity={intensity}
-        warpTrigger={warpTrigger}
-        reducedMotion={prefersReducedMotion}
-      />
+    <div className="space-y-5 animate-panel-in">
+      {/* Header */}
+      <header className="flex items-center justify-between gap-3 pt-1">
+        <div className="min-w-0">
+          <h1 className="text-[24px] sm:text-[26px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
+            Rewire
+          </h1>
+          <p className="text-[13px] text-[var(--ink-secondary)] mt-0.5">
+            Understand the trap. Break any bad habit.
+          </p>
+        </div>
 
-      {/* Foreground Cinema Layer */}
-      <div
-        className="relative z-10 flex-1 flex flex-col justify-between px-5 sm:px-10 py-5 sm:py-7 max-w-4xl w-full mx-auto"
-        style={{
-          paddingTop: 'max(1.25rem, env(safe-area-inset-top, 1.25rem))',
-          paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom, 1.25rem))',
-        }}
-      >
-        {/* Top Architectural Hairline Bar */}
-        <header className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <span className="rewire-mono text-[11px] font-semibold text-[#f5f3ee]">REWIRE</span>
-            <span className="w-6 h-px bg-[#f5f3ee]/20" aria-hidden="true" />
-            <span className="rewire-mono text-[10px] text-[#f5f3ee]/45">
-              {currentAct.numeral} · {currentAct.label}
+        {wonToday > 0 && (
+          <span className="px-2.5 py-1 rounded-full bg-[var(--sage-soft)] border border-[var(--sage-border)] text-[var(--sage-strong)] text-[11.5px] font-semibold num shrink-0">
+            {wonToday} broken today
+          </span>
+        )}
+      </header>
+
+      {/* Optional 26-Second Full-Screen Cinema Experience Card */}
+      <section className="relative overflow-hidden rounded-2xl bg-[#07070b] text-white p-5 sm:p-6 border border-white/12 shadow-xl">
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'radial-gradient(circle at 85% 20%, rgba(255, 90, 60, 0.34), transparent 55%), radial-gradient(circle at 15% 85%, rgba(251, 191, 36, 0.2), transparent 50%)',
+          }}
+        />
+
+        <div className="relative z-10 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="rewire-kicker text-[10px] text-amber-300">
+              OPTIONAL · 26 SEC FULL SCREEN
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[10.5px] font-semibold text-white/80">
+              Sound On
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleToggleSound}
-              aria-label={soundOn ? 'Mute audio' : 'Enable audio'}
-              className="h-9 px-3 rounded-full border border-[#f5f3ee]/16 bg-[#050507]/35 backdrop-blur-md text-[#f5f3ee]/75 hover:text-[#f5f3ee] hover:border-[#f5f3ee]/40 inline-flex items-center gap-1.5 rewire-mono text-[9.5px] transition-colors cursor-pointer"
-            >
-              {soundOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-              <span className="hidden sm:inline">{soundOn ? 'AUDIO' : 'MUTED'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleExit}
-              aria-label="Exit Rewire"
-              className="w-9 h-9 rounded-full border border-[#f5f3ee]/16 bg-[#050507]/35 backdrop-blur-md text-[#f5f3ee]/75 hover:text-[#f5f3ee] hover:border-[#f5f3ee]/40 flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
+          <div className="space-y-1.5">
+            <h2 className="rewire-impact text-[26px] sm:text-[34px] text-white leading-[0.98]">
+              WHY YOU CAN&apos;T STOP.
+              <br />
+              <span className="text-white/60">AND HOW TO QUIT.</span>
+            </h2>
+            <p className="text-[13px] text-white/75 max-w-md leading-relaxed">
+              A fast 26-second visual film that shows how bad habits trick your brain and the 3 simple rules to break them.
+            </p>
           </div>
-        </header>
 
-        {/* Center Monumental Stage */}
-        <main key={act} className="flex-1 flex flex-col items-center justify-center py-6">
-          {/* ACT 0: THE VOID */}
-          {act === 0 && (
-            <section className="flex flex-col items-center text-center gap-10 max-w-xl">
-              <div className="space-y-2">
-                <span className="rewire-mask">
-                  <span className="rewire-rise rewire-mono text-[10.5px] text-[#f5f3ee]/50">
-                    NEUROSCIENCE · ATOMIC HABITS
-                  </span>
-                </span>
-                <h1 className="rewire-serif italic text-[46px] sm:text-[68px] text-[#f5f3ee] leading-[0.98] pt-2">
-                  <span className="rewire-mask">
-                    <span className="rewire-rise rewire-rise-d1">You are not weak.</span>
-                  </span>
-                  <span className="rewire-mask">
-                    <span className="rewire-rise rewire-rise-d2 text-[#f5f3ee]/65">
-                      Your brain is on autopilot.
-                    </span>
-                  </span>
-                </h1>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => goToAct(1, true)}
-                className="rewire-magnetic-ring w-32 h-32 flex items-center justify-center cursor-pointer rewire-fade"
-              >
-                <span className="rewire-halo-pulse" aria-hidden="true" />
-                <span className="rewire-mono text-[11px] font-semibold text-[#f5f3ee]">ENTER</span>
-              </button>
-            </section>
-          )}
-
-          {/* ACT 1: THE DOPAMINE LIE */}
-          {act === 1 && (
-            <section className="w-full flex flex-col items-center text-center gap-7">
-              <div className="space-y-1">
-                <span className="rewire-mask">
-                  <span className="rewire-rise rewire-mono text-[10px] text-[#e85d3f]">
-                    01 · WHY YOU CANNOT STOP
-                  </span>
-                </span>
-                <h2 className="rewire-serif italic text-[38px] sm:text-[54px] text-[#f5f3ee] leading-[1.02]">
-                  <span className="rewire-mask">
-                    <span className="rewire-rise rewire-rise-d1">Dopamine is not pleasure.</span>
-                  </span>
-                  <span className="rewire-mask">
-                    <span className="rewire-rise rewire-rise-d2 text-[#f5f3ee]/60">
-                      It is the hunger.
-                    </span>
-                  </span>
-                </h2>
-              </div>
-
-              <SilkOscilloscope
-                reducedMotion={prefersReducedMotion}
-                onIntensityChange={setIntensity}
-              />
-            </section>
-          )}
-
-          {/* ACT 2: THE 4-STEP LOOP */}
-          {act === 2 && (
-            <section className="w-full flex flex-col items-center text-center gap-7">
-              <div className="space-y-1">
-                <span className="rewire-mask">
-                  <span className="rewire-rise rewire-mono text-[10px] text-[#c7d2e0]">
-                    02 · THE AUTOPILOT CIRCUIT
-                  </span>
-                </span>
-                <h2 className="rewire-serif italic text-[38px] sm:text-[52px] text-[#f5f3ee] leading-[1.02]">
-                  <span className="rewire-mask">
-                    <span className="rewire-rise rewire-rise-d1">Break one link.</span>
-                  </span>
-                  <span className="rewire-mask">
-                    <span className="rewire-rise rewire-rise-d2 text-[#f5f3ee]/60">
-                      The whole loop dies.
-                    </span>
-                  </span>
-                </h2>
-              </div>
-
-              <MercuryLoopDial />
-            </section>
-          )}
-
-          {/* ACT 3: ATOMIC HABITS 4 LAWS */}
-          {act === 3 && (
-            <section className="w-full flex flex-col items-center text-center gap-4">
-              <span className="rewire-mask">
-                <span className="rewire-rise rewire-mono text-[10px] text-[#e6c28b]">
-                  03 · HOW TO QUIT ANY HABIT
-                </span>
-              </span>
-              <MonolithLaws />
-            </section>
-          )}
-
-          {/* ACT 4: NEUROPLASTICITY FORGE */}
-          {act === 4 && (
-            <section className="w-full flex flex-col items-center text-center gap-6">
-              <div className="space-y-1">
-                <span className="rewire-mask">
-                  <span className="rewire-rise rewire-mono text-[10px] text-[#e6c28b]">
-                    04 · NEUROPLASTICITY
-                  </span>
-                </span>
-                <h2 className="rewire-serif italic text-[38px] sm:text-[52px] text-[#f5f3ee] leading-[1.02]">
-                  <span className="rewire-mask">
-                    <span className="rewire-rise rewire-rise-d1">Starve the old wire.</span>
-                  </span>
-                  <span className="rewire-mask">
-                    <span className="rewire-rise rewire-rise-d2 text-[#f5f3ee]/60">
-                      Forge the new one.
-                    </span>
-                  </span>
-                </h2>
-              </div>
-
-              <FilamentForge
-                initialLoop={initialTrigger}
-                reducedMotion={prefersReducedMotion}
-                onIntensityChange={setIntensity}
-                onCommitRewire={handleCommitRewire}
-                onGoToFocus={onGoToFocus}
-                onExit={handleExit}
-              />
-            </section>
-          )}
-        </main>
-
-        {/* Bottom Architectural Scrubber & Next Control */}
-        <footer className="flex items-center justify-between gap-4 pt-3 border-t border-[#f5f3ee]/10">
           <button
             type="button"
-            disabled={act === 0}
-            onClick={() => goToAct(act - 1)}
-            className="rewire-mono text-[10px] text-[#f5f3ee]/60 hover:text-[#f5f3ee] disabled:opacity-20 transition-colors cursor-pointer py-2 pr-3"
+            onClick={() => setFilmOpen(true)}
+            className="min-h-[46px] px-5 rounded-full bg-white text-black hover:bg-white/90 text-[13px] font-extrabold tracking-wide uppercase inline-flex items-center gap-2 transition-transform active:scale-95 cursor-pointer"
           >
-            PREV
+            <Play className="w-4 h-4 fill-current" />
+            Watch 26s Film
           </button>
+        </div>
+      </section>
 
-          {/* 5 Minimal Progress Ticks */}
-          <div className="flex items-center gap-2.5" role="tablist" aria-label="Rewire acts">
-            {REWIRE_ACTS.map((item) => {
-              const isCurrent = item.id === act;
+      {/* 3 Beginner-Friendly Rules (Always Visible Without Watching Film) */}
+      <section className="calm-card rounded-2xl p-4 sm:p-5 space-y-3">
+        <h2 className="text-[14px] font-semibold text-[var(--ink)]">
+          3 simple rules to quit any bad habit
+        </h2>
+        <div className="space-y-2.5">
+          {SIMPLE_RULES.map((rule) => (
+            <div
+              key={rule.num}
+              className="flex items-start gap-3 p-3 rounded-xl bg-[var(--inset-well)] border border-[var(--border-subtle)]"
+            >
+              <span className="text-[11px] font-bold text-[var(--terracotta)] mt-0.5 shrink-0 num">
+                {rule.num}
+              </span>
+              <div className="min-w-0">
+                <p className="text-[13.5px] font-semibold text-[var(--ink)] leading-snug">
+                  {rule.title}
+                </p>
+                <p className="text-[12.5px] text-[var(--ink-secondary)] mt-0.5 leading-relaxed">
+                  {rule.desc}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Instant Loop Breaker Log (Zero 1-Minute Timer!) */}
+      {loggedWin ? (
+        <section className="calm-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 border-[var(--sage-border)]">
+          <div className="flex items-start gap-2.5">
+            <Sparkles className="w-5 h-5 text-[var(--sage)] shrink-0 mt-0.5" />
+            <div>
+              <p className="text-[14.5px] font-semibold text-[var(--ink)]">
+                Loop broken. Instant XP &amp; Coins added.
+              </p>
+              <p className="text-[12.5px] text-[var(--ink-secondary)] mt-0.5">
+                Lock this win in with a quick Focus session.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onGoToFocus}
+              className="min-h-[40px] px-4 rounded-xl calm-btn-primary text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              Start Focus
+              <ArrowRight className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setLoggedWin(false)}
+              className="min-h-[40px] px-3 rounded-xl calm-btn-secondary text-[12.5px] font-medium cursor-pointer"
+            >
+              Log Another
+            </button>
+          </div>
+        </section>
+      ) : (
+        <section className="calm-card rounded-2xl p-4 sm:p-5 space-y-3.5">
+          <h2 className="text-[14px] font-semibold text-[var(--ink)]">
+            Beat an urge just now? Log it here
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            {REWIRE_LOOPS.map((loop) => {
+              const active = selectedLoop === loop;
               return (
                 <button
-                  key={item.id}
+                  key={loop}
                   type="button"
-                  role="tab"
-                  aria-selected={isCurrent}
-                  aria-label={item.label}
-                  onClick={() => goToAct(item.id, act === 0 && item.id > 0)}
-                  className="py-2 px-1 cursor-pointer group"
+                  onClick={() => setSelectedLoop(loop)}
+                  className={`min-h-[34px] px-3 rounded-full text-[12.5px] font-medium border transition-ui cursor-pointer ${
+                    active
+                      ? 'bg-[var(--terracotta-soft)] border-[var(--terracotta-border)] text-[var(--terracotta-strong)]'
+                      : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+                  }`}
                 >
-                  <span
-                    className={`block h-[2px] rounded-full transition-all duration-500 ${
-                      isCurrent
-                        ? 'w-7 bg-[#f5f3ee]'
-                        : 'w-2.5 bg-[#f5f3ee]/25 group-hover:bg-[#f5f3ee]/55'
-                    }`}
-                  />
+                  {loop}
                 </button>
               );
             })}
           </div>
-
           <button
             type="button"
-            disabled={act === REWIRE_ACTS.length - 1}
-            onClick={() => goToAct(act + 1, act === 0)}
-            className="rewire-mono text-[10px] text-[#f5f3ee] hover:opacity-75 disabled:opacity-20 transition-opacity cursor-pointer py-2 pl-3"
+            onClick={handleLogWin}
+            className="w-full min-h-[46px] px-4 rounded-xl bg-[var(--sage)] hover:bg-[var(--sage-strong)] text-[var(--ink-on-accent)] text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-ui cursor-pointer"
           >
-            NEXT
+            <Check className="w-4 h-4" strokeWidth={2.5} />
+            I Broke The Loop
           </button>
-        </footer>
-      </div>
+        </section>
+      )}
+
+      {/* True Full-Screen Auto-Playing 26s Film Portal */}
+      <RewireCinemaFilm
+        open={filmOpen}
+        reducedMotion={prefersReducedMotion}
+        onClose={() => setFilmOpen(false)}
+      />
     </div>
   );
 });
