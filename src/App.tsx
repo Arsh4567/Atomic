@@ -1,4 +1,3 @@
-import { Sparkles } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigation, type AppTab } from './components/Navigation';
 import { TodayView } from './components/TodayView';
@@ -82,6 +81,7 @@ import { useAuth } from './hooks/useAuth';
 import { useCircadianTheme } from './hooks/useCircadianTheme';
 import { applyFocusSessionToState, updateFocusResumeNote } from './services/focusService';
 import { canAccess, GUEST_MAX_ACTIVE_HABITS, GUEST_MAX_WRITTEN_NOTES } from './services/permissions';
+import { checkAndFireDailyReminder } from './services/reminders';
 import {
   addFailureResumeEntry,
   addShipLogEntry,
@@ -210,6 +210,19 @@ export default function App() {
   const [scoreActionSeq, setScoreActionSeq] = useState(0);
   const [firstHabitPulseSeq, setFirstHabitPulseSeq] = useState(0);
   const [allClearedToast, setAllClearedToast] = useState<{ key: number } | null>(null);
+
+  // Gentle daily reminder check while app is open
+  useEffect(() => {
+    const runCheck = () => {
+      const doneToday = new Set(Object.keys(state.today.completedDeltas));
+      const pendingCount = state.assignedHabitIds.filter((id) => !doneToday.has(id)).length;
+      checkAndFireDailyReminder(pendingCount, state.today.date);
+    };
+    runCheck();
+    const timer = window.setInterval(runCheck, 60_000);
+    return () => window.clearInterval(timer);
+  }, [state.today.date, state.assignedHabitIds, state.today.completedDeltas]);
+
   const toastTimerRef = useRef<number | null>(null);
   const rewardTimerRef = useRef<number | null>(null);
   const syncTimerRef = useRef<number | null>(null);

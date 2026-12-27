@@ -8,10 +8,22 @@ import {
   Moon,
   RefreshCw,
   RotateCcw,
+  Bell,
+  Smartphone,
   SunMedium,
   Upload,
 } from 'lucide-react';
 import type { CircadianPhaseInfo } from '../hooks/useCircadianTheme';
+import { usePwaInstall } from '../hooks/usePwaInstall';
+import {
+  getNotificationPermission,
+  loadReminderPrefs,
+  requestReminderPermission,
+  saveReminderPrefs,
+  sendHabitNotification,
+  supportsNotifications,
+  type DailyReminderPrefs,
+} from '../services/reminders';
 import type { AuthRole } from '../services/permissions';
 import { exportUserStateJson, importUserStateJson } from '../services/storage';
 import type { SupabaseUserSummary } from '../services/supabaseSync';
@@ -98,6 +110,53 @@ export function SettingsView({
   const [notice, setNotice] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [hapticsOn, setHapticsOn] = useState<boolean>(() => isHapticsEnabled());
+  const pwa = usePwaInstall();
+  const [reminderPrefs, setReminderPrefs] = useState<DailyReminderPrefs>(() => loadReminderPrefs());
+  const [reminderMsg, setReminderMsg] = useState<string | null>(null);
+
+  const handleToggleReminder = async () => {
+    setReminderMsg(null);
+    if (!reminderPrefs.enabled) {
+      const perm = await requestReminderPermission();
+      if (perm !== 'granted') {
+        setReminderMsg(
+          perm === 'unsupported'
+            ? 'This browser does not support notifications.'
+            : 'Please allow notifications in your browser settings first.'
+        );
+        return;
+      }
+      const next: DailyReminderPrefs = { ...reminderPrefs, enabled: true };
+      setReminderPrefs(next);
+      saveReminderPrefs(next);
+      setReminderMsg(`Daily reminder set for ${next.time}.`);
+    } else {
+      const next: DailyReminderPrefs = { ...reminderPrefs, enabled: false };
+      setReminderPrefs(next);
+      saveReminderPrefs(next);
+      setReminderMsg('Daily reminders turned off.');
+    }
+  };
+
+  const handleChangeReminderTime = (newTime: string) => {
+    const next: DailyReminderPrefs = { ...reminderPrefs, time: newTime };
+    setReminderPrefs(next);
+    saveReminderPrefs(next);
+    setReminderMsg(`Reminder time updated to ${newTime}.`);
+  };
+
+  const handleTestReminder = async () => {
+    const perm = await requestReminderPermission();
+    if (perm !== 'granted') {
+      setReminderMsg('Allow notifications in your browser to test reminders.');
+      return;
+    }
+    const ok = sendHabitNotification(
+      'EloHabit Reminder Test',
+      'Your daily habit reminders are working smoothly.'
+    );
+    setReminderMsg(ok ? 'Test notification sent!' : 'Could not send notification on this browser.');
+  };
   const hapticsSupported = supportsHaptics;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
@@ -227,6 +286,103 @@ export function SettingsView({
             Dark Mode
           </button>
         </div>
+      </section>
+
+      {/* Phone App & Daily Reminders */}
+      <section className="calm-card rounded-2xl p-5 space-y-4">
+        <div className="space-y-1">
+          <h2 className="text-[15px] font-semibold text-[var(--ink)] flex items-center gap-2">
+            <Smartphone className="w-4 h-4 text-[var(--sage-strong)]" aria-hidden="true" />
+            Phone App &amp; Daily Reminders
+          </h2>
+          <p className="text-[12.5px] text-[var(--ink-secondary)]">
+            Install EloHabit on your home screen and get a gentle daily nudge so you never forget your streak.
+          </p>
+        </div>
+
+        {/* Install App Row */}
+        <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-[var(--inset-well)] border border-[var(--border)]">
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src="/icons/brand-logo.webp"
+              alt=""
+              aria-hidden="true"
+              className="w-9 h-9 object-contain shrink-0"
+            />
+            <div className="min-w-0">
+              <p className="text-[13.5px] font-medium text-[var(--ink)]">
+                {pwa.isInstalled ? 'Installed on your device' : 'Add to Home Screen'}
+              </p>
+              <p className="text-[11.5px] text-[var(--ink-muted)]">
+                {pwa.isInstalled
+                  ? 'You are running EloHabit in full-screen app mode.'
+                  : pwa.canPromptInstall
+                  ? 'Install with 1 tap for faster full-screen access.'
+                  : 'Open your browser menu and tap "Add to Home screen" or "Install app".'}
+              </p>
+            </div>
+          </div>
+          {pwa.canPromptInstall && (
+            <button
+              type="button"
+              onClick={() => void pwa.promptInstall()}
+              className="min-h-[34px] px-3.5 rounded-xl calm-btn-primary text-[12px] font-semibold cursor-pointer shrink-0"
+            >
+              Install App
+            </button>
+          )}
+        </div>
+
+        {/* Daily Reminder Row */}
+        {supportsNotifications() && (
+          <div className="space-y-3 pt-1">
+            <div className="flex items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <p className="text-[13.5px] font-medium text-[var(--ink)] flex items-center gap-1.5">
+                  <Bell className="w-3.5 h-3.5 text-[var(--amber)]" aria-hidden="true" />
+                  Daily Habit Reminder
+                </p>
+                <p className="text-[11.5px] text-[var(--ink-muted)]">
+                  Permission: {getNotificationPermission()}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleToggleReminder()}
+                className={`min-h-[34px] px-3.5 rounded-xl text-[12px] font-semibold cursor-pointer transition-ui ${
+                  reminderPrefs.enabled ? 'calm-btn-primary' : 'calm-btn-secondary'
+                }`}
+              >
+                {reminderPrefs.enabled ? 'On' : 'Off'}
+              </button>
+            </div>
+
+            {reminderPrefs.enabled && (
+              <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-[var(--inset-well)] border border-[var(--border)]">
+                <label className="flex items-center gap-2 text-[12.5px] font-medium text-[var(--ink)]">
+                  <span>Reminder time</span>
+                  <input
+                    type="time"
+                    value={reminderPrefs.time}
+                    onChange={(e) => handleChangeReminderTime(e.target.value)}
+                    className="calm-input rounded-lg px-2.5 py-1 text-[12.5px] font-semibold"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => void handleTestReminder()}
+                  className="min-h-[32px] px-3 rounded-lg calm-btn-secondary text-[12px] font-medium cursor-pointer"
+                >
+                  Send test reminder
+                </button>
+              </div>
+            )}
+
+            {reminderMsg && (
+              <p className="text-[12px] text-[var(--sage-strong)] font-medium">{reminderMsg}</p>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Account & Cloud Sync */}

@@ -146,7 +146,32 @@ export const DEFAULT_HABITS_CATALOG: Habit[] = [
 /**
  * Curated packs populate dynamically once a System file supplies packs or habits.
  */
-export const CURATED_HABIT_PACKS: HabitPackDefinition[] = [];
+export const CURATED_HABIT_PACKS: HabitPackDefinition[] = [
+  {
+    id: 'builder_proof_of_work',
+    title: 'Board Exam Focus',
+    subtitle: '25m deep study, phone away, note review, and 10 practice problems.',
+    habitIds: ['deep-study-25', 'phone-away-study', 'active-note-review', 'solve-10-math'],
+  },
+  {
+    id: 'digital_detox_bookends',
+    title: 'Quit Reels & Shorts',
+    subtitle: 'No morning scroll, no Reels block, phone away from bed, and 2m start rule.',
+    habitIds: ['no-morning-scroll', 'no-reels-block', 'no-bed-phone', 'two-min-rule'],
+  },
+  {
+    id: 'circadian_sleep',
+    title: 'Morning Comeback',
+    subtitle: 'Wake on first alarm, morning water, 10m sunlight, and make your bed.',
+    habitIds: ['no-snooze-alarm', 'morning-water', 'morning-sunlight', 'make-your-bed'],
+  },
+  {
+    id: 'amcc_micro_sucks',
+    title: 'Fitness & Energy',
+    subtitle: 'Daily pushups, 15m brisk walk, 2L water goal, and fruit instead of junk.',
+    habitIds: ['daily-pushups', 'brisk-walk', 'hydration-goal', 'no-junk-snacks'],
+  },
+];
 
 const VALID_PILLARS = new Set<string>(HABIT_PILLARS);
 const VALID_TAGS = new Set<string>(['Solo', 'Daily', 'Study', 'Work', 'Public']);

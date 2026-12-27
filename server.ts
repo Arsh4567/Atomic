@@ -60,10 +60,34 @@ function cleanPromptField(value: unknown, maxLen: number, fallback = 'Skipped'):
   return cleaned || fallback;
 }
 
-const ai = process.env.GEMINI_API_KEY
+function resolveGeminiApiKey(): string | undefined {
+  const directCandidates = [
+    process.env.GEMINI_API_KEY,
+    process.env.VITE_GEMINI_API_KEY,
+    process.env.NEXT_PUBLIC_GEMINI_API_KEY,
+    process.env.GOOGLE_GEMINI_API_KEY,
+    process.env.GOOGLE_API_KEY,
+    process.env.GEMINI_KEY,
+    process.env.API_KEY,
+  ];
+  for (const val of directCandidates) {
+    if (typeof val === 'string' && val.trim().length > 10) {
+      return val.trim();
+    }
+  }
+  for (const [envName, envVal] of Object.entries(process.env)) {
+    const upper = envName.toUpperCase();
+    if (upper.includes('GEM') && upper.includes('KEY') && typeof envVal === 'string' && envVal.trim().length > 10) {
+      return envVal.trim();
+    }
+  }
+  return undefined;
+}
+
+const resolvedGeminiKey = resolveGeminiApiKey();
+const ai = resolvedGeminiKey
   ? new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY,
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      apiKey: resolvedGeminiKey,
     })
   : null;
 

@@ -127,7 +127,10 @@ test('legacy v1 single-key save migrates cleanly to v2 with custom catalog prese
   assert.equal(migrated.daysElapsed, 12);
   assert.equal(migrated.history.length, 1);
   assert.equal(migrated.today.randomChallengeCompleted, true);
-  assert.equal(migrated.catalog.length, 6);
+  assert.equal(migrated.catalog.length, REAL_DEFAULT_CATALOG.length + legacyCustom.length);
+  for (const h of legacyCustom) {
+    assert.ok(migrated.catalog.some((m) => m.id === h.id), `expected legacy habit ${h.id} to be preserved`);
+  }
   assert.equal(migrated.onboardingAnswers?.maxPushups, 10);
   assert.deepEqual(migrated.focusSessions, []);
   assert.deepEqual(migrated.urgeLogs, []);

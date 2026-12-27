@@ -1,6 +1,6 @@
 import { memo, useDeferredValue, useMemo, useState } from 'react';
-import { Check, Clock, Plus, Search, Trash2 } from 'lucide-react';
-import { HABIT_PILLARS } from '../data/habitsCatalog';
+import { Check, Clock, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
+import { CURATED_HABIT_PACKS, HABIT_PILLARS } from '../data/habitsCatalog';
 import { MAX_ACTIVE_HABITS } from '../engine/eloEngine';
 import { canAccess, GUEST_MAX_ACTIVE_HABITS, type AuthRole } from '../services/permissions';
 import type { Habit, HabitPillar, UserState } from '../types';
@@ -25,9 +25,12 @@ export const ProgressView = memo(function ProgressView({
   onSignIn = () => {},
   onAddHabit,
   onRemoveHabit,
+  onApplyHabitPack,
 }: ProgressViewProps) {
   const [query, setQuery] = useState('');
   const [selectedPillar, setSelectedPillar] = useState<HabitPillar | 'All'>('All');
+  const [showAll, setShowAll] = useState(false);
+  const [appliedPackId, setAppliedPackId] = useState<string | null>(null);
   const deferredQuery = useDeferredValue(query.trim().toLowerCase());
 
   const maxHabits = canAccess(role, 'full_plan_edit') ? MAX_ACTIVE_HABITS : GUEST_MAX_ACTIVE_HABITS;
@@ -51,7 +54,16 @@ export const ProgressView = memo(function ProgressView({
     });
   }, [state.catalog, selectedPillar, deferredQuery]);
 
+  const visibleCatalog = showAll ? filteredCatalog : filteredCatalog.slice(0, 30);
   const isFull = state.assignedHabitIds.length >= maxHabits;
+
+  const handleApplyPack = (packId: string, habitIds: string[]) => {
+    if (!onApplyHabitPack) return;
+    const capped = habitIds.slice(0, maxHabits);
+    onApplyHabitPack(capped);
+    setAppliedPackId(packId);
+    window.setTimeout(() => setAppliedPackId((cur) => (cur === packId ? null : cur)), 2000);
+  };
 
   return (
     <div className="space-y-6 animate-panel-in">
@@ -68,6 +80,47 @@ export const ProgressView = memo(function ProgressView({
         <FeatureGate permission="full_plan_edit" onSignIn={onSignIn} compact />
       )}
 
+      {/* 1-Tap Student Starter Packs */}
+      {CURATED_HABIT_PACKS.length > 0 && onApplyHabitPack && (
+        <section className="space-y-2.5">
+          <div className="flex items-center gap-1.5 px-0.5">
+            <Sparkles className="w-3.5 h-3.5 text-[var(--sage-strong)]" aria-hidden="true" />
+            <h2 className="text-[13px] font-semibold text-[var(--ink-secondary)]">
+              1-Tap Starter Packs
+            </h2>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {CURATED_HABIT_PACKS.map((pack) => {
+              const isJustApplied = appliedPackId === pack.id;
+              return (
+                <div
+                  key={pack.id}
+                  className="calm-card rounded-2xl p-3.5 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-[13.5px] font-semibold text-[var(--ink)] leading-snug">
+                      {pack.title}
+                    </p>
+                    <p className="text-[11.5px] text-[var(--ink-muted)] mt-0.5 line-clamp-2">
+                      {pack.subtitle}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleApplyPack(pack.id, pack.habitIds)}
+                    className={`min-h-[32px] px-3 rounded-xl text-[12px] font-semibold shrink-0 cursor-pointer transition-ui ${
+                      isJustApplied ? 'calm-btn-secondary text-[var(--sage-strong)]' : 'calm-btn-primary'
+                    }`}
+                  >
+                    {isJustApplied ? 'Loaded!' : 'Use pack'}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Active Daily Habits */}
       <section className="space-y-2.5">
         <h2 className="text-[13px] font-semibold text-[var(--ink-secondary)] px-0.5">
@@ -79,11 +132,14 @@ export const ProgressView = memo(function ProgressView({
               key={h.id}
               className="calm-card rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3"
             >
-              <div className="min-w-0">
-                <p className="text-[14px] font-semibold text-[var(--ink)] truncate">{h.name}</p>
-                <p className="text-[12px] text-[var(--ink-secondary)] truncate mt-0.5">
-                  {h.actionSpec}
-                </p>
+              <div className="flex items-center gap-3 min-w-0">
+                <HabitIcon habit={h} size="sm" />
+                <div className="min-w-0">
+                  <p className="text-[14px] font-semibold text-[var(--ink)] truncate">{h.name}</p>
+                  <p className="text-[12px] text-[var(--ink-secondary)] truncate mt-0.5">
+                    {h.actionSpec}
+                  </p>
+                </div>
               </div>
 
               <button
@@ -116,8 +172,11 @@ export const ProgressView = memo(function ProgressView({
             <input
               type="search"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search habits..."
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setShowAll(false);
+              }}
+              placeholder="Search 100 habits..."
               className="calm-input w-full min-h-[38px] rounded-xl pl-9 pr-3 text-[13px]"
             />
           </div>
@@ -131,7 +190,10 @@ export const ProgressView = memo(function ProgressView({
               <button
                 key={pillar}
                 type="button"
-                onClick={() => setSelectedPillar(pillar)}
+                onClick={() => {
+                  setSelectedPillar(pillar);
+                  setShowAll(false);
+                }}
                 className={`min-h-[32px] px-3 rounded-full text-[12px] font-medium border whitespace-nowrap transition-ui cursor-pointer ${
                   active
                     ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] border-transparent'
@@ -146,24 +208,27 @@ export const ProgressView = memo(function ProgressView({
 
         {/* Library List */}
         <div className="space-y-2">
-          {filteredCatalog.slice(0, 40).map((h) => {
+          {visibleCatalog.map((h) => {
             const alreadyAdded = activeSet.has(h.id);
             return (
               <div
                 key={h.id}
                 className="calm-card rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3 catalog-row-virtual"
               >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <p className="text-[14px] font-semibold text-[var(--ink)]">{h.name}</p>
-                    <span className="inline-flex items-center gap-1 text-[11px] text-[var(--ink-muted)] num">
-                      <Clock className="w-3 h-3" />
-                      {h.timeNeeded || '5 min'}
-                    </span>
+                <div className="flex items-center gap-3 min-w-0">
+                  <HabitIcon habit={h} size="md" />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="text-[14px] font-semibold text-[var(--ink)]">{h.name}</p>
+                      <span className="inline-flex items-center gap-1 text-[11px] text-[var(--ink-muted)] num">
+                        <Clock className="w-3 h-3" />
+                        {h.timeNeeded || '5 min'}
+                      </span>
+                    </div>
+                    <p className="text-[12.5px] text-[var(--ink-secondary)] mt-0.5 line-clamp-2">
+                      {h.actionSpec}
+                    </p>
                   </div>
-                  <p className="text-[12.5px] text-[var(--ink-secondary)] mt-0.5 line-clamp-2">
-                    {h.actionSpec}
-                  </p>
                 </div>
 
                 {alreadyAdded ? (
@@ -185,6 +250,16 @@ export const ProgressView = memo(function ProgressView({
               </div>
             );
           })}
+
+          {!showAll && filteredCatalog.length > 30 && (
+            <button
+              type="button"
+              onClick={() => setShowAll(true)}
+              className="w-full min-h-[42px] rounded-xl calm-btn-secondary text-[13px] font-semibold cursor-pointer"
+            >
+              Show all {filteredCatalog.length} habits
+            </button>
+          )}
 
           {filteredCatalog.length === 0 && (
             <div className="calm-card rounded-2xl p-6 text-center text-[13px] text-[var(--ink-muted)]">

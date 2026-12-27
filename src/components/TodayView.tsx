@@ -11,6 +11,7 @@ import type {
   SystemMeta,
   UserState,
 } from '../types';
+import { usePwaInstall } from '../hooks/usePwaInstall';
 import { HabitIcon } from './habitVisuals';
 import { HabitSessionPlayer } from './today/HabitSessionPlayer';
 import { FeatureGate } from './ui/FeatureGate';
@@ -73,6 +74,7 @@ export function TodayView({
   onLaunchFocus = () => {},
   onOpenIntercept = () => {},
 }: TodayViewProps) {
+  const pwa = usePwaInstall();
   const [activeSession, setActiveSession] = useState<{ habit: Habit; isPreview: boolean } | null>(null);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [customName, setCustomName] = useState('');
@@ -223,6 +225,49 @@ export function TodayView({
           </button>
         )}
       </section>
+
+      {/* Dismissible Phone App Install Banner */}
+      {pwa.showBanner && (
+        <div className="calm-card rounded-2xl p-3.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src="/icons/brand-logo.webp"
+              alt=""
+              aria-hidden="true"
+              className="w-10 h-10 object-contain shrink-0 select-none"
+            />
+            <div className="min-w-0">
+              <p className="text-[13px] font-semibold text-[var(--ink)] leading-tight">
+                Install EloHabit on your phone
+              </p>
+              <p className="text-[11.5px] text-[var(--ink-muted)] leading-snug mt-0.5">
+                {pwa.canPromptInstall
+                  ? 'Opens full-screen like a real app with 1 tap.'
+                  : 'Tap Share, then Add to Home Screen.'}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {pwa.canPromptInstall && (
+              <button
+                type="button"
+                onClick={() => void pwa.promptInstall()}
+                className="min-h-[32px] px-3 rounded-xl calm-btn-primary text-[12px] font-semibold cursor-pointer"
+              >
+                Install
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={pwa.dismissBanner}
+              aria-label="Dismiss install banner"
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--ink-muted)] hover:bg-[var(--elevated)] cursor-pointer"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 2 Clean Quick Tools: Urge SOS & Study Focus */}
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3">

@@ -160,14 +160,14 @@ export const HabitIcon = memo(function HabitIcon({
   if (habit.icon) {
     const dims =
       size === 'sm'
-        ? 'w-8 h-8 rounded-lg p-0.5'
+        ? 'w-9 h-9'
         : size === 'lg'
-        ? 'w-12 h-12 rounded-2xl p-1'
-        : 'w-10 h-10 rounded-xl p-1';
+        ? 'w-12 h-12'
+        : 'w-11 h-11';
     return (
       <span
         aria-hidden="true"
-        className={`${dims} bg-[var(--inset-well)] border border-[var(--border)] flex items-center justify-center shrink-0 overflow-hidden`}
+        className={`${dims} flex items-center justify-center shrink-0`}
       >
         <img
           src={habit.icon}

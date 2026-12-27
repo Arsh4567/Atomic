@@ -797,7 +797,7 @@ export function migrateV1ToV2(
       eloSeries.length > 0
         ? eloSeries.slice(-400)
         : [{ date: todayDate, elo: normalizedElo, label: 'Start' }],
-    catalog,
+    catalog: mergeBuiltInCatalog(catalog),
     lastActiveDate: isValidDateKey(obj.lastActiveDate) ? obj.lastActiveDate : todayDate,
     circadian: normalizeCircadian(obj.circadian),
     focusSessions: normalizeFocusSessions(obj.focusSessions),
@@ -854,6 +854,26 @@ export function migrateV1ToV2(
  * Reads `elohabit.state.v2` first, falls back cleanly to legacy `elohabit.state.v1`,
  * runs idempotent `migrateV1ToV2`, and keeps the large habit catalog in a separate key.
  */
+function mergeBuiltInCatalog(existing: Habit[]): Habit[] {
+  if (DEFAULT_HABITS_CATALOG.length === 0) return existing;
+  const builtInById = new Map(DEFAULT_HABITS_CATALOG.map((h) => [h.id, h]));
+  const merged: Habit[] = existing.map((h) => {
+    const builtIn = builtInById.get(h.id);
+    if (builtIn && !h.icon && builtIn.icon) {
+      return { ...h, icon: builtIn.icon };
+    }
+    return h;
+  });
+  const seen = new Set(merged.map((h) => h.id));
+  for (const h of DEFAULT_HABITS_CATALOG) {
+    if (!seen.has(h.id)) {
+      merged.push(h);
+      seen.add(h.id);
+    }
+  }
+  return merged;
+}
+
 export function loadUserState(todayDate: string = formatDateKey()): UserState {
   const storage = getStorage();
   if (!storage) {
