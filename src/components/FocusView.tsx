@@ -1,7 +1,6 @@
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useMemo } from 'react';
 import { Check, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
-import { useCountdown } from '../hooks/useCountdown';
-import { getFocusAudioEngine, type SoundscapeMode } from '../services/focusAudio';
+import { formatFocusClock, type FocusTimerController } from '../hooks/useFocusTimer';
 import { getSessionLocalDate } from '../services/focusService';
 import type { AuthRole } from '../services/permissions';
 import type { FocusSessionRecord, FocusSoundPreset } from '../types';
@@ -9,9 +8,11 @@ import { formatDateKey } from '../engine/eloEngine';
 
 interface FocusViewProps {
   sessions: FocusSessionRecord[];
+  todayDate?: string;
+  focusTimer: FocusTimerController;
   role?: AuthRole;
   onSignIn?: () => void;
-  onCompleteSession: (record: FocusSessionRecord) => void;
+  onCompleteSession?: (record: FocusSessionRecord) => void;
   onUpdateResumeNote?: (sessionId: string, note: string) => void;
 }
 
@@ -28,94 +29,29 @@ const SOUND_OPTIONS: { id: FocusSoundPreset; label: string }[] = [
   { id: 'gamma_40hz', label: '40Hz Focus' },
 ];
 
-function formatTimer(totalSec: number): string {
-  const s = Math.max(0, Math.floor(totalSec));
-  const m = Math.floor(s / 60);
-  const rem = s % 60;
-  return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
-}
-
 export const FocusView = memo(function FocusView({
   sessions,
-  onCompleteSession,
+  todayDate,
+  focusTimer,
 }: FocusViewProps) {
-  const [selectedMinutes, setSelectedMinutes] = useState<number>(25);
-  const [taskName, setTaskName] = useState<string>('');
-  const [soundPreset, setSoundPreset] = useState<FocusSoundPreset>('none');
-  const [volume, setVolume] = useState<number>(0.45);
-  const [justFinished, setJustFinished] = useState<boolean>(false);
+  const {
+    selectedMinutes,
+    taskName,
+    soundPreset,
+    volume,
+    justFinished,
+    secondsLeft,
+    totalSeconds,
+    running,
+    selectMinutes,
+    setTaskName,
+    setSoundPreset,
+    setVolume,
+    toggleRun,
+    resetTimer,
+  } = focusTimer;
 
-  const totalSeconds = selectedMinutes * 60;
-
-  const { secondsLeft, running, start, pause, reset } = useCountdown({
-    initialSeconds: totalSeconds,
-    onComplete: () => {
-      const audio = getFocusAudioEngine();
-      audio.stopSoundscape();
-      audio.playChime('complete', true);
-      setJustFinished(true);
-      onCompleteSession({
-        id: `focus_${Date.now().toString(36)}`,
-        completedAt: new Date().toISOString(),
-        durationMinutes: selectedMinutes,
-        intention: taskName.trim() || `${selectedMinutes} min study block`,
-        status: 'completed',
-        kind: 'focus',
-        soundPreset,
-      });
-    },
-  });
-
-  // Reset countdown cleanly when preset duration changes while idle
-  useEffect(() => {
-    reset(selectedMinutes * 60);
-    setJustFinished(false);
-  }, [selectedMinutes, reset]);
-
-  // Keep Web Audio soundscape synced with running state & selected preset
-  useEffect(() => {
-    const audio = getFocusAudioEngine();
-    if (running && soundPreset !== 'none') {
-      audio.startSoundscape(soundPreset as SoundscapeMode, volume);
-    } else {
-      audio.stopSoundscape();
-    }
-    return () => {
-      audio.stopSoundscape();
-    };
-  }, [running, soundPreset]);
-
-  useEffect(() => {
-    getFocusAudioEngine().setVolume(volume);
-  }, [volume]);
-
-  const handleToggleRun = () => {
-    const audio = getFocusAudioEngine();
-    audio.unlock();
-    if (running) {
-      pause();
-    } else {
-      const restarting = justFinished || secondsLeft <= 0;
-      setJustFinished(false);
-      if (restarting || secondsLeft === totalSeconds) {
-        audio.playChime('start', true);
-      }
-      if (restarting) {
-        start(totalSeconds);
-      } else {
-        start();
-      }
-    }
-  };
-
-  const handleReset = () => {
-    pause();
-    getFocusAudioEngine().stopSoundscape();
-    reset(selectedMinutes * 60);
-    setJustFinished(false);
-  };
-
-  const todayKey = formatDateKey();
+  const todayKey = todayDate ?? formatDateKey();
   const { todayMinutes, recentSessions } = useMemo(() => {
     const valid = sessions.filter((s) => s.status !== 'abandoned' && s.kind !== 'nsdr');
     const mins = valid
@@ -147,7 +83,7 @@ export const FocusView = memo(function FocusView({
               Study Focus
             </h1>
             <p className="text-[13px] text-[var(--ink-secondary)]">
-              One task. Phone down. Zero distractions.
+              One task. Phone down. Keeps running if you switch tabs.
             </p>
           </div>
         </div>
@@ -168,7 +104,7 @@ export const FocusView = memo(function FocusView({
                 key={p.minutes}
                 type="button"
                 disabled={running}
-                onClick={() => setSelectedMinutes(p.minutes)}
+                onClick={() => selectMinutes(p.minutes)}
                 className={`min-h-[38px] rounded-lg text-[12.5px] font-medium transition-ui border ${
                   active
                     ? 'segment-active'
@@ -219,7 +155,7 @@ export const FocusView = memo(function FocusView({
 
             <div className="absolute inset-0 flex flex-col items-center justify-center">
               <span className="num text-[42px] font-semibold tracking-[-0.04em] text-[var(--ink)] leading-none">
-                {formatTimer(secondsLeft)}
+                {formatFocusClock(secondsLeft)}
               </span>
               <span className="text-[12px] font-medium text-[var(--ink-muted)] mt-2">
                 {justFinished
@@ -236,7 +172,7 @@ export const FocusView = memo(function FocusView({
         <div className="flex items-center justify-center gap-2.5 max-w-xs mx-auto">
           <button
             type="button"
-            onClick={handleToggleRun}
+            onClick={toggleRun}
             className="flex-1 min-h-[46px] px-6 rounded-xl calm-btn-primary text-[14.5px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
           >
             {running ? (
@@ -255,7 +191,7 @@ export const FocusView = memo(function FocusView({
           {(elapsed > 0 || justFinished) && (
             <button
               type="button"
-              onClick={handleReset}
+              onClick={resetTimer}
               aria-label="Reset timer"
               className="min-h-[46px] w-12 rounded-xl calm-btn-secondary flex items-center justify-center cursor-pointer"
             >
@@ -288,10 +224,7 @@ export const FocusView = memo(function FocusView({
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => {
-                  getFocusAudioEngine().unlock();
-                  setSoundPreset(opt.id);
-                }}
+                onClick={() => setSoundPreset(opt.id)}
                 className={`min-h-[36px] px-3 rounded-xl text-[12.5px] font-medium border transition-ui cursor-pointer ${
                   active
                     ? 'bg-[var(--sage-soft)] border-[var(--sage-border)] text-[var(--sage-strong)]'

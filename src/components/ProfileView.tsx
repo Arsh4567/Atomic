@@ -1,5 +1,6 @@
-import { memo, useMemo } from 'react';
-import { ChevronRight, Cloud, CloudOff, SlidersHorizontal, Target } from 'lucide-react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Award, Check, ChevronRight, Cloud, CloudOff, Share2, SlidersHorizontal, Target } from 'lucide-react';
+import { COIN_SHOP_ITEMS, getProgression } from '../engine/missionsEngine';
 import type { CircadianPhaseInfo } from '../hooks/useCircadianTheme';
 import type { AuthRole } from '../services/permissions';
 import type { SupabaseUserSummary } from '../services/supabaseSync';
@@ -38,6 +39,39 @@ export const ProfileView = memo(function ProfileView({
 }: ProfileViewProps) {
   const roundedElo = Math.round(state.elo);
   const rankTitle = getRankTitle(roundedElo);
+  const [copiedRank, setCopiedRank] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const topCrest = useMemo(() => {
+    const unlocked = new Set(getProgression(state).unlockedItems);
+    const crests = COIN_SHOP_ITEMS.filter((i) => i.category === 'crest' && unlocked.has(i.id));
+    return crests.length > 0 ? crests[crests.length - 1] : null;
+  }, [state.progression]);
+
+  const handleShareRank = async () => {
+    const crestLine = topCrest ? ` | Crest: ${topCrest.name}` : '';
+    const text = `EloHabit Progress: ${roundedElo} Elo (${rankTitle}${crestLine}) | ${state.streak}-day streak | ${Math.round(displayedHonor)}% consistency`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'My EloHabit Rank', text });
+        return;
+      }
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        setCopiedRank(true);
+        if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = window.setTimeout(() => setCopiedRank(false), 2200);
+      }
+    } catch {
+      // Ignore canceled share dialog
+    }
+  };
 
   const last14Days = useMemo(() => {
     const map = new Map(state.history.map((h) => [h.date, h.outcome]));
@@ -93,15 +127,35 @@ export const ProfileView = memo(function ProfileView({
           </p>
         </div>
 
-        {role !== 'member' && onSignIn && (
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={onSignIn}
-            className="min-h-[36px] px-4 rounded-xl calm-btn-primary text-[12.5px] font-semibold cursor-pointer"
+            onClick={() => void handleShareRank()}
+            className="min-h-[36px] px-3 rounded-xl calm-btn-secondary text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
           >
-            Sign in to sync
+            {copiedRank ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-[var(--sage)]" />
+                Copied!
+              </>
+            ) : (
+              <>
+                <Share2 className="w-3.5 h-3.5" />
+                Share
+              </>
+            )}
           </button>
-        )}
+
+          {role !== 'member' && onSignIn && (
+            <button
+              type="button"
+              onClick={onSignIn}
+              className="min-h-[36px] px-4 rounded-xl calm-btn-primary text-[12.5px] font-semibold cursor-pointer"
+            >
+              Sign in
+            </button>
+          )}
+        </div>
       </header>
 
       {/* Main 3-Card Score Overview (Elo lives here cleanly!) */}
@@ -110,11 +164,17 @@ export const ProfileView = memo(function ProfileView({
           <p className="text-[11.5px] font-semibold uppercase tracking-[0.05em] text-[var(--ink-muted)]">
             Elo Rating
           </p>
-          <div className="flex items-baseline gap-2">
+          <div className="flex items-baseline gap-2 flex-wrap">
             <span className="num text-[28px] font-semibold text-[var(--ink)]">{roundedElo}</span>
             <span className="px-2 py-0.5 rounded-full bg-[var(--sage-soft)] text-[var(--sage-strong)] text-[11px] font-semibold">
               {rankTitle}
             </span>
+            {topCrest && (
+              <span className="px-2 py-0.5 rounded-full bg-[var(--amber-soft)] text-[var(--amber)] text-[10.5px] font-semibold inline-flex items-center gap-1">
+                <Award className="w-3 h-3" aria-hidden="true" />
+                {topCrest.name}
+              </span>
+            )}
           </div>
           <p className="text-[12px] text-[var(--ink-muted)]">
             Grows every day you stay consistent

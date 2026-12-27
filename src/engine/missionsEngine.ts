@@ -11,6 +11,8 @@ export const HABIT_SESSION_XP = 25;
 export const HABIT_SESSION_COINS = 8;
 export const CONSISTENCY_DAILY_XP = 50;
 export const CONSISTENCY_DAILY_COINS = 20;
+export const URGE_SURFED_XP = 10;
+export const URGE_SURFED_COINS = 5;
 
 export const DEFAULT_PROGRESSION_STATE: ProgressionState = {
   xp: 0,
@@ -28,14 +30,17 @@ export interface CoinShopItem {
   name: string;
   description: string;
   cost: number;
-  category: 'crest' | 'title';
+  category: 'consumable' | 'crest' | 'title';
 }
 
-/**
- * Coins only unlock cosmetic crests & titles.
- * Streak Freezes are strictly earned through Moderate and Hard Missions.
- */
 export const COIN_SHOP_ITEMS: CoinShopItem[] = [
+  {
+    id: 'save_shield',
+    name: 'Save Shield (+1 Freeze)',
+    description: 'Protects your streak on a sick or busy day (up to 5 held).',
+    cost: 100,
+    category: 'consumable',
+  },
   {
     id: 'crest_architect',
     name: 'System Architect',
@@ -382,15 +387,67 @@ export function claimMissionReward(
   };
 }
 
-/** Spend Coins on cosmetic profile crests (never sells Freezes). */
+/** Award instant XP and Coins when the user cleanly beats an urge in Urge SOS. */
+export function awardUrgeSurfedRewards(
+  state: UserState,
+  nowIso: string = new Date().toISOString()
+): { state: UserState; xpEarned: number; coinsEarned: number } {
+  const prog = getProgression(state);
+  const nextXp = prog.xp + URGE_SURFED_XP;
+  return {
+    state: {
+      ...state,
+      progression: {
+        ...prog,
+        xp: nextXp,
+        level: computeLevelFromXp(nextXp),
+        coins: prog.coins + URGE_SURFED_COINS,
+        coinLedger: appendLedger(
+          prog.coinLedger,
+          URGE_SURFED_COINS,
+          'Beat an urge in Urge SOS',
+          'habit',
+          nowIso
+        ),
+      },
+    },
+    xpEarned: URGE_SURFED_XP,
+    coinsEarned: URGE_SURFED_COINS,
+  };
+}
+
+/** Spend Coins on Save Shields (up to MAX_FREEZES) or cosmetic profile crests. */
 export function purchaseCoinShopItem(
   state: UserState,
   itemId: string,
   nowIso: string = new Date().toISOString()
-): { state: UserState; purchased: boolean; error?: string } {
+): { state: UserState; purchased: boolean; itemName?: string; error?: string } {
   const item = COIN_SHOP_ITEMS.find((i) => i.id === itemId);
   if (!item) return { state, purchased: false, error: 'Item not found.' };
   const prog = getProgression(state);
+
+  if (item.category === 'consumable' && item.id === 'save_shield') {
+    if (state.freezes >= MAX_FREEZES) {
+      return { state, purchased: false, error: `You already hold the max ${MAX_FREEZES} Save Shields.` };
+    }
+    if (prog.coins < item.cost) {
+      return { state, purchased: false, error: `Need ${item.cost - prog.coins} more Coins.` };
+    }
+    return {
+      state: {
+        ...state,
+        freezes: Math.min(MAX_FREEZES, state.freezes + 1),
+        progression: {
+          ...prog,
+          coins: prog.coins - item.cost,
+          coinLedger: appendLedger(prog.coinLedger, -item.cost, 'Bought Save Shield', 'shop', nowIso),
+        },
+      },
+      purchased: true,
+      itemName: item.name,
+    };
+  }
+
   if (prog.unlockedItems.includes(item.id)) {
     return { state, purchased: false, error: 'Already unlocked.' };
   }
@@ -408,6 +465,7 @@ export function purchaseCoinShopItem(
       },
     },
     purchased: true,
+    itemName: item.name,
   };
 }
 

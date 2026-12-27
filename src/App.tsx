@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FloatingFocusBar } from './components/FloatingFocusBar';
 import { Navigation, type AppTab } from './components/Navigation';
 import { TodayView } from './components/TodayView';
 const AiAssistantDrawer = lazy(() =>
@@ -20,6 +21,7 @@ const SystemsView = lazy(() =>
   import('./components/SystemsView').then((m) => ({ default: m.SystemsView }))
 );
 import { AuthModal } from './components/auth/AuthModal';
+import { CelebrationBurst } from './components/ui/CelebrationBurst';
 import { ViewErrorBoundary } from './components/ui/ViewErrorBoundary';
 
 const AuthLandingView = lazy(() =>
@@ -86,12 +88,14 @@ import {
 } from './engine/eloEngine';
 import {
   awardSessionRewards,
+  awardUrgeSurfedRewards,
   claimMissionReward,
   getProgression,
   purchaseCoinShopItem,
 } from './engine/missionsEngine';
 import { useAuth } from './hooks/useAuth';
 import { useCircadianTheme } from './hooks/useCircadianTheme';
+import { useFocusTimer } from './hooks/useFocusTimer';
 import { applyFocusSessionToState, updateFocusResumeNote } from './services/focusService';
 import { canAccess, GUEST_MAX_ACTIVE_HABITS, GUEST_MAX_WRITTEN_NOTES } from './services/permissions';
 import { checkAndFireDailyReminder } from './services/reminders';
@@ -222,6 +226,8 @@ export default function App() {
   const [challengeTapSeq, setChallengeTapSeq] = useState(0);
   const [scoreActionSeq, setScoreActionSeq] = useState(0);
   const [firstHabitPulseSeq, setFirstHabitPulseSeq] = useState(0);
+  const [celebrationSeq, setCelebrationSeq] = useState(0);
+  const triggerCelebration = useCallback(() => setCelebrationSeq((n) => n + 1), []);
   const [allClearedToast, setAllClearedToast] = useState<{ key: number } | null>(null);
 
   // Gentle daily reminder check while app is open
@@ -555,9 +561,26 @@ export default function App() {
     });
   }, []);
 
-  const handleCompleteFocusSession = useCallback((record: FocusSessionRecord) => {
-    setState((prev) => applyFocusSessionToState(prev, record));
+  const triggerRewardToast = useCallback((text: string) => {
+    if (rewardTimerRef.current !== null) window.clearTimeout(rewardTimerRef.current);
+    setRewardToast({ key: Date.now(), text });
+    rewardTimerRef.current = window.setTimeout(() => {
+      setRewardToast(null);
+      rewardTimerRef.current = null;
+    }, 3000);
   }, []);
+
+  const handleCompleteFocusSession = useCallback(
+    (record: FocusSessionRecord) => {
+      setState((prev) => applyFocusSessionToState(prev, record));
+      if (record.status === 'completed') {
+        triggerRewardToast(`Focus complete! +${record.durationMinutes} min logged`);
+      }
+    },
+    [triggerRewardToast]
+  );
+
+  const focusTimer = useFocusTimer(handleCompleteFocusSession);
 
   const handleUpdateFocusResumeNote = useCallback((sessionId: string, note: string) => {
     setState((prev) => ({
@@ -596,15 +619,6 @@ export default function App() {
     setState((prev) => completeShutdownRitual(prev, { tomorrowInbox }));
   }, []);
 
-  const triggerRewardToast = useCallback((text: string) => {
-    if (rewardTimerRef.current !== null) window.clearTimeout(rewardTimerRef.current);
-    setRewardToast({ key: Date.now(), text });
-    rewardTimerRef.current = window.setTimeout(() => {
-      setRewardToast(null);
-      rewardTimerRef.current = null;
-    }, 3000);
-  }, []);
-
   const handleLogUrge = useCallback((entry: UrgeLogEntry) => {
     const existingEvents = loadUrgeEvents();
     const mappedOutcome: UrgeEventOutcome =
@@ -627,20 +641,25 @@ export default function App() {
     });
     appendUrgeEvent(event);
     const legacy = toLegacyUrgeLogEntry(event);
-    setState((prev) => ({
-      ...prev,
-      today: {
-        ...prev.today,
-        urgesSurfed:
-          (prev.today.urgesSurfed ?? 0) + (mappedOutcome === 'surfed' ? 1 : 0),
-        urgesTotal: (prev.today.urgesTotal ?? 0) + 1,
-      },
-      urgeLogs: [legacy, ...prev.urgeLogs].slice(0, 300),
-    }));
+    setState((prev) => {
+      const updated: UserState = {
+        ...prev,
+        today: {
+          ...prev.today,
+          urgesSurfed:
+            (prev.today.urgesSurfed ?? 0) + (mappedOutcome === 'surfed' ? 1 : 0),
+          urgesTotal: (prev.today.urgesTotal ?? 0) + 1,
+        },
+        urgeLogs: [legacy, ...prev.urgeLogs].slice(0, 300),
+      };
+      return mappedOutcome === 'surfed' ? awardUrgeSurfedRewards(updated).state : updated;
+    });
     if (mappedOutcome === 'surfed') {
-      triggerRewardToast('Urge beaten! Streak and focus protected.');
+      triggerRewardToast('Urge beaten! +10 XP · +5 Coins');
+      triggerCelebration();
+      hapticAllCleared();
     }
-  }, [triggerRewardToast]);
+  }, [triggerRewardToast, triggerCelebration]);
 
   const handleUpdateAkrasia = useCallback(
     (next: AkrasiaState) => {
@@ -923,12 +942,16 @@ export default function App() {
 
       if (justClearedAll) {
         triggerAllClearedToast();
+        triggerCelebration();
         hapticAllCleared();
       } else {
+        if (rewarded.consistencyBonus) {
+          triggerCelebration();
+        }
         hapticHabitToggle();
       }
     },
-    [habitMap, triggerAllClearedToast, triggerRewardToast]
+    [habitMap, triggerAllClearedToast, triggerRewardToast, triggerCelebration]
   );
 
   const handleImportSystem = useCallback(
@@ -999,12 +1022,13 @@ export default function App() {
       setState(res.state);
       const freezeNote =
         res.freezesEarned > 0
-          ? ` · +${res.freezesEarned} Freeze${res.freezesEarned > 1 ? 's' : ''}`
+          ? ` · +${res.freezesEarned} Shield${res.freezesEarned > 1 ? 's' : ''}`
           : '';
-      triggerRewardToast(`+${res.xpEarned} XP${freezeNote}`);
+      triggerRewardToast(`+${res.xpEarned} XP · +${res.coinsEarned} Coins${freezeNote}`);
+      triggerCelebration();
       hapticAllCleared();
     },
-    [triggerRewardToast]
+    [triggerRewardToast, triggerCelebration]
   );
 
   const handlePurchaseItem = useCallback(
@@ -1013,9 +1037,15 @@ export default function App() {
       if (!res.purchased) return;
       stateRef.current = res.state;
       setState(res.state);
-      triggerRewardToast('Crest unlocked');
+      triggerRewardToast(
+        itemId === 'save_shield'
+          ? 'Save Shield added! (+1 Freeze)'
+          : `Unlocked ${res.itemName ?? 'Crest'}!`
+      );
+      triggerCelebration();
+      hapticAllCleared();
     },
-    [triggerRewardToast]
+    [triggerRewardToast, triggerCelebration]
   );
 
   const handleToggleLeaderboardOptIn = useCallback(() => {
@@ -1378,6 +1408,8 @@ export default function App() {
         onSignOut={() => void handleSignOut()}
       />
 
+      <CelebrationBurst burstSeq={celebrationSeq} />
+
       {/* Single reusable All-Tasks-Cleared 3D swing-down toast */}
       {allClearedToast && (
         <div
@@ -1411,6 +1443,12 @@ export default function App() {
           isMonkActive ? 'monk-desaturate' : ''
         }`}
       >
+        {route.tab !== 'focus' && (
+          <FloatingFocusBar
+            timer={focusTimer}
+            onOpenFocus={() => handleSelectTab('focus')}
+          />
+        )}
         <ViewErrorBoundary resetKey={`${route.tab}-${route.isHonor}-${route.isIntercept}`}>
         <Suspense fallback={<ViewFallback />}>
           {route.tab === 'today' && (
@@ -1458,6 +1496,8 @@ export default function App() {
           {route.tab === 'focus' && (
             <FocusView
               sessions={state.focusSessions}
+              todayDate={state.today.date}
+              focusTimer={focusTimer}
               role={auth.role}
               onSignIn={openAuthModal}
               onCompleteSession={handleCompleteFocusSession}
@@ -1604,6 +1644,7 @@ export default function App() {
       )}
 
       {assistantOpen && (
+        <ViewErrorBoundary resetKey="ai-coach">
         <Suspense fallback={null}>
         <AiAssistantDrawer
           open={assistantOpen}
@@ -1619,6 +1660,7 @@ export default function App() {
           onClose={() => setAssistantOpen(false)}
         />
         </Suspense>
+        </ViewErrorBoundary>
       )}
 
       <AuthModal

@@ -405,6 +405,19 @@ export function HabitSessionPlayer({
           </div>
         )}
 
+        {!finished && !isPreview && (
+          <button
+            type="button"
+            onClick={() => {
+              onComplete(habit.id, Math.max(elapsedSeconds, totalDuration));
+              onClose();
+            }}
+            className="text-[12px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] underline underline-offset-2 cursor-pointer"
+          >
+            Already did this offline? Mark done
+          </button>
+        )}
+
         <p className="text-[11px] text-[var(--ink-muted)]">
           {isPreview
             ? 'Preview only — stats unchanged'

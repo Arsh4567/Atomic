@@ -40,14 +40,14 @@ export class ViewErrorBoundary extends Component<ViewErrorBoundaryProps, ViewErr
       return (
         <div
           role="alert"
-          className="obsidian-card rounded-2xl p-6 max-w-lg mx-auto my-8 text-center space-y-3"
+          className="calm-card rounded-2xl p-6 max-w-lg mx-auto my-8 text-center space-y-3"
         >
           <h2 className="text-[16px] font-semibold text-[var(--ink)]">
-            This view could not finish loading
+            This screen needs a quick refresh
           </h2>
           <p className="text-[13px] text-[var(--ink-secondary)]">
-            {this.state.message.includes('dynamically imported module')
-              ? 'A required script failed to load. Check your connection or reload the page.'
+            {/dynamically imported module|loading chunk/i.test(this.state.message)
+              ? 'A newer version of EloHabit is live or your signal dropped. Tap Reload to update cleanly.'
               : this.state.message}
           </p>
           <div className="flex items-center justify-center gap-2 pt-1">

@@ -385,31 +385,35 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   const model = cleanText(process.env.GEMINI_MODEL, 60, DEFAULT_MODEL);
   const ai = new GoogleGenAI({ apiKey });
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-
-  const runCreate = (isFollowUp: boolean) =>
-    ai.interactions.create(
-      {
-        model,
-        input: buildPromptInput(message, ctx, isFollowUp),
-        system_instruction: buildSystemInstruction(),
-        store: true,
-        generation_config: {
-          thinking_level: 'minimal',
-          max_output_tokens: 360,
+  const runCreate = async (isFollowUp: boolean) => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      return await ai.interactions.create(
+        {
+          model,
+          input: buildPromptInput(message, ctx, isFollowUp),
+          system_instruction: buildSystemInstruction(),
+          store: true,
+          generation_config: {
+            thinking_level: 'minimal',
+            max_output_tokens: 360,
+          },
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: RESPONSE_SCHEMA,
+          },
+          ...(isFollowUp && previousInteractionId
+            ? { previous_interaction_id: previousInteractionId }
+            : {}),
         },
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: RESPONSE_SCHEMA,
-        },
-        ...(isFollowUp && previousInteractionId
-          ? { previous_interaction_id: previousInteractionId }
-          : {}),
-      },
-      { signal: controller.signal }
-    );
+        { signal: controller.signal }
+      );
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  };
 
   try {
     const interaction = await runCreate(Boolean(previousInteractionId));
@@ -450,8 +454,12 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
         );
       }
     }
+    if (/429|resource_exhausted|quota|rate limit/i.test(msg)) {
+      res.status(429).json({
+        error: 'AI Coach is busy right now. Wait a few seconds and try again.',
+      });
+      return;
+    }
     res.status(502).json({ error: 'AI Coach is temporarily unavailable. Please try again.' });
-  } finally {
-    clearTimeout(timeoutId);
   }
 }

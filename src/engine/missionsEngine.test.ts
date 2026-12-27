@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createFreshState, completeHabitSession } from '../engine/eloEngine';
 import {
   awardSessionRewards,
+  awardUrgeSurfedRewards,
   claimMissionReward,
   computeLevelFromXp,
   getProgression,
@@ -100,4 +101,34 @@ test('daily_urge_1 mission completes cleanly when 1 urge is surfed today', () =>
   assert.equal(claimed.claimed, true);
   assert.equal(claimed.xpEarned, 30);
   assert.equal(claimed.freezesEarned, 0);
+});
+
+test('Save Shield can be bought with 100 Coins up to MAX_FREEZES cap', () => {
+  const base = createFreshState(SAMPLE_TEST_HABITS, '2026-12-25');
+  const rich = {
+    ...base,
+    freezes: 1,
+    progression: { ...getProgression(base), coins: 120 },
+  };
+  const bought = purchaseCoinShopItem(rich, 'save_shield');
+  assert.equal(bought.purchased, true);
+  assert.equal(bought.state.freezes, 2);
+  assert.equal(getProgression(bought.state).coins, 20);
+
+  const maxed = {
+    ...rich,
+    freezes: 5,
+    progression: { ...getProgression(base), coins: 300 },
+  };
+  const blocked = purchaseCoinShopItem(maxed, 'save_shield');
+  assert.equal(blocked.purchased, false);
+});
+
+test('awardUrgeSurfedRewards grants instant XP and Coins for beating an urge', () => {
+  const base = createFreshState(SAMPLE_TEST_HABITS, '2026-12-25');
+  const res = awardUrgeSurfedRewards(base);
+  assert.equal(res.xpEarned, 10);
+  assert.equal(res.coinsEarned, 5);
+  assert.equal(getProgression(res.state).xp, 10);
+  assert.equal(getProgression(res.state).coins, 5);
 });

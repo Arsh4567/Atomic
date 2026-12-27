@@ -368,14 +368,27 @@ export function TodayView({
                     Done
                   </span>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => setActiveSession({ habit, isPreview: false })}
-                    className="min-h-[36px] px-3.5 rounded-xl calm-btn-primary text-[12.5px] font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
-                  >
-                    <Play className="w-3 h-3 fill-current" aria-hidden="true" />
-                    Start
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onCompleteHabitSession(habit.id, habit.durationSeconds || 300)
+                      }
+                      aria-label={`Mark ${habit.name} done`}
+                      title="Mark done (already completed)"
+                      className="w-9 h-9 rounded-xl calm-btn-secondary text-[var(--sage-strong)] flex items-center justify-center cursor-pointer"
+                    >
+                      <Check className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveSession({ habit, isPreview: false })}
+                      className="min-h-[36px] px-3.5 rounded-xl calm-btn-primary text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Play className="w-3 h-3 fill-current" aria-hidden="true" />
+                      Start
+                    </button>
+                  </div>
                 )}
               </div>
             );
