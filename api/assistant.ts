@@ -58,7 +58,8 @@ interface AssistantContext {
 
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX = 25;
-const DEFAULT_MODEL = 'gemini-2.5-flash';
+const REQUEST_TIMEOUT_MS = 20_000;
+const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 const hits = new Map<string, number[]>();
 
 function isRateLimited(key: string): boolean {
@@ -193,21 +194,35 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
     return;
   }
 
+  const previousInteractionIdRaw = cleanText(rawBody.previousInteractionId, 160, '');
+  const previousInteractionId =
+    previousInteractionIdRaw && /^[a-zA-Z0-9_-]{6,160}$/.test(previousInteractionIdRaw)
+      ? previousInteractionIdRaw
+      : undefined;
+
   const ctx = (rawBody.context ?? {}) as AssistantContext;
   const model = cleanText(process.env.GEMINI_MODEL, 60, DEFAULT_MODEL);
   const ai = new GoogleGenAI({ apiKey });
 
-  try {
-    const response = await ai.models.generateContent({
-      model,
-      contents: buildPromptInput(message, ctx),
-      config: {
-        systemInstruction: buildSystemInstruction(),
-        maxOutputTokens: 450,
-      },
-    });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
-    const reply = response.text?.trim();
+  try {
+    const interaction = await ai.interactions.create(
+      {
+        model,
+        input: buildPromptInput(message, ctx),
+        system_instruction: buildSystemInstruction(),
+        store: true,
+        generation_config: {
+          max_output_tokens: 1024,
+        },
+        ...(previousInteractionId ? { previous_interaction_id: previousInteractionId } : {}),
+      },
+      { signal: controller.signal }
+    );
+
+    const reply = interaction.output_text?.trim();
     if (!reply) {
       res.status(502).json({ error: 'Empty response from Gemini.' });
       return;
@@ -217,11 +232,41 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
       reply,
       source: 'gemini',
       model,
-      interactionId: null,
+      interactionId: interaction.id ?? null,
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error('Gemini assistant error:', msg);
+    if (previousInteractionId && /not found|expired|invalid.*interaction/i.test(msg)) {
+      try {
+        const retry = await ai.interactions.create({
+          model,
+          input: buildPromptInput(message, ctx),
+          system_instruction: buildSystemInstruction(),
+          store: true,
+          generation_config: {
+            max_output_tokens: 1024,
+          },
+        });
+        const retryReply = retry.output_text?.trim();
+        if (retryReply) {
+          res.status(200).json({
+            reply: retryReply,
+            source: 'gemini',
+            model,
+            interactionId: retry.id ?? null,
+          });
+          return;
+        }
+      } catch (retryErr) {
+        console.error(
+          'Gemini assistant retry error:',
+          retryErr instanceof Error ? retryErr.message : retryErr
+        );
+      }
+    }
     res.status(502).json({ error: 'AI Coach is temporarily unavailable. Please try again.' });
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
