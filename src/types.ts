@@ -57,6 +57,8 @@ export interface Habit {
   fixesProblem: string;
   contextTag: HabitContextTag;
   timeWindow: HabitTimeWindow;
+  /** Optional custom 3D icon path (e.g. /icons/habits/morning-water.webp) */
+  icon?: string;
   /** Optional Elo v2 behavioral metadata */
   circadianPhase?: BiologicalPhase;
   limbicFriction?: LimbicFriction;

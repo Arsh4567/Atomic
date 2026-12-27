@@ -1338,7 +1338,7 @@ export default function App() {
       )}
 
       <main
-        className={`relative z-[1] flex-1 mx-auto w-full max-w-3xl px-4 sm:px-6 pt-5 pb-24 md:py-8 ${
+        className={`relative z-[1] flex-1 mx-auto w-full max-w-3xl px-4 sm:px-6 pt-7 pb-28 md:py-8 ${
           isMonkActive ? 'monk-desaturate' : ''
         }`}
       >
@@ -1515,16 +1515,22 @@ export default function App() {
         </ViewErrorBoundary>
       )}
 
-      {/* Floating AI Coach Button */}
+      {/* Floating Round AI Coach Button */}
       {!assistantOpen && (
         <button
           type="button"
           onClick={() => setAssistantOpen(true)}
           aria-label="Open AI Coach"
-          className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-30 min-h-[44px] px-4 rounded-full calm-btn-primary text-[13px] font-semibold inline-flex items-center gap-2 cursor-pointer"
+          title="AI Coach"
+          style={{ width: 56, height: 56 }}
+          className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-30 w-14 h-14 p-0 rounded-full bg-[var(--surface)] border border-[var(--border-strong)] shadow-lg hover:scale-105 active:scale-95 transition-ui flex items-center justify-center cursor-pointer"
         >
-          <Sparkles className="w-4 h-4" aria-hidden="true" />
-          <span>Coach</span>
+          <img
+            src="/icons/nav-coach.webp"
+            alt=""
+            aria-hidden="true"
+            className="w-10 h-10 object-contain select-none"
+          />
         </button>
       )}
 

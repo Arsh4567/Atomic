@@ -11,6 +11,7 @@ import type {
   SystemMeta,
   UserState,
 } from '../types';
+import { HabitIcon } from './habitVisuals';
 import { HabitSessionPlayer } from './today/HabitSessionPlayer';
 import { FeatureGate } from './ui/FeatureGate';
 
@@ -224,40 +225,40 @@ export function TodayView({
       </section>
 
       {/* 2 Clean Quick Tools: Urge SOS & Study Focus */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
         <button
           type="button"
           onClick={onOpenIntercept}
-          className="calm-card card-hover-lift rounded-2xl p-3.5 sm:p-4 text-left flex items-center gap-3 cursor-pointer"
+          className="calm-card card-hover-lift rounded-2xl p-3 sm:p-4 text-left flex items-center gap-2.5 sm:gap-3 cursor-pointer"
         >
           <img
             src="/icons/urge-shield.webp"
             alt="Urge SOS shield"
-            width={40}
-            height={40}
-            className="w-10 h-10 object-contain shrink-0 select-none"
+            width={36}
+            height={36}
+            className="w-9 h-9 sm:w-10 sm:h-10 object-contain shrink-0 select-none"
           />
           <div className="min-w-0">
-            <p className="text-[13.5px] font-semibold text-[var(--ink)] truncate">Beat an Urge</p>
-            <p className="text-[11.5px] text-[var(--ink-muted)] truncate">60s calm reset</p>
+            <p className="text-[13px] sm:text-[13.5px] font-semibold text-[var(--ink)] leading-tight">Urge SOS</p>
+            <p className="text-[11px] sm:text-[11.5px] text-[var(--ink-muted)] leading-tight mt-0.5">60s reset</p>
           </div>
         </button>
 
         <button
           type="button"
           onClick={onLaunchFocus}
-          className="calm-card card-hover-lift rounded-2xl p-3.5 sm:p-4 text-left flex items-center gap-3 cursor-pointer"
+          className="calm-card card-hover-lift rounded-2xl p-3 sm:p-4 text-left flex items-center gap-2.5 sm:gap-3 cursor-pointer"
         >
           <img
             src="/icons/focus-timer.webp"
             alt="Study focus timer"
-            width={40}
-            height={40}
-            className="w-10 h-10 object-contain shrink-0 select-none"
+            width={36}
+            height={36}
+            className="w-9 h-9 sm:w-10 sm:h-10 object-contain shrink-0 select-none"
           />
           <div className="min-w-0">
-            <p className="text-[13.5px] font-semibold text-[var(--ink)] truncate">Study Timer</p>
-            <p className="text-[11.5px] text-[var(--ink-muted)] truncate">25m deep focus</p>
+            <p className="text-[13px] sm:text-[13.5px] font-semibold text-[var(--ink)] leading-tight">Focus Timer</p>
+            <p className="text-[11px] sm:text-[11.5px] text-[var(--ink-muted)] leading-tight mt-0.5">25m study</p>
           </div>
         </button>
       </div>
@@ -291,14 +292,13 @@ export function TodayView({
                 }`}
               >
                 <div className="flex items-start gap-3 min-w-0">
-                  <div
-                    className={`w-6 h-6 mt-0.5 rounded-full flex items-center justify-center shrink-0 border transition-ui ${
-                      isDone
-                        ? 'bg-[var(--sage)] border-[var(--sage)] text-[var(--ink-on-accent)]'
-                        : 'bg-[var(--inset-well)] border-[var(--border-strong)] text-transparent'
-                    }`}
-                  >
-                    <Check className="w-3.5 h-3.5" strokeWidth={2.5} aria-hidden="true" />
+                  <div className="relative shrink-0 mt-0.5">
+                    <HabitIcon habit={habit} size="md" />
+                    {isDone && (
+                      <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-[var(--sage)] text-[var(--ink-on-accent)] flex items-center justify-center shadow-sm">
+                        <Check className="w-2.5 h-2.5" strokeWidth={3} aria-hidden="true" />
+                      </span>
+                    )}
                   </div>
                   <div className="min-w-0">
                     <p

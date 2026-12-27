@@ -4,6 +4,7 @@ import { HABIT_PILLARS } from '../data/habitsCatalog';
 import { MAX_ACTIVE_HABITS } from '../engine/eloEngine';
 import { canAccess, GUEST_MAX_ACTIVE_HABITS, type AuthRole } from '../services/permissions';
 import type { Habit, HabitPillar, UserState } from '../types';
+import { HabitIcon } from './habitVisuals';
 import { FeatureGate } from './ui/FeatureGate';
 
 interface ProgressViewProps {

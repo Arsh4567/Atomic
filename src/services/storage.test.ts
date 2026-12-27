@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { DEFAULT_HABITS_CATALOG as REAL_DEFAULT_CATALOG } from '../data/habitsCatalog';
 import { SAMPLE_TEST_HABITS as DEFAULT_HABITS_CATALOG } from '../test/fixtures/sampleHabits';
 import { createFreshState } from '../engine/eloEngine';
 import {
@@ -55,7 +56,7 @@ test('split v2 storage omits default catalog from user-state key for tiny daily 
   const reloaded = loadUserState('2026-12-23');
   assert.equal(reloaded.schemaVersion, 2);
   assert.equal(reloaded.elo, 912);
-  assert.equal(reloaded.catalog.length, 0);
+  assert.equal(reloaded.catalog.length, REAL_DEFAULT_CATALOG.length);
 });
 
 test('legacy v1 single-key save migrates cleanly to v2 with custom catalog preserved', () => {

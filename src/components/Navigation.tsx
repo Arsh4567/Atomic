@@ -1,14 +1,5 @@
 import { memo } from 'react';
-import {
-  CheckSquare,
-  Flame,
-  LogOut,
-  Settings,
-  ShieldAlert,
-  Timer,
-  Trophy,
-  User,
-} from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import type { CircadianPhaseInfo } from '../hooks/useCircadianTheme';
 import type { AuthRole } from '../services/permissions';
 import type { SupabaseUserSummary } from '../services/supabaseSync';
@@ -47,11 +38,11 @@ interface NavigationProps {
   onSignOut: () => void;
 }
 
-const CORE_TABS: { id: AppTab; label: string; icon: typeof CheckSquare; danger?: boolean }[] = [
-  { id: 'today', label: 'Today', icon: CheckSquare },
-  { id: 'sos', label: 'Urge SOS', icon: ShieldAlert, danger: true },
-  { id: 'focus', label: 'Focus', icon: Timer },
-  { id: 'profile', label: 'Profile', icon: User },
+const CORE_TABS: { id: AppTab; label: string; iconSrc: string; danger?: boolean }[] = [
+  { id: 'today', label: 'Today', iconSrc: '/icons/nav-today.webp' },
+  { id: 'sos', label: 'Urge SOS', iconSrc: '/icons/urge-shield.webp', danger: true },
+  { id: 'focus', label: 'Focus', iconSrc: '/icons/focus-timer.webp' },
+  { id: 'profile', label: 'Profile', iconSrc: '/icons/nav-profile.webp' },
 ];
 
 export const Navigation = memo(function Navigation({
@@ -89,7 +80,6 @@ export const Navigation = memo(function Navigation({
             className="hidden md:flex items-center gap-1 p-1 rounded-xl bg-[var(--inset-well)] border border-[var(--border)]"
           >
             {CORE_TABS.map((item) => {
-              const Icon = item.icon;
               const isActive = activeTab === item.id;
               return (
                 <button
@@ -97,7 +87,7 @@ export const Navigation = memo(function Navigation({
                   type="button"
                   onClick={() => onSelectTab(item.id)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`min-h-[32px] px-3 rounded-lg text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-ui cursor-pointer whitespace-nowrap border ${
+                  className={`min-h-[34px] px-3 rounded-lg text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-ui cursor-pointer whitespace-nowrap border ${
                     isActive
                       ? 'segment-active'
                       : item.danger
@@ -105,7 +95,14 @@ export const Navigation = memo(function Navigation({
                       : 'border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)]'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" strokeWidth={1.9} aria-hidden="true" />
+                  <img
+                    src={item.iconSrc}
+                    alt=""
+                    aria-hidden="true"
+                    className={`w-[18px] h-[18px] object-contain shrink-0 transition-transform ${
+                      isActive ? 'scale-105' : 'opacity-90'
+                    }`}
+                  />
                   <span>{item.label}</span>
                 </button>
               );
@@ -119,13 +116,18 @@ export const Navigation = memo(function Navigation({
               onClick={() => onSelectTab('missions')}
               aria-current={activeTab === 'missions' ? 'page' : undefined}
               title="Missions & XP"
-              className={`min-h-[32px] px-2.5 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 transition-ui cursor-pointer whitespace-nowrap border ${
+              className={`min-h-[34px] px-2.5 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 transition-ui cursor-pointer whitespace-nowrap border ${
                 activeTab === 'missions'
                   ? 'segment-active'
                   : 'border-transparent text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)]'
               }`}
             >
-              <Trophy className="w-3.5 h-3.5" strokeWidth={1.85} aria-hidden="true" />
+              <img
+                src="/icons/win-trophy.webp"
+                alt=""
+                aria-hidden="true"
+                className="w-[18px] h-[18px] object-contain shrink-0"
+              />
               <span>Missions</span>
             </button>
           </nav>
@@ -142,7 +144,12 @@ export const Navigation = memo(function Navigation({
               <span className="hidden sm:inline text-[11px] text-[var(--ink-muted)]">Elo</span>
               <span className="text-[var(--border-strong)]" aria-hidden="true">·</span>
               <span className="inline-flex items-center gap-0.5 num font-semibold text-[var(--amber)]">
-                <Flame className="w-3 h-3" strokeWidth={2.2} aria-hidden="true" />
+                <img
+                  src="/icons/streak-flame.webp"
+                  alt=""
+                  aria-hidden="true"
+                  className="w-3.5 h-3.5 object-contain shrink-0"
+                />
                 {streak}d
               </span>
             </button>
@@ -155,11 +162,16 @@ export const Navigation = memo(function Navigation({
               aria-current={activeTab === 'missions' ? 'page' : undefined}
               className={`md:hidden w-8 h-8 rounded-full flex items-center justify-center border transition-ui cursor-pointer ${
                 activeTab === 'missions'
-                  ? 'bg-[var(--elevated)] text-[var(--ink)] border-[var(--border-strong)]'
-                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink)] border-transparent hover:bg-[var(--elevated)]'
+                  ? 'bg-[var(--elevated)] border-[var(--border-strong)]'
+                  : 'border-transparent hover:bg-[var(--elevated)]'
               }`}
             >
-              <Trophy className="w-4 h-4" strokeWidth={1.85} />
+              <img
+                src="/icons/win-trophy.webp"
+                alt=""
+                aria-hidden="true"
+                className="w-5 h-5 object-contain"
+              />
             </button>
 
             <button
@@ -169,11 +181,16 @@ export const Navigation = memo(function Navigation({
               aria-current={activeTab === 'settings' ? 'page' : undefined}
               className={`w-8 h-8 rounded-full flex items-center justify-center border transition-ui cursor-pointer ${
                 activeTab === 'settings'
-                  ? 'bg-[var(--elevated)] text-[var(--ink)] border-[var(--border-strong)]'
-                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink)] border-transparent hover:bg-[var(--elevated)]'
+                  ? 'bg-[var(--elevated)] border-[var(--border-strong)]'
+                  : 'border-transparent hover:bg-[var(--elevated)]'
               }`}
             >
-              <Settings className="w-4 h-4" strokeWidth={1.85} />
+              <img
+                src="/icons/nav-settings.webp"
+                alt=""
+                aria-hidden="true"
+                className="w-5 h-5 object-contain"
+              />
             </button>
 
             {role === 'member' ? (
@@ -206,7 +223,6 @@ export const Navigation = memo(function Navigation({
       >
         <div className="mx-auto max-w-md grid grid-cols-4 gap-1 px-2 pt-1.5">
           {CORE_TABS.map((item) => {
-            const Icon = item.icon;
             const isActive = activeTab === item.id;
             return (
               <button
@@ -214,7 +230,7 @@ export const Navigation = memo(function Navigation({
                 type="button"
                 onClick={() => onSelectTab(item.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`relative min-h-[48px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-ui cursor-pointer ${
+                className={`relative min-h-[52px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-ui cursor-pointer ${
                   isActive
                     ? item.danger
                       ? 'bg-[var(--terracotta-soft)] text-[var(--terracotta)] font-semibold'
@@ -224,7 +240,14 @@ export const Navigation = memo(function Navigation({
                     : 'text-[var(--ink-secondary)]'
                 }`}
               >
-                <Icon className="w-[18px] h-[18px]" strokeWidth={isActive ? 2.2 : 1.8} aria-hidden="true" />
+                <img
+                  src={item.iconSrc}
+                  alt=""
+                  aria-hidden="true"
+                  className={`w-[22px] h-[22px] object-contain transition-transform ${
+                    isActive ? 'scale-110' : 'opacity-85'
+                  }`}
+                />
                 <span>{item.label}</span>
               </button>
             );

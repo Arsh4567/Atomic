@@ -9,7 +9,7 @@ import {
   Sun,
   TrendingUp,
 } from 'lucide-react';
-import type { HabitPillar, HabitTier, HabitTimeWindow } from '../types';
+import type { Habit, HabitPillar, HabitTier, HabitTimeWindow } from '../types';
 
 export function formatDifficultyLabel(tier: HabitTier): 'Easy' | 'Medium' | 'Hard' | 'Elite' {
   if (tier === 1) return 'Easy';
@@ -136,34 +136,48 @@ export const WindowBadge = memo(function WindowBadge({
   );
 });
 
-export const BrandMark = memo(function BrandMark({ size = 24 }: { size?: number }) {
+export const BrandMark = memo(function BrandMark({ size = 28 }: { size?: number }) {
   return (
-    <svg
+    <img
+      src="/icons/brand-logo.webp"
+      alt=""
+      aria-hidden="true"
       width={size}
       height={size}
-      viewBox="0 0 28 28"
-      fill="none"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      <rect
-        x="0.75"
-        y="0.75"
-        width="26.5"
-        height="26.5"
-        rx="7.5"
-        fill="var(--elevated)"
-        stroke="var(--border-strong)"
-        strokeWidth="1.2"
-      />
-      <path
-        d="M7 18.2L11.4 13.4L14.8 16L20.8 9.6"
-        stroke="var(--ink)"
-        strokeWidth="2.1"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <circle cx="20.8" cy="9.6" r="2.1" fill="var(--sage)" />
-    </svg>
+      style={{ width: size, height: size }}
+      className="shrink-0 object-contain select-none"
+    />
   );
+});
+
+export const HabitIcon = memo(function HabitIcon({
+  habit,
+  size = 'md',
+}: {
+  habit: Pick<Habit, 'pillar' | 'icon' | 'name'>;
+  size?: 'sm' | 'md' | 'lg';
+}) {
+  if (habit.icon) {
+    const dims =
+      size === 'sm'
+        ? 'w-8 h-8 rounded-lg p-0.5'
+        : size === 'lg'
+        ? 'w-12 h-12 rounded-2xl p-1'
+        : 'w-10 h-10 rounded-xl p-1';
+    return (
+      <span
+        aria-hidden="true"
+        className={`${dims} bg-[var(--inset-well)] border border-[var(--border)] flex items-center justify-center shrink-0 overflow-hidden`}
+      >
+        <img
+          src={habit.icon}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="w-full h-full object-contain select-none"
+        />
+      </span>
+    );
+  }
+  return <PillarBadge pillar={habit.pillar} size={size === 'sm' ? 'sm' : 'md'} />;
 });

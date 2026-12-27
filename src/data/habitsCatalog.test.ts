@@ -7,8 +7,11 @@ import {
 } from './habitsCatalog';
 import { SAMPLE_TEST_HABITS } from '../test/fixtures/sampleHabits';
 
-test('default catalog is empty awaiting the user System file', () => {
-  assert.equal(DEFAULT_HABITS_CATALOG.length, 0);
+test('default catalog includes 100 built-in habits with custom 3D icons', () => {
+  assert.equal(DEFAULT_HABITS_CATALOG.length, 100);
+  const uniqueIds = new Set(DEFAULT_HABITS_CATALOG.map((h) => h.id));
+  assert.equal(uniqueIds.size, 100);
+  assert.ok(DEFAULT_HABITS_CATALOG.every((h) => typeof h.icon === 'string' && h.icon.startsWith('/icons/habits/')));
 });
 
 test('validateHabitsCatalogJson accepts System wrapper objects and timed steps', () => {
