@@ -102,7 +102,7 @@ function buildLocalReply(prompt: string, state: UserState, pendingNames: string[
   }
   if (q.includes('scroll') || q.includes('urge') || q.includes('distract')) {
     return (
-      '• Tap Urge SOS in the bottom bar for a quick 60s reset.\n' +
+      '• Tap Rewire in the bottom bar to break bad habit loops with neuroscience.\n' +
       '• Put your phone across the room and grab a glass of water.'
     );
   }

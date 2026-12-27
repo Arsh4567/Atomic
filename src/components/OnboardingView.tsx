@@ -208,7 +208,7 @@ export function OnboardingView({
                   What distracts you the most?
                 </h1>
                 <p className="text-[13.5px] text-[var(--ink-secondary)] mt-1">
-                  Pick up to 3. We will help you break these loops with Urge SOS.
+                  Pick up to 3. We will help you break these loops with Rewire.
                 </p>
               </div>
 

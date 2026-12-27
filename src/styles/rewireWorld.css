@@ -1,0 +1,327 @@
+/* ==========================================================================
+   REWIRE — Otherworldly 3D Neural Chamber (GPU-accelerated, 60fps mobile)
+   ========================================================================== */
+
+.rewire-chamber {
+  position: relative;
+  overflow: hidden;
+  border-radius: 26px;
+  background: radial-gradient(circle at 50% 0%, #111833 0%, #070b18 55%, #04060e 100%);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  box-shadow:
+    0 24px 70px -20px rgba(2, 6, 23, 0.78),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+  isolation: isolate;
+}
+
+.rewire-nebula-glow {
+  position: absolute;
+  inset: -25%;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.7;
+  transition: background 700ms ease;
+  filter: blur(42px);
+  transform: translate3d(0, 0, 0);
+}
+
+.rewire-glass {
+  background: rgba(15, 23, 42, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:
+    0 12px 32px -14px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.rewire-glass-strong {
+  background: linear-gradient(
+    145deg,
+    rgba(22, 32, 58, 0.78) 0%,
+    rgba(9, 14, 29, 0.84) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow:
+    0 20px 50px -20px rgba(0, 0, 0, 0.8),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* Stage entry warp animation */
+@keyframes rewireStageWarp {
+  0% {
+    opacity: 0;
+    transform: perspective(1000px) translate3d(0, 18px, -60px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1000px) translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.rewire-stage-enter {
+  animation: rewireStageWarp 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+/* ==========================================================================
+   3D Holographic Portal Gyro-Core (Stage 0)
+   ========================================================================== */
+.rewire-gyro-scene {
+  perspective: 900px;
+  width: 210px;
+  height: 210px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto;
+}
+
+.rewire-gyro-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rewire-gyro-ring {
+  position: absolute;
+  border-radius: 9999px;
+  border-style: solid;
+  will-change: transform;
+}
+
+.rewire-gyro-ring-1 {
+  width: 196px;
+  height: 196px;
+  border-width: 1.5px;
+  border-color: rgba(56, 189, 248, 0.65) rgba(56, 189, 248, 0.12) rgba(129, 140, 248, 0.65) rgba(129, 140, 248, 0.12);
+  box-shadow: 0 0 24px rgba(56, 189, 248, 0.25);
+  animation: rewireGyroSpin1 11s linear infinite;
+}
+
+.rewire-gyro-ring-2 {
+  width: 158px;
+  height: 158px;
+  border-width: 2px;
+  border-color: rgba(192, 132, 252, 0.72) transparent rgba(56, 189, 248, 0.72) transparent;
+  box-shadow: 0 0 20px rgba(192, 132, 252, 0.28);
+  animation: rewireGyroSpin2 8s linear infinite;
+}
+
+.rewire-gyro-ring-3 {
+  width: 120px;
+  height: 120px;
+  border-width: 1.5px;
+  border-color: rgba(251, 191, 36, 0.6) rgba(52, 211, 153, 0.2) rgba(52, 211, 153, 0.65) rgba(251, 191, 36, 0.2);
+  animation: rewireGyroSpin3 6.5s linear infinite;
+}
+
+.rewire-gyro-core {
+  width: 66px;
+  height: 66px;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 32% 30%, #ffffff 0%, #38bdf8 34%, #6366f1 74%, #1e1b4b 100%);
+  box-shadow:
+    0 0 36px rgba(56, 189, 248, 0.75),
+    0 0 72px rgba(99, 102, 241, 0.45),
+    inset 0 0 18px rgba(255, 255, 255, 0.65);
+  animation: rewireCorePulse 3.2s ease-in-out infinite;
+  transform: translateZ(20px);
+}
+
+@keyframes rewireGyroSpin1 {
+  0% { transform: rotateX(68deg) rotateY(14deg) rotateZ(0deg); }
+  100% { transform: rotateX(68deg) rotateY(14deg) rotateZ(360deg); }
+}
+
+@keyframes rewireGyroSpin2 {
+  0% { transform: rotateX(34deg) rotateY(-58deg) rotateZ(360deg); }
+  100% { transform: rotateX(34deg) rotateY(-58deg) rotateZ(0deg); }
+}
+
+@keyframes rewireGyroSpin3 {
+  0% { transform: rotateX(-54deg) rotateY(42deg) rotateZ(0deg); }
+  100% { transform: rotateX(-54deg) rotateY(42deg) rotateZ(360deg); }
+}
+
+@keyframes rewireCorePulse {
+  0%, 100% { transform: translateZ(20px) scale(0.95); opacity: 0.92; }
+  50% { transform: translateZ(28px) scale(1.07); opacity: 1; }
+}
+
+/* ==========================================================================
+   3D Tilting Orbital Loop (Stage 2)
+   ========================================================================== */
+.rewire-orbit-perspective {
+  perspective: 950px;
+}
+
+.rewire-orbit-plane {
+  position: relative;
+  width: 244px;
+  height: 244px;
+  margin: 0 auto;
+  transform-style: preserve-3d;
+  transition: transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.rewire-orbit-track {
+  position: absolute;
+  inset: 22px;
+  border-radius: 9999px;
+  border: 2px dashed rgba(192, 132, 252, 0.38);
+  box-shadow:
+    0 0 36px rgba(192, 132, 252, 0.16),
+    inset 0 0 32px rgba(56, 189, 248, 0.12);
+  animation: rewireTrackSpin 22s linear infinite;
+}
+
+@keyframes rewireTrackSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.rewire-orbit-spark {
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 0 14px #38bdf8, 0 0 26px #c084fc;
+}
+
+/* ==========================================================================
+   3D Perspective Flip Cards (Stage 3 — Atomic Habits 4 Laws)
+   ========================================================================== */
+.rewire-flip-perspective {
+  perspective: 1100px;
+}
+
+.rewire-flip-inner {
+  position: relative;
+  width: 100%;
+  min-height: 214px;
+  transform-style: preserve-3d;
+  transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.rewire-flip-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.rewire-flip-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+.rewire-flip-back {
+  transform: rotateY(180deg);
+}
+
+/* Holographic diagonal sheen */
+.rewire-sheen::after {
+  content: '';
+  position: absolute;
+  inset: -40%;
+  background: linear-gradient(
+    115deg,
+    transparent 35%,
+    rgba(255, 255, 255, 0.12) 48%,
+    rgba(255, 255, 255, 0.03) 54%,
+    transparent 66%
+  );
+  transform: translate3d(-45%, 0, 0);
+  transition: transform 650ms ease;
+  pointer-events: none;
+}
+
+.rewire-sheen:hover::after,
+.rewire-sheen:active::after {
+  transform: translate3d(45%, 0, 0);
+}
+
+/* ==========================================================================
+   Dopamine Pulse & Neuroplasticity Impulse Animations
+   ========================================================================== */
+@keyframes rewirePulseRing {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+}
+
+.rewire-shockwave {
+  position: absolute;
+  border-radius: 9999px;
+  border: 2px solid rgba(56, 189, 248, 0.75);
+  pointer-events: none;
+  animation: rewirePulseRing 850ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes rewirePathFlow {
+  0% {
+    stroke-dashoffset: 120;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.rewire-synapse-flow {
+  stroke-dasharray: 14 16;
+  animation: rewirePathFlow 1.4s linear infinite;
+}
+
+/* CTA luminous shimmer */
+.rewire-cta-primary {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #38bdf8 0%, #6366f1 52%, #a855f7 100%);
+  color: #ffffff;
+  box-shadow:
+    0 12px 30px -8px rgba(99, 102, 241, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.rewire-cta-primary:active {
+  transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rewire-stage-enter,
+  .rewire-gyro-ring-1,
+  .rewire-gyro-ring-2,
+  .rewire-gyro-ring-3,
+  .rewire-gyro-core,
+  .rewire-orbit-track,
+  .rewire-synapse-flow,
+  .rewire-shockwave {
+    animation: none !important;
+  }
+  .rewire-flip-inner,
+  .rewire-orbit-plane {
+    transition-duration: 120ms !important;
+  }
+}

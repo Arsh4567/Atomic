@@ -222,7 +222,7 @@ export async function sendHabitNotification(
     vibrate: extra.urgent ? [180, 80, 180, 80, 180] : [120, 60, 120],
     actions: extra.actions ?? [
       { action: 'open-today', title: 'Open Today' },
-      { action: 'open-urge', title: 'Urge SOS' },
+      { action: 'open-urge', title: 'Rewire' },
     ],
   };
 

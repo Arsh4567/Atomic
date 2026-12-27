@@ -69,7 +69,7 @@ export const AuthLandingView = memo(function AuthLandingView({
             </h1>
 
             <p className="text-[15px] sm:text-[16px] text-[var(--ink-secondary)] max-w-md mx-auto lg:mx-0 leading-relaxed">
-              No clutter, no confusing charts. Just your daily habits, a 60-second Urge SOS reset,
+              No clutter, no confusing charts. Just your daily habits, an interactive 3D Rewire guide to break bad habits,
               and a calm study timer.
             </p>
 

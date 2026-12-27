@@ -269,7 +269,7 @@ export function TodayView({
         </div>
       )}
 
-      {/* 2 Clean Quick Tools: Urge SOS & Study Focus */}
+      {/* 2 Clean Quick Tools: Rewire & Study Focus */}
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
         <button
           type="button"
@@ -278,14 +278,14 @@ export function TodayView({
         >
           <img
             src="/icons/urge-shield.webp"
-            alt="Urge SOS shield"
+            alt="Rewire"
             width={36}
             height={36}
             className="w-9 h-9 sm:w-10 sm:h-10 object-contain shrink-0 select-none"
           />
           <div className="min-w-0">
-            <p className="text-[13px] sm:text-[13.5px] font-semibold text-[var(--ink)] leading-tight">Urge SOS</p>
-            <p className="text-[11px] sm:text-[11.5px] text-[var(--ink-muted)] leading-tight mt-0.5">60s reset</p>
+            <p className="text-[13px] sm:text-[13.5px] font-semibold text-[var(--ink)] leading-tight">Rewire</p>
+            <p className="text-[11px] sm:text-[11.5px] text-[var(--ink-muted)] leading-tight mt-0.5">Break bad habits</p>
           </div>
         </button>
 

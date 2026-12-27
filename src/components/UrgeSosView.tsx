@@ -1,9 +1,22 @@
 import { memo, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Check, Pause, Play, RotateCcw, Sparkles } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Brain,
+  Sparkles,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { formatDateKey } from '../engine/eloEngine';
-import { useCountdown } from '../hooks/useCountdown';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
-import type { UrgeLogEntry, UrgeOutcome } from '../types';
+import { REWIRE_CHAPTERS } from '../data/rewireContent';
+import { rewireAudio } from '../services/rewireAudio';
+import type { UrgeLogEntry } from '../types';
+import { RewireCosmosCanvas } from './rewire/RewireCosmosCanvas';
+import { DopamineWave3D } from './rewire/DopamineWave3D';
+import { HabitLoopOrbit3D } from './rewire/HabitLoopOrbit3D';
+import { AtomicLawsDeck3D } from './rewire/AtomicLawsDeck3D';
+import { NeuroplasticityBridge3D } from './rewire/NeuroplasticityBridge3D';
 
 interface UrgeSosViewProps {
   logs: UrgeLogEntry[];
@@ -14,38 +27,6 @@ interface UrgeSosViewProps {
   onOpenInterceptor?: () => void;
 }
 
-const TRIGGERS = [
-  'Scrolling Reels',
-  'YouTube Shorts',
-  'Boredom',
-  'Avoiding Study',
-  'Stress',
-  'Late Night',
-] as const;
-
-const SWAP_ACTIONS = [
-  'Drink a full glass of water',
-  'Do 10 pushups or stretch for 30s',
-  'Put your phone in another room for 5 min',
-] as const;
-
-const RESET_SECONDS = 60;
-
-function getBreathStep(elapsed: number): { label: string; sub: string; scale: number } {
-  // Calm 10s cycle: 4s inhale -> 2s hold -> 4s exhale
-  const t = elapsed % 10;
-  if (t < 4) return { label: 'Breathe in', sub: 'Slowly through your nose', scale: 1.12 };
-  if (t < 6) return { label: 'Hold gently', sub: 'Drop your shoulders', scale: 1.14 };
-  return { label: 'Breathe out', sub: 'Long, slow exhale', scale: 0.96 };
-}
-
-function formatClock(sec: number): string {
-  const s = Math.max(0, Math.floor(sec));
-  const m = Math.floor(s / 60);
-  const rem = s % 60;
-  return `${m}:${String(rem).padStart(2, '0')}`;
-}
-
 export const UrgeSosView = memo(function UrgeSosView({
   logs,
   todayDate,
@@ -53,27 +34,25 @@ export const UrgeSosView = memo(function UrgeSosView({
   onLogUrge,
   onGoToFocus,
 }: UrgeSosViewProps) {
-  const [selectedTrigger, setSelectedTrigger] = useState<string>(initialTrigger || TRIGGERS[0]);
-  const [doneSwap, setDoneSwap] = useState<number | null>(null);
-  const [timerFinished, setTimerFinished] = useState(false);
-  const [outcomeSaved, setOutcomeSaved] = useState<UrgeOutcome | null>(null);
+  const [stage, setStage] = useState(0);
+  const [warpPulse, setWarpPulse] = useState(0);
+  const [soundOn, setSoundOn] = useState<boolean>(() => rewireAudio.isEnabled());
   const prefersReducedMotion = usePrefersReducedMotion();
 
-  const { secondsLeft, running, start, pause, reset } = useCountdown({
-    initialSeconds: RESET_SECONDS,
-    onComplete: () => setTimerFinished(true),
-  });
-
+  // Stop ambient space drone cleanly when leaving the Rewire tab
   useEffect(() => {
-    if (initialTrigger) setSelectedTrigger(initialTrigger);
-  }, [initialTrigger]);
-
-  const elapsed = Math.max(0, RESET_SECONDS - secondsLeft);
-  const breath = getBreathStep(elapsed);
-  const progress = Math.min(1, elapsed / RESET_SECONDS);
+    return () => {
+      rewireAudio.dispose();
+    };
+  }, []);
 
   const activeDate = todayDate ?? formatDateKey();
-  const beatenToday = useMemo(() => {
+  const totalRewired = useMemo(
+    () => logs.filter((l) => l.outcome === 'surfed' || l.outcome === 'redirected').length,
+    [logs]
+  );
+
+  const rewiredToday = useMemo(() => {
     return logs.filter((l) => {
       const dt = new Date(l.timestamp);
       const localDay = Number.isNaN(dt.getTime()) ? l.timestamp.slice(0, 10) : formatDateKey(dt);
@@ -81,267 +60,326 @@ export const UrgeSosView = memo(function UrgeSosView({
     }).length;
   }, [logs, activeDate]);
 
-  const handleSaveOutcome = (outcome: UrgeOutcome) => {
+  const currentChapter = REWIRE_CHAPTERS[stage] ?? REWIRE_CHAPTERS[0];
+
+  const goToStage = (nextStage: number, isPortalEntry = false) => {
+    const clamped = Math.max(0, Math.min(REWIRE_CHAPTERS.length - 1, nextStage));
+    setStage(clamped);
+    setWarpPulse((w) => w + 1);
+
+    if (soundOn) {
+      if (isPortalEntry) {
+        rewireAudio.play('portal');
+        rewireAudio.startAmbient();
+      } else {
+        rewireAudio.play('chapter');
+        if (clamped > 0 && !rewireAudio.isAmbientActive()) {
+          rewireAudio.startAmbient();
+        }
+      }
+    }
+  };
+
+  const handleToggleSound = () => {
+    const next = rewireAudio.toggleEnabled();
+    setSoundOn(next);
+    if (next && stage > 0) {
+      rewireAudio.startAmbient();
+    }
+  };
+
+  const handleCommitRewire = (loopName: string, frictionMove: string) => {
     const entry: UrgeLogEntry = {
-      id: `urge_${Date.now().toString(36)}`,
+      id: `rewire_${Date.now().toString(36)}`,
       timestamp: new Date().toISOString(),
-      trigger: selectedTrigger || 'Habit loop',
-      outcome,
-      durationSeconds: Math.max(10, elapsed || RESET_SECONDS),
-      targetApp: selectedTrigger,
-      eventOutcome: outcome === 'surfed' ? 'surfed' : 'honest_slip_only',
-      positiveCargoAction: doneSwap !== null ? SWAP_ACTIONS[doneSwap] : undefined,
+      trigger: loopName,
+      outcome: 'surfed',
+      durationSeconds: 30,
+      targetApp: loopName,
+      eventOutcome: 'surfed',
+      positiveCargoAction: frictionMove,
     };
     onLogUrge(entry);
-    setOutcomeSaved(outcome);
-    pause();
   };
 
-  const handleRestart = () => {
-    reset();
-    setTimerFinished(false);
-    setOutcomeSaved(null);
-    setDoneSwap(null);
-  };
-
-  const ringRadius = 74;
-  const ringCircumference = 2 * Math.PI * ringRadius;
-  const strokeDashoffset = ringCircumference * (1 - progress);
+  const nebulaBg = `radial-gradient(circle at 22% 18%, rgba(${currentChapter.rgbPrimary.join(',')}, 0.28) 0%, transparent 52%), radial-gradient(circle at 80% 78%, rgba(${currentChapter.rgbSecondary.join(',')}, 0.24) 0%, transparent 54%)`;
 
   return (
-    <div className="space-y-5 animate-panel-in">
-      {/* Header */}
-      <header className="flex items-center justify-between gap-3 pt-1">
-        <div className="flex items-center gap-3 min-w-0">
-          <img
-            src="/icons/urge-shield.webp"
-            alt="Urge SOS shield"
-            width={44}
-            height={44}
-            className="w-11 h-11 object-contain shrink-0 select-none"
-          />
-          <div className="min-w-0">
-            <h1 className="text-[22px] sm:text-[24px] font-semibold tracking-[-0.03em] text-[var(--ink)] leading-tight">
-              Pause &amp; Reset
-            </h1>
-            <p className="text-[13px] text-[var(--ink-secondary)]">
-              Most urges peak and fade in 60 seconds.
-            </p>
-          </div>
-        </div>
+    <div className="rewire-chamber min-h-[580px] sm:min-h-[640px] flex flex-col">
+      {/* 3D Perspective Neural Cosmos Background */}
+      <RewireCosmosCanvas
+        stage={stage}
+        reducedMotion={prefersReducedMotion}
+        warpPulse={warpPulse}
+      />
 
-        {beatenToday > 0 && (
-          <span className="px-2.5 py-1 rounded-full bg-[var(--sage-soft)] border border-[var(--sage-border)] text-[var(--sage-strong)] text-[11.5px] font-semibold num shrink-0">
-            {beatenToday} won today
-          </span>
-        )}
-      </header>
+      {/* Dynamic Chapter-Reactive Nebula Glow */}
+      <div
+        aria-hidden="true"
+        className="rewire-nebula-glow"
+        style={{ background: nebulaBg }}
+      />
 
-      {/* Main 60s Breathing Reset Card */}
-      <section className="calm-card rounded-2xl p-6 flex flex-col items-center text-center space-y-5">
-        <div className="relative w-44 h-44 flex items-center justify-center">
-          {/* Calm breathing aura */}
-          <div
-            aria-hidden="true"
-            className="absolute inset-4 rounded-full bg-[var(--terracotta-soft)] transition-transform duration-1000 ease-in-out"
-            style={{
-              transform: running && !prefersReducedMotion ? `scale(${breath.scale})` : 'scale(1)',
-            }}
-          />
-
-          {/* SVG Progress Ring */}
-          <svg className="w-44 h-44 -rotate-90" viewBox="0 0 176 176" aria-hidden="true">
-            <circle
-              cx="88"
-              cy="88"
-              r={ringRadius}
-              fill="none"
-              stroke="var(--ring-track)"
-              strokeWidth="6"
-            />
-            <circle
-              cx="88"
-              cy="88"
-              r={ringRadius}
-              fill="none"
-              stroke={timerFinished ? 'var(--sage)' : 'var(--terracotta)'}
-              strokeWidth="6"
-              strokeLinecap="round"
-              strokeDasharray={ringCircumference}
-              strokeDashoffset={strokeDashoffset}
-              className="transition-[stroke-dashoffset] duration-500 ease-linear"
-            />
-          </svg>
-
-          {/* Center Readout */}
-          <div className="absolute inset-0 flex flex-col items-center justify-center px-4">
-            <span className="num text-[34px] font-semibold tracking-[-0.03em] text-[var(--ink)] leading-none">
-              {formatClock(secondsLeft)}
-            </span>
-            <span className="text-[12.5px] font-medium text-[var(--ink-secondary)] mt-1.5">
-              {timerFinished ? 'Wave passed' : running ? breath.label : 'Ready when you are'}
-            </span>
-          </div>
-        </div>
-
-        <p className="text-[13px] text-[var(--ink-muted)] max-w-xs">
-          {timerFinished
-            ? 'You created space between the urge and your action. Choose your next move.'
-            : running
-            ? breath.sub
-            : 'Tap Start and just breathe for 60 seconds before deciding.'}
-        </p>
-
-        {/* Controls */}
-        <div className="flex items-center justify-center gap-2.5 w-full max-w-xs">
-          {!timerFinished ? (
-            <>
-              <button
-                type="button"
-                onClick={() => (running ? pause() : start())}
-                className="flex-1 min-h-[44px] px-5 rounded-xl calm-btn-primary text-[14px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
-              >
-                {running ? (
-                  <>
-                    <Pause className="w-4 h-4" />
-                    Pause
-                  </>
-                ) : (
-                  <>
-                    <Play className="w-4 h-4 fill-current" />
-                    {elapsed > 0 ? 'Resume' : 'Start 60s Reset'}
-                  </>
-                )}
-              </button>
-              {elapsed > 0 && (
-                <button
-                  type="button"
-                  onClick={handleRestart}
-                  aria-label="Reset timer"
-                  className="min-h-[44px] w-11 rounded-xl calm-btn-secondary flex items-center justify-center cursor-pointer"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                </button>
-              )}
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={handleRestart}
-              className="min-h-[40px] px-4 rounded-xl calm-btn-secondary text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+      {/* Foreground Content */}
+      <div className="relative z-10 flex-1 flex flex-col p-4 sm:p-6 gap-5">
+        {/* Top Floating HUD */}
+        <header className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div
+              className="w-9 h-9 rounded-xl flex items-center justify-center border border-white/20 shrink-0"
+              style={{
+                background: `linear-gradient(135deg, ${currentChapter.accent}35, rgba(15,23,42,0.85))`,
+                boxShadow: `0 0 20px ${currentChapter.accent}45`,
+              }}
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Run another 60s
-            </button>
-          )}
-        </div>
-      </section>
+              <Brain className="w-4.5 h-4.5 text-white" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-[14px] font-bold tracking-[0.14em] uppercase text-white">
+                  REWIRE
+                </span>
+                {rewiredToday > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[10.5px] font-bold">
+                    {rewiredToday} today
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-slate-400 truncate">
+                Atomic Habits · Neuroscience Engine
+              </p>
+            </div>
+          </div>
 
-      {/* Step 2: Name the Trigger */}
-      <section className="calm-card rounded-2xl p-4 sm:p-5 space-y-3">
-        <h2 className="text-[13.5px] font-semibold text-[var(--ink)]">
-          What pulled you toward the urge?
-        </h2>
-        <div className="flex flex-wrap gap-2">
-          {TRIGGERS.map((t) => {
-            const active = selectedTrigger === t;
+          {/* Premium Audio Toggle */}
+          <button
+            type="button"
+            onClick={handleToggleSound}
+            aria-label={soundOn ? 'Mute Rewire sound effects' : 'Enable Rewire sound effects'}
+            className={`min-h-[36px] px-3 rounded-full border text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
+              soundOn
+                ? 'bg-sky-500/18 border-sky-400/45 text-sky-100'
+                : 'bg-white/6 border-white/15 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            {soundOn ? (
+              <>
+                <Volume2 className="w-3.5 h-3.5 text-sky-300" />
+                <span>Sound On</span>
+              </>
+            ) : (
+              <>
+                <VolumeX className="w-3.5 h-3.5" />
+                <span>Muted</span>
+              </>
+            )}
+          </button>
+        </header>
+
+        {/* Interactive Chapter Warp Rail */}
+        <nav aria-label="Rewire chapters" className="grid grid-cols-5 gap-1.5">
+          {REWIRE_CHAPTERS.map((chap) => {
+            const active = chap.id === stage;
+            const passed = chap.id < stage;
             return (
               <button
-                key={t}
+                key={chap.id}
                 type="button"
-                onClick={() => setSelectedTrigger(t)}
-                className={`min-h-[34px] px-3 rounded-full text-[12.5px] font-medium border transition-ui cursor-pointer ${
+                onClick={() => goToStage(chap.id, stage === 0 && chap.id > 0)}
+                className={`py-2 px-1.5 rounded-xl border text-center transition-all cursor-pointer ${
                   active
-                    ? 'bg-[var(--terracotta-soft)] border-[var(--terracotta-border)] text-[var(--terracotta-strong)]'
-                    : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+                    ? 'bg-white/14 border-white/35 text-white shadow-sm'
+                    : passed
+                    ? 'bg-white/6 border-white/15 text-slate-200 hover:bg-white/10'
+                    : 'bg-slate-950/45 border-white/8 text-slate-400 hover:text-slate-200'
                 }`}
               >
-                {t}
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Step 3: Instant Physical Swap */}
-      <section className="calm-card rounded-2xl p-4 sm:p-5 space-y-3">
-        <h2 className="text-[13.5px] font-semibold text-[var(--ink)]">
-          Pick 1 quick reset action
-        </h2>
-        <div className="space-y-2">
-          {SWAP_ACTIONS.map((action, idx) => {
-            const checked = doneSwap === idx;
-            return (
-              <button
-                key={action}
-                type="button"
-                onClick={() => setDoneSwap(checked ? null : idx)}
-                className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border text-left text-[13px] font-medium flex items-center justify-between gap-3 transition-ui cursor-pointer ${
-                  checked
-                    ? 'bg-[var(--sage-soft)] border-[var(--sage-border)] text-[var(--sage-strong)]'
-                    : 'bg-[var(--inset-well)] border-[var(--border-subtle)] text-[var(--ink)] hover:border-[var(--border-strong)]'
-                }`}
-              >
-                <span>{action}</span>
                 <span
-                  className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 border ${
-                    checked
-                      ? 'bg-[var(--sage)] border-[var(--sage)] text-[var(--ink-on-accent)]'
-                      : 'border-[var(--border-strong)]'
-                  }`}
+                  className="block text-[9.5px] font-bold tracking-widest"
+                  style={{ color: active ? chap.accent : undefined }}
                 >
-                  {checked && <Check className="w-3 h-3" strokeWidth={2.5} />}
+                  {chap.code}
+                </span>
+                <span className="block text-[11px] font-semibold truncate mt-0.5">
+                  {chap.shortLabel}
                 </span>
               </button>
             );
           })}
-        </div>
-      </section>
+        </nav>
 
-      {/* Step 4: Log Outcome & Redirect */}
-      {outcomeSaved ? (
-        <section className="calm-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 border-[var(--sage-border)]">
-          <div className="flex items-start gap-2.5">
-            <Sparkles className="w-5 h-5 text-[var(--sage)] shrink-0 mt-0.5" />
-            <div>
-              <p className="text-[14.5px] font-semibold text-[var(--ink)]">
-                {outcomeSaved === 'surfed'
-                  ? 'Nice win. You broke the automatic loop.'
-                  : 'Honest reset logged. No guilt, move forward.'}
-              </p>
-              <p className="text-[12.5px] text-[var(--ink-secondary)] mt-0.5">
-                Channel this energy into a quick study or focus block.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onGoToFocus}
-            className="min-h-[40px] px-4 rounded-xl calm-btn-primary text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
-          >
-            Open Study Timer
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </section>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            onClick={() => handleSaveOutcome('surfed')}
-            className="min-h-[46px] px-4 rounded-xl bg-[var(--sage)] hover:bg-[var(--sage-strong)] text-[var(--ink-on-accent)] text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-ui cursor-pointer"
-          >
-            <Check className="w-4 h-4" strokeWidth={2.4} />
-            I beat the urge
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSaveOutcome('slipped')}
-            className="min-h-[46px] px-4 rounded-xl calm-btn-secondary text-[13.5px] font-medium inline-flex items-center justify-center gap-2 cursor-pointer"
-          >
-            I slipped, reset cleanly
-          </button>
+        {/* Active 3D Stage Content */}
+        <div key={stage} className="flex-1 flex flex-col justify-center rewire-stage-enter">
+          {/* STAGE 0: THE PORTAL */}
+          {stage === 0 && (
+            <section className="flex flex-col items-center text-center py-3 sm:py-6 space-y-6">
+              {/* 3D Holographic Gyro Core */}
+              <div className="rewire-gyro-scene" aria-hidden="true">
+                <div className="rewire-gyro-stage">
+                  <div className="rewire-gyro-ring rewire-gyro-ring-1" />
+                  <div className="rewire-gyro-ring rewire-gyro-ring-2" />
+                  <div className="rewire-gyro-ring rewire-gyro-ring-3" />
+                  <div className="rewire-gyro-core" />
+                </div>
+              </div>
+
+              <div className="space-y-2.5 max-w-md">
+                <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-sky-300">
+                  Step Inside Your Mind
+                </p>
+                <h1 className="text-[26px] sm:text-[32px] font-extrabold tracking-[-0.03em] text-white leading-[1.12]">
+                  You are not weak. Your brain is running an old loop.
+                </h1>
+                <p className="text-[13.5px] sm:text-[14.5px] text-slate-300 leading-relaxed">
+                  See why bad habits hijack your focus through neuroscience, then break any habit permanently using the 4 Laws of Atomic Habits.
+                </p>
+              </div>
+
+              <div className="w-full max-w-xs space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => goToStage(1, true)}
+                  className="w-full min-h-[50px] px-6 rounded-2xl rewire-cta-primary text-[15px] font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Sparkles className="w-4.5 h-4.5" />
+                  Enter Rewire World
+                  <ArrowRight className="w-4.5 h-4.5" />
+                </button>
+                <p className="text-[11.5px] text-slate-400">
+                  Best experienced with sound on · 4 interactive 3D scenes
+                </p>
+              </div>
+            </section>
+          )}
+
+          {/* STAGE 1: THE DOPAMINE LIE */}
+          {stage === 1 && (
+            <section className="space-y-4">
+              <div className="space-y-1">
+                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-rose-300">
+                  Chapter 01 · Why Bad Habits Feel Impossible To Stop
+                </p>
+                <h2 className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.025em] text-white leading-tight">
+                  The Dopamine Lie
+                </h2>
+                <p className="text-[13.5px] text-slate-300 leading-relaxed">
+                  Most people think dopamine is the chemical of pleasure. Neuroscience proves it is actually the chemical of <strong className="text-white">craving and anticipation</strong>.
+                </p>
+              </div>
+
+              <DopamineWave3D reducedMotion={prefersReducedMotion} />
+
+              <div className="rewire-glass rounded-2xl p-4 space-y-2 border-rose-400/30">
+                <p className="text-[13px] font-bold text-white">
+                  The Trap: Why you feel empty right after scrolling
+                </p>
+                <p className="text-[13px] text-slate-300 leading-relaxed">
+                  Your dopamine hits its peak <strong className="text-rose-200">before</strong> you even open the app. The moment you give in, dopamine drops below normal. That hollow feeling tricks your brain into chasing one more hit just to feel okay again.
+                </p>
+              </div>
+            </section>
+          )}
+
+          {/* STAGE 2: THE 4-STEP HABIT LOOP */}
+          {stage === 2 && (
+            <section className="space-y-4">
+              <div className="space-y-1">
+                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-purple-300">
+                  Chapter 02 · How Autopilot Hijacks Your Day
+                </p>
+                <h2 className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.025em] text-white leading-tight">
+                  The 4-Step Habit Loop
+                </h2>
+                <p className="text-[13.5px] text-slate-300 leading-relaxed">
+                  Every bad habit runs on the exact same 4-stage neural circuit. You do not need superhero willpower. Break <strong className="text-white">one single link</strong> and the whole machine stops.
+                </p>
+              </div>
+
+              <HabitLoopOrbit3D reducedMotion={prefersReducedMotion} />
+            </section>
+          )}
+
+          {/* STAGE 3: ATOMIC HABITS 4 LAWS INVERTED */}
+          {stage === 3 && (
+            <section className="space-y-4">
+              <div className="space-y-1">
+                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-300">
+                  Chapter 03 · How To Quit Any Bad Habit
+                </p>
+                <h2 className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.025em] text-white leading-tight">
+                  The 4 Laws of Atomic Habits (Inverted)
+                </h2>
+                <p className="text-[13.5px] text-slate-300 leading-relaxed">
+                  James Clear proved that winners do not rely on willpower. They redesign their environment so bad habits starve automatically.
+                </p>
+              </div>
+
+              <AtomicLawsDeck3D />
+            </section>
+          )}
+
+          {/* STAGE 4: NEUROPLASTICITY & REWIRE BLUEPRINT */}
+          {stage === 4 && (
+            <section className="space-y-4">
+              <div className="space-y-1">
+                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-amber-300">
+                  Chapter 04 · Permanent Brain Change
+                </p>
+                <h2 className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.025em] text-white leading-tight">
+                  Rewire Your Neural Highway
+                </h2>
+                <p className="text-[13.5px] text-slate-300 leading-relaxed">
+                  You never erase an old habit wire overnight. You build a stronger, brighter road right beside it until your brain chooses the new identity on autopilot.
+                </p>
+              </div>
+
+              <NeuroplasticityBridge3D
+                totalRewired={totalRewired}
+                initialLoop={initialTrigger}
+                onCommitRewire={handleCommitRewire}
+                onGoToFocus={onGoToFocus}
+              />
+            </section>
+          )}
         </div>
-      )}
+
+        {/* Bottom Chapter Stepper */}
+        {stage > 0 && (
+          <footer className="flex items-center justify-between gap-3 pt-2 border-t border-white/10">
+            <button
+              type="button"
+              onClick={() => goToStage(stage - 1)}
+              className="min-h-[42px] px-4 rounded-xl bg-white/8 hover:bg-white/14 border border-white/15 text-slate-200 text-[13px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Back
+            </button>
+
+            <span className="text-[11.5px] font-semibold text-slate-400">
+              Scene {stage} of {REWIRE_CHAPTERS.length - 1}
+            </span>
+
+            {stage < REWIRE_CHAPTERS.length - 1 ? (
+              <button
+                type="button"
+                onClick={() => goToStage(stage + 1)}
+                className="min-h-[42px] px-4 rounded-xl rewire-cta-primary text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                Next Scene
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => goToStage(0)}
+                className="min-h-[42px] px-4 rounded-xl bg-white/10 hover:bg-white/16 border border-white/20 text-white text-[13px] font-semibold cursor-pointer"
+              >
+                Replay Portal
+              </button>
+            )}
+          </footer>
+        )}
+      </div>
     </div>
   );
 });

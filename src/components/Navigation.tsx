@@ -40,7 +40,7 @@ interface NavigationProps {
 
 const CORE_TABS: { id: AppTab; label: string; iconSrc: string; danger?: boolean }[] = [
   { id: 'today', label: 'Today', iconSrc: '/icons/nav-today.webp' },
-  { id: 'sos', label: 'Urge SOS', iconSrc: '/icons/urge-shield.webp', danger: true },
+  { id: 'sos', label: 'Rewire', iconSrc: '/icons/urge-shield.webp', danger: true },
   { id: 'focus', label: 'Focus', iconSrc: '/icons/focus-timer.webp' },
   { id: 'profile', label: 'Profile', iconSrc: '/icons/nav-profile.webp' },
 ];

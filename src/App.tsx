@@ -185,7 +185,7 @@ function resolveRouteFromLocation(): ResolvedRoute {
   if (segment === 'honor') {
     return { tab: 'profile', isHonor: true, isIntercept: false };
   }
-  if (segment === 'urge' || segment === 'urge-sos') {
+  if (segment === 'rewire' || segment === 'urge' || segment === 'urge-sos') {
     return { tab: 'sos', isHonor: false, isIntercept: false };
   }
   if (VALID_TABS.has(segment)) {
@@ -638,7 +638,7 @@ export default function App() {
         ? 'honest_slip_only'
         : 'bypassed');
     const event = createUrgeEvent({
-      targetApp: entry.targetApp ?? 'Urge SOS',
+      targetApp: entry.targetApp ?? 'Rewire',
       source: 'sos',
       emotionTrigger: entry.trigger,
       interventionType: entry.interventionType ?? 'physiological_sigh',

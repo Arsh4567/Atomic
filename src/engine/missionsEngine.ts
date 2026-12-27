@@ -93,7 +93,7 @@ export const MISSIONS_CATALOG: MissionDefinition[] = [
   {
     id: 'daily_urge_1',
     title: 'Beat 1 urge today',
-    description: 'Use Urge SOS to ride out 1 urge cleanly today.',
+    description: 'Use Rewire to break and log 1 bad habit loop today.',
     difficulty: 'easy',
     cadence: 'daily',
     metric: 'urges_surfed_today',
@@ -130,7 +130,7 @@ export const MISSIONS_CATALOG: MissionDefinition[] = [
   {
     id: 'milestone_urges_3',
     title: 'Surf 3 urges cleanly',
-    description: 'Pause and ride out 3 urges using Urge SOS without bypassing.',
+    description: 'Break and log 3 bad habit loops in Rewire.',
     difficulty: 'moderate',
     cadence: 'milestone',
     metric: 'urges_surfed_total',
@@ -405,7 +405,7 @@ export function awardUrgeSurfedRewards(
         coinLedger: appendLedger(
           prog.coinLedger,
           URGE_SURFED_COINS,
-          'Beat an urge in Urge SOS',
+          'Rewired a bad habit loop',
           'habit',
           nowIso
         ),

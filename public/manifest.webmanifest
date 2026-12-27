@@ -46,10 +46,10 @@
   ],
   "shortcuts": [
     {
-      "name": "Urge SOS (60s Reset)",
-      "short_name": "Urge SOS",
+      "name": "Rewire (Break Bad Habits)",
+      "short_name": "Rewire",
       "description": "Open the 60-second urge reset right now",
-      "url": "/urge",
+      "url": "/rewire",
       "icons": [
         {
           "src": "/icons/shortcuts/urge-sos.png",

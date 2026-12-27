@@ -89,7 +89,7 @@ self.addEventListener('notificationclick', (event) => {
   const data = (event.notification && event.notification.data) || {};
   let targetUrl = data.url || '/today';
 
-  if (event.action === 'open-urge') targetUrl = '/urge';
+  if (event.action === 'open-urge') targetUrl = '/rewire';
   else if (event.action === 'open-focus') targetUrl = '/focus';
   else if (event.action === 'open-today') targetUrl = '/today';
   else if (event.action === 'open-profile') targetUrl = '/profile';
@@ -143,7 +143,7 @@ self.addEventListener('push', (event) => {
       data: { url: payload.url || '/today' },
       actions: [
         { action: 'open-today', title: 'Open Today' },
-        { action: 'open-urge', title: 'Urge SOS' },
+        { action: 'open-urge', title: 'Rewire' },
       ],
     })
   );

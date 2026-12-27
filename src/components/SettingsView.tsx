@@ -351,7 +351,7 @@ export function SettingsView({
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {[
-              { label: 'Urge SOS', sub: '60s reset', icon: '/icons/shortcuts/urge-sos.png' },
+              { label: 'Rewire', sub: 'Break habits', icon: '/icons/shortcuts/urge-sos.png' },
               { label: 'Focus Timer', sub: 'Deep sprint', icon: '/icons/shortcuts/focus.png' },
               { label: 'Today', sub: 'Habit list', icon: '/icons/shortcuts/today.png' },
               { label: 'Profile', sub: 'Friends & chat', icon: '/icons/shortcuts/profile.png' },
