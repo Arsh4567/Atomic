@@ -139,23 +139,32 @@ export function SettingsView({
   };
 
   const handleChangeReminderTime = (newTime: string) => {
-    const next: DailyReminderPrefs = { ...reminderPrefs, time: newTime };
+    const next: DailyReminderPrefs = { ...reminderPrefs, time: newTime, lastSentDate: null };
     setReminderPrefs(next);
     saveReminderPrefs(next);
     setReminderMsg(`Reminder time updated to ${newTime}.`);
   };
 
   const handleTestReminder = async () => {
+    setReminderMsg('Sending test notification...');
     const perm = await requestReminderPermission();
     if (perm !== 'granted') {
-      setReminderMsg('Allow notifications in your browser to test reminders.');
+      setReminderMsg(
+        perm === 'unsupported'
+          ? 'This browser does not support notifications.'
+          : 'Allow notifications in your browser to test reminders.'
+      );
       return;
     }
-    const ok = sendHabitNotification(
+    const res = await sendHabitNotification(
       'EloHabit Reminder Test',
       'Your daily habit reminders are working smoothly.'
     );
-    setReminderMsg(ok ? 'Test notification sent!' : 'Could not send notification on this browser.');
+    setReminderMsg(
+      res.ok
+        ? 'Test notification sent!'
+        : res.reason || 'Could not send notification on this browser.'
+    );
   };
   const hapticsSupported = supportsHaptics;
   const fileInputRef = useRef<HTMLInputElement | null>(null);

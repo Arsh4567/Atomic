@@ -39,11 +39,20 @@
           "value": "public, max-age=31536000, immutable"
         }
       ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, no-store, must-revalidate"
+        }
+      ]
     }
   ],
   "rewrites": [
     {
-      "source": "/((?!api/|assets/|icons/|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|icon\\.svg).*)",
+      "source": "/((?!api/|assets/|icons/|sw\\.js|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|icon\\.svg).*)",
       "destination": "/index.html"
     }
   ]

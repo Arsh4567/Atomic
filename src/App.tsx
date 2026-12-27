@@ -216,7 +216,7 @@ export default function App() {
     const runCheck = () => {
       const doneToday = new Set(Object.keys(state.today.completedDeltas));
       const pendingCount = state.assignedHabitIds.filter((id) => !doneToday.has(id)).length;
-      checkAndFireDailyReminder(pendingCount, state.today.date);
+      void checkAndFireDailyReminder(pendingCount, state.today.date);
     };
     runCheck();
     const timer = window.setInterval(runCheck, 60_000);
