@@ -16,23 +16,7 @@ const ONBOARDING_RATE_MAX = 20;
 const ONBOARDING_TIMEOUT_MS = 8_000;
 const onboardingHits = new Map<string, number[]>();
 
-const EXPECTED_OAUTH_CLIENT_ID = (() => {
-  if (process.env.GOOGLE_OAUTH_CLIENT_ID?.trim()) {
-    return process.env.GOOGLE_OAUTH_CLIENT_ID.trim();
-  }
-  try {
-    const cfgPath = path.resolve(__dirname, 'firebase-applet-config.json');
-    if (fs.existsSync(cfgPath)) {
-      const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf-8')) as { oAuthClientId?: string };
-      if (typeof cfg.oAuthClientId === 'string' && cfg.oAuthClientId.trim()) {
-        return cfg.oAuthClientId.trim();
-      }
-    }
-  } catch {
-    // Ignore missing/invalid optional Firebase config
-  }
-  return '';
-})();
+const EXPECTED_OAUTH_CLIENT_ID = process.env.GOOGLE_OAUTH_CLIENT_ID?.trim() || '';
 
 function isRateLimited(key: string): boolean {
   const now = Date.now();

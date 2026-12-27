@@ -42,7 +42,11 @@ export const ProfileView = memo(function ProfileView({
   const last14Days = useMemo(() => {
     const map = new Map(state.history.map((h) => [h.date, h.outcome]));
     const days: { date: string; status: 'done' | 'missed' | 'empty' }[] = [];
-    const today = new Date();
+    const parts = state.today.date.split('-').map(Number);
+    const today =
+      parts.length === 3 && parts.every((n) => Number.isFinite(n))
+        ? new Date(parts[0], parts[1] - 1, parts[2])
+        : new Date();
     for (let i = 13; i >= 0; i--) {
       const d = new Date(today);
       d.setDate(today.getDate() - i);

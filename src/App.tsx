@@ -1,12 +1,24 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigation, type AppTab } from './components/Navigation';
 import { TodayView } from './components/TodayView';
-import { AiAssistantDrawer } from './components/AiAssistantDrawer';
-import { FocusView } from './components/FocusView';
-import { GuardrailsView } from './components/GuardrailsView';
-import { MissionsView } from './components/MissionsView';
-import { ProfileView } from './components/ProfileView';
-import { SystemsView } from './components/SystemsView';
+const AiAssistantDrawer = lazy(() =>
+  import('./components/AiAssistantDrawer').then((m) => ({ default: m.AiAssistantDrawer }))
+);
+const FocusView = lazy(() =>
+  import('./components/FocusView').then((m) => ({ default: m.FocusView }))
+);
+const GuardrailsView = lazy(() =>
+  import('./components/GuardrailsView').then((m) => ({ default: m.GuardrailsView }))
+);
+const MissionsView = lazy(() =>
+  import('./components/MissionsView').then((m) => ({ default: m.MissionsView }))
+);
+const ProfileView = lazy(() =>
+  import('./components/ProfileView').then((m) => ({ default: m.ProfileView }))
+);
+const SystemsView = lazy(() =>
+  import('./components/SystemsView').then((m) => ({ default: m.SystemsView }))
+);
 import { AuthModal } from './components/auth/AuthModal';
 import { ViewErrorBoundary } from './components/ui/ViewErrorBoundary';
 
@@ -55,6 +67,7 @@ import { DEFAULT_HABITS_CATALOG } from './data/habitsCatalog';
 import {
   addAssignedHabit,
   applyDailyRolloverV2,
+  catchUpMissedDays,
   completeHabitSession,
   createAutostartDemoState,
   createFreshState,
@@ -233,6 +246,28 @@ export default function App() {
   const isAutostart =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('autostart') === '1';
+
+  // Live midnight rollover when PWA stays open across days
+  useEffect(() => {
+    const checkDateRollover = () => {
+      const currentKey = formatDateKey();
+      if (stateRef.current.today.date !== currentKey) {
+        setState((prev) => {
+          if (prev.today.date === currentKey) return prev;
+          return catchUpMissedDays(prev, currentKey);
+        });
+      }
+    };
+    const intervalId = window.setInterval(checkDateRollover, 60_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') checkDateRollover();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
 
   const phaseInfo = useCircadianTheme(state.circadian, state.simulatedHour, state.today.date);
   const isMonkActive = phaseInfo.resolvedTheme === 'monk';
@@ -561,6 +596,15 @@ export default function App() {
     setState((prev) => completeShutdownRitual(prev, { tomorrowInbox }));
   }, []);
 
+  const triggerRewardToast = useCallback((text: string) => {
+    if (rewardTimerRef.current !== null) window.clearTimeout(rewardTimerRef.current);
+    setRewardToast({ key: Date.now(), text });
+    rewardTimerRef.current = window.setTimeout(() => {
+      setRewardToast(null);
+      rewardTimerRef.current = null;
+    }, 3000);
+  }, []);
+
   const handleLogUrge = useCallback((entry: UrgeLogEntry) => {
     const existingEvents = loadUrgeEvents();
     const mappedOutcome: UrgeEventOutcome =
@@ -593,7 +637,10 @@ export default function App() {
       },
       urgeLogs: [legacy, ...prev.urgeLogs].slice(0, 300),
     }));
-  }, []);
+    if (mappedOutcome === 'surfed') {
+      triggerRewardToast('Urge beaten! Streak and focus protected.');
+    }
+  }, [triggerRewardToast]);
 
   const handleUpdateAkrasia = useCallback(
     (next: AkrasiaState) => {
@@ -663,12 +710,21 @@ export default function App() {
 
   const handleApplyHabitPack = useCallback(
     (habitIds: string[]) => {
-      if (!canAccess(auth.role, 'full_plan_edit')) return;
+      const maxAllowed = canAccess(auth.role, 'full_plan_edit')
+        ? MAX_ACTIVE_HABITS
+        : GUEST_MAX_ACTIVE_HABITS;
+      const validIds = new Set(stateRef.current.catalog.map((h) => h.id));
+      const resolvedIds = Array.from(new Set(habitIds.filter((id) => validIds.has(id)))).slice(
+        0,
+        maxAllowed
+      );
+      if (resolvedIds.length < 3) return;
+
       setState((prev) => {
-        const validIds = new Set(prev.catalog.map((h) => h.id));
-        const nextIds = Array.from(new Set(habitIds.filter((id) => validIds.has(id)))).slice(
+        const prevValidIds = new Set(prev.catalog.map((h) => h.id));
+        const nextIds = Array.from(new Set(habitIds.filter((id) => prevValidIds.has(id)))).slice(
           0,
-          MAX_ACTIVE_HABITS
+          maxAllowed
         );
         if (nextIds.length < 3) return prev;
         const nextSet = new Set(nextIds);
@@ -690,8 +746,9 @@ export default function App() {
           },
         };
       });
+      triggerRewardToast(`Starter Pack loaded (${resolvedIds.length} habits)`);
     },
-    [auth.role]
+    [auth.role, triggerRewardToast]
   );
 
   const handleAddVoiceNote = useCallback(
@@ -731,15 +788,6 @@ export default function App() {
       setAllClearedToast(null);
       toastTimerRef.current = null;
     }, 2600);
-  }, []);
-
-  const triggerRewardToast = useCallback((text: string) => {
-    if (rewardTimerRef.current !== null) window.clearTimeout(rewardTimerRef.current);
-    setRewardToast({ key: Date.now(), text });
-    rewardTimerRef.current = window.setTimeout(() => {
-      setRewardToast(null);
-      rewardTimerRef.current = null;
-    }, 3000);
   }, []);
 
   const resetInteractionSignals = useCallback(() => {
@@ -911,10 +959,14 @@ export default function App() {
 
   const handleAddCustomHabit = useCallback(
     (habit: Habit) => {
+      const maxAllowed = canAccess(auth.role, 'full_plan_edit')
+        ? MAX_ACTIVE_HABITS
+        : GUEST_MAX_ACTIVE_HABITS;
+      const fitsToday = stateRef.current.assignedHabitIds.length < maxAllowed;
       setState((prev) => {
         const nextCatalog = [...prev.catalog, habit];
         const nextAssigned =
-          prev.assignedHabitIds.length < MAX_ACTIVE_HABITS
+          prev.assignedHabitIds.length < maxAllowed
             ? [...prev.assignedHabitIds, habit.id]
             : prev.assignedHabitIds;
         return {
@@ -930,9 +982,13 @@ export default function App() {
           },
         };
       });
-      triggerRewardToast(`Added "${habit.name}" to your System`);
+      triggerRewardToast(
+        fitsToday
+          ? `Added "${habit.name}" to your habits`
+          : `Saved "${habit.name}" to your library (daily list full)`
+      );
     },
-    [triggerRewardToast]
+    [auth.role, triggerRewardToast]
   );
 
   const handleClaimMission = useCallback(
@@ -945,7 +1001,7 @@ export default function App() {
         res.freezesEarned > 0
           ? ` · +${res.freezesEarned} Freeze${res.freezesEarned > 1 ? 's' : ''}`
           : '';
-      triggerRewardToast(`+${res.xpEarned} XP · +${res.coinsEarned} Coins${freezeNote}`);
+      triggerRewardToast(`+${res.xpEarned} XP${freezeNote}`);
       hapticAllCleared();
     },
     [triggerRewardToast]
@@ -1332,7 +1388,7 @@ export default function App() {
           style={{ top: 'calc(env(safe-area-inset-top, 0px) + 64px)' }}
           className="fixed left-1/2 z-40 pointer-events-none animate-toast-3d px-4 py-2 rounded-full border border-[var(--sage-border)] bg-[var(--surface-solid)] text-[var(--sage)] text-[13px] font-semibold shadow-[var(--shadow-card)] whitespace-nowrap"
         >
-          Goal met — live offline.
+          Daily goal hit! Great work today.
         </div>
       )}
 
@@ -1548,6 +1604,7 @@ export default function App() {
       )}
 
       {assistantOpen && (
+        <Suspense fallback={null}>
         <AiAssistantDrawer
           open={assistantOpen}
           state={state}
@@ -1561,6 +1618,7 @@ export default function App() {
           }}
           onClose={() => setAssistantOpen(false)}
         />
+        </Suspense>
       )}
 
       <AuthModal

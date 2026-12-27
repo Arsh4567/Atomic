@@ -1,5 +1,5 @@
 {
-  "name": "EloHabit \u2014 Daily Habits & Focus",
+  "name": "EloHabit: Daily Habits & Focus",
   "short_name": "EloHabit",
   "description": "Build daily habits, beat bad-habit urges in 60 seconds, and study with a calm focus timer.",
   "start_url": "/",
@@ -17,7 +17,13 @@
       "src": "/icons/app-icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     },
     {
       "src": "/icon.svg",

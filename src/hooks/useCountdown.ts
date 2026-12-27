@@ -28,7 +28,7 @@ export function useCountdown({
     if (endTimeRef.current === null) {
       endTimeRef.current = Date.now() + Math.max(0, secondsLeft) * 1000;
     }
-    const id = window.setInterval(() => {
+    const tick = () => {
       if (endTimeRef.current === null) return;
       const left = Math.max(0, Math.ceil((endTimeRef.current - Date.now()) / 1000));
       setSecondsLeft(left);
@@ -41,8 +41,16 @@ export function useCountdown({
           onCompleteRef.current?.();
         }
       }
-    }, 250);
-    return () => window.clearInterval(id);
+    };
+    const id = window.setInterval(tick, 250);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') tick();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [running]);
 
   const start = useCallback(

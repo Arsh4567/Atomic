@@ -85,8 +85,18 @@ export function HabitSessionPlayer({
   const [confirmExit, setConfirmExit] = useState(false);
   const chimePlayedRef = useRef(false);
 
+  const mutedRef = useRef(muted);
+  useEffect(() => {
+    mutedRef.current = muted;
+  }, [muted]);
+
+  const runStartMsRef = useRef<number | null>(null);
+  const accumulatedMsRef = useRef<number>(0);
+
   // Reset cleanly whenever a new habit opens
   useEffect(() => {
+    accumulatedMsRef.current = 0;
+    runStartMsRef.current = null;
     setElapsedSeconds(0);
     setRunning(true);
     setFinished(false);
@@ -113,25 +123,43 @@ export function HabitSessionPlayer({
   }, [habit, finished, isPreview, onClose]);
 
   useEffect(() => {
-    if (!habit || !running || finished) return;
-    const id = window.setInterval(() => {
-      setElapsedSeconds((prev) => {
-        const next = prev + 1;
-        if (next >= totalDuration) {
-          window.clearInterval(id);
-          setRunning(false);
-          setFinished(true);
-          if (!muted && !chimePlayedRef.current) {
-            chimePlayedRef.current = true;
-            playBreathChime('complete', true);
-          }
-          return totalDuration;
+    if (!habit?.id || !running || finished) {
+      runStartMsRef.current = null;
+      return;
+    }
+    runStartMsRef.current = Date.now();
+
+    const syncClock = () => {
+      if (runStartMsRef.current === null) return;
+      const totalMs = accumulatedMsRef.current + Math.max(0, Date.now() - runStartMsRef.current);
+      const next = Math.min(totalDuration, Math.floor(totalMs / 1000));
+      setElapsedSeconds(next);
+      if (next >= totalDuration) {
+        accumulatedMsRef.current = totalDuration * 1000;
+        runStartMsRef.current = null;
+        setRunning(false);
+        setFinished(true);
+        if (!mutedRef.current && !chimePlayedRef.current) {
+          chimePlayedRef.current = true;
+          playBreathChime('complete', true);
         }
-        return next;
-      });
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [habit, running, finished, totalDuration, muted]);
+      }
+    };
+
+    const id = window.setInterval(syncClock, 250);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') syncClock();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      if (runStartMsRef.current !== null) {
+        accumulatedMsRef.current += Math.max(0, Date.now() - runStartMsRef.current);
+        runStartMsRef.current = null;
+      }
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [habit?.id, running, finished, totalDuration]);
 
   if (!habit) return null;
 
@@ -351,7 +379,11 @@ export function HabitSessionPlayer({
             <button
               type="button"
               onClick={() => {
+                accumulatedMsRef.current = 0;
+                runStartMsRef.current = Date.now();
+                chimePlayedRef.current = false;
                 setElapsedSeconds(0);
+                setFinished(false);
                 setRunning(true);
               }}
               aria-label="Restart timer"

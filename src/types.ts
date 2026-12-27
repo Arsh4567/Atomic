@@ -494,6 +494,7 @@ export type MissionMetric =
   | 'ship_logs_today'
   | 'morning_ritual_today'
   | 'streak_days'
+  | 'urges_surfed_today'
   | 'urges_surfed_total'
   | 'clean_days_no_bypass';
 

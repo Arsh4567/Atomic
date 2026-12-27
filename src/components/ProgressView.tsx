@@ -1,4 +1,4 @@
-import { memo, useDeferredValue, useMemo, useState } from 'react';
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Clock, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
 import { CURATED_HABIT_PACKS, HABIT_PILLARS } from '../data/habitsCatalog';
 import { MAX_ACTIVE_HABITS } from '../engine/eloEngine';
@@ -57,12 +57,23 @@ export const ProgressView = memo(function ProgressView({
   const visibleCatalog = showAll ? filteredCatalog : filteredCatalog.slice(0, 30);
   const isFull = state.assignedHabitIds.length >= maxHabits;
 
+  const packTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (packTimerRef.current !== null) window.clearTimeout(packTimerRef.current);
+    };
+  }, []);
+
   const handleApplyPack = (packId: string, habitIds: string[]) => {
     if (!onApplyHabitPack) return;
     const capped = habitIds.slice(0, maxHabits);
     onApplyHabitPack(capped);
     setAppliedPackId(packId);
-    window.setTimeout(() => setAppliedPackId((cur) => (cur === packId ? null : cur)), 2000);
+    if (packTimerRef.current !== null) window.clearTimeout(packTimerRef.current);
+    packTimerRef.current = window.setTimeout(() => {
+      setAppliedPackId((cur) => (cur === packId ? null : cur));
+      packTimerRef.current = null;
+    }, 2000);
   };
 
   return (
@@ -123,9 +134,16 @@ export const ProgressView = memo(function ProgressView({
 
       {/* Active Daily Habits */}
       <section className="space-y-2.5">
-        <h2 className="text-[13px] font-semibold text-[var(--ink-secondary)] px-0.5">
-          Your active habits
-        </h2>
+        <div className="flex items-center justify-between px-0.5">
+          <h2 className="text-[13px] font-semibold text-[var(--ink-secondary)]">
+            Your active habits
+          </h2>
+          {activeHabits.length <= 3 && (
+            <span className="text-[11.5px] text-[var(--ink-muted)]">
+              Minimum 3 active habits
+            </span>
+          )}
+        </div>
         <div className="space-y-2">
           {activeHabits.map((h) => (
             <div
@@ -145,7 +163,8 @@ export const ProgressView = memo(function ProgressView({
               <button
                 type="button"
                 onClick={() => onRemoveHabit(h.id)}
-                disabled={activeHabits.length <= 1}
+                disabled={activeHabits.length <= 3}
+                title={activeHabits.length <= 3 ? 'Keep at least 3 active habits' : `Remove ${h.name}`}
                 aria-label={`Remove ${h.name}`}
                 className="min-h-[34px] px-2.5 rounded-xl calm-btn-secondary text-[12px] font-medium text-[var(--terracotta)] inline-flex items-center gap-1 shrink-0 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >

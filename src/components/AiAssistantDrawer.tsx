@@ -45,9 +45,9 @@ function createWelcomeMessage(displayName?: string): AssistantMessage {
     id: 'welcome',
     role: 'assistant',
     content:
-      `• Hey${who}! I am your EloHabit coach. 👋\n` +
+      `• Hey${who}! I am your EloHabit coach.\n` +
       '• I can view, add, edit, swap, or remove your habits anytime you ask.\n' +
-      '• Try saying "Show my habits" or "Add a 10 min walk". ✨',
+      '• Try saying "Show my habits" or "Add a 10 min walk".',
     createdAt: new Date().toISOString(),
     source: 'local',
   };
@@ -96,31 +96,31 @@ function buildLocalReply(prompt: string, state: UserState, pendingNames: string[
       .filter((h): h is NonNullable<typeof h> => Boolean(h))
       .map((h) => {
         const done = Object.prototype.hasOwnProperty.call(state.today.completedDeltas, h.id);
-        return `• ${done ? '✅' : '▫️'} ${h.name} (${h.timeNeeded})`;
+        return `• ${done ? '[Done]' : '[Next]'} ${h.name} (${h.timeNeeded})`;
       });
     return lines.length > 0 ? lines.join('\n') : '• You do not have any habits yet. Ask me to add one!';
   }
   if (q.includes('scroll') || q.includes('urge') || q.includes('distract')) {
     return (
-      '• Tap Urge SOS in the bottom bar for a quick 60s reset. 🫁\n' +
+      '• Tap Urge SOS in the bottom bar for a quick 60s reset.\n' +
       '• Put your phone across the room and grab a glass of water.'
     );
   }
   if (q.includes('freeze') || q.includes('save')) {
-    return `• You have ${state.freezes}/5 Streak Freezes. 🛡️\n• Open Missions to earn more by staying consistent.`;
+    return `• You have ${state.freezes}/5 Streak Freezes.\n• Open Missions to earn more by staying consistent.`;
   }
   if (q.includes('xp') || q.includes('elo') || q.includes('streak') || q.includes('progress')) {
     return (
-      `• ${Math.round(state.elo)} Elo and a ${state.streak} day streak (best ${state.longestStreak}d). 🔥\n` +
+      `• ${Math.round(state.elo)} Elo and a ${state.streak} day streak (best ${state.longestStreak}d).\n` +
       `• Level ${prog.level} (${prog.xp} XP), ${doneToday}/${state.assignedHabitIds.length} habits done today.`
     );
   }
   if (pendingNames.length > 0) {
-    return `• You finished ${doneToday}/${state.assignedHabitIds.length} today. 💪\n• Start with "${pendingNames[0]}" next.`;
+    return `• You finished ${doneToday}/${state.assignedHabitIds.length} today.\n• Start with "${pendingNames[0]}" next.`;
   }
   return state.assignedHabitIds.length === 0
     ? '• Tap "+ Add habit" on Today to add your first habit.'
-    : `• All ${state.assignedHabitIds.length} habits are done today! Rest well and protect your streak. ✨`;
+    : `• All ${state.assignedHabitIds.length} habits are done today! Rest well and protect your streak.`;
 }
 
 function renderLines(content: string) {

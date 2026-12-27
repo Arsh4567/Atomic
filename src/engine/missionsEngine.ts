@@ -86,12 +86,12 @@ export const MISSIONS_CATALOG: MissionDefinition[] = [
     freezeReward: 0,
   },
   {
-    id: 'daily_ship_1',
-    title: 'Log 1 Proof-of-Work',
-    description: 'Record one tangible output in your daily Ship Log.',
+    id: 'daily_urge_1',
+    title: 'Beat 1 urge today',
+    description: 'Use Urge SOS to ride out 1 urge cleanly today.',
     difficulty: 'easy',
     cadence: 'daily',
-    metric: 'ship_logs_today',
+    metric: 'urges_surfed_today',
     target: 1,
     xpReward: 30,
     coinReward: 15,
@@ -252,6 +252,8 @@ export function getMissionProgress(state: UserState, mission: MissionDefinition)
       return state.dailyRhythms?.dailyRituals?.[today]?.morningCompleted ? 1 : 0;
     case 'streak_days':
       return state.streak;
+    case 'urges_surfed_today':
+      return state.today.urgesSurfed ?? 0;
     case 'urges_surfed_total':
       return state.urgeLogs.filter((u) => (u.eventOutcome ? u.eventOutcome === 'surfed' : u.outcome === 'surfed')).length;
     case 'clean_days_no_bypass': {

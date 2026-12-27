@@ -854,12 +854,12 @@ export function migrateV1ToV2(
  * Reads `elohabit.state.v2` first, falls back cleanly to legacy `elohabit.state.v1`,
  * runs idempotent `migrateV1ToV2`, and keeps the large habit catalog in a separate key.
  */
-function mergeBuiltInCatalog(existing: Habit[]): Habit[] {
+export function mergeBuiltInCatalog(existing: Habit[]): Habit[] {
   if (DEFAULT_HABITS_CATALOG.length === 0) return existing;
   const builtInById = new Map(DEFAULT_HABITS_CATALOG.map((h) => [h.id, h]));
   const merged: Habit[] = existing.map((h) => {
     const builtIn = builtInById.get(h.id);
-    if (builtIn && !h.icon && builtIn.icon) {
+    if (builtIn && builtIn.icon && (!h.icon || !h.icon.startsWith('/icons/'))) {
       return { ...h, icon: builtIn.icon };
     }
     return h;

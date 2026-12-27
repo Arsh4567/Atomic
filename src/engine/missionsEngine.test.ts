@@ -86,3 +86,18 @@ test('Coins unlock cosmetic crests and never allow spending below zero', () => {
   assert.equal(getProgression(bought.state).coins, 30);
   assert.ok(getProgression(bought.state).unlockedItems.includes('crest_architect'));
 });
+
+test('daily_urge_1 mission completes cleanly when 1 urge is surfed today', () => {
+  const base = createFreshState(SAMPLE_TEST_HABITS, '2026-12-25');
+  const before = claimMissionReward(base, 'daily_urge_1');
+  assert.equal(before.claimed, false);
+
+  const afterUrge = {
+    ...base,
+    today: { ...base.today, urgesSurfed: 1, urgesTotal: 1 },
+  };
+  const claimed = claimMissionReward(afterUrge, 'daily_urge_1');
+  assert.equal(claimed.claimed, true);
+  assert.equal(claimed.xpEarned, 30);
+  assert.equal(claimed.freezesEarned, 0);
+});

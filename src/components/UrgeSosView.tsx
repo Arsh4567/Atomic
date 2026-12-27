@@ -75,8 +75,9 @@ export const UrgeSosView = memo(function UrgeSosView({
   const activeDate = todayDate ?? formatDateKey();
   const beatenToday = useMemo(() => {
     return logs.filter((l) => {
-      const sameDay = l.timestamp.slice(0, 10) === activeDate;
-      return sameDay && (l.outcome === 'surfed' || l.outcome === 'redirected');
+      const dt = new Date(l.timestamp);
+      const localDay = Number.isNaN(dt.getTime()) ? l.timestamp.slice(0, 10) : formatDateKey(dt);
+      return localDay === activeDate && (l.outcome === 'surfed' || l.outcome === 'redirected');
     }).length;
   }, [logs, activeDate]);
 

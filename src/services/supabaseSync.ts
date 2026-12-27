@@ -8,6 +8,7 @@ import {
   MAX_ACTIVE_HABITS,
 } from '../engine/eloEngine';
 import { DEFAULT_HABITS_CATALOG } from '../data/habitsCatalog';
+import { mergeBuiltInCatalog } from './storage';
 import { DEFAULT_PROGRESSION_STATE, getProgression } from '../engine/missionsEngine';
 import { getSupabaseClient } from '../lib/supabase';
 import type {
@@ -47,6 +48,14 @@ export interface SupabaseUserSummary {
 
 const lastSyncedHashByUser = new Map<string, string>();
 const lastSyncedCatalogHashByUser = new Map<string, string>();
+
+const BUILT_IN_JSON_BY_ID = new Map(
+  DEFAULT_HABITS_CATALOG.map((h) => [h.id, JSON.stringify(h)])
+);
+
+function getCustomOnlyCatalog(catalog: Habit[]): Habit[] {
+  return catalog.filter((h) => BUILT_IN_JSON_BY_ID.get(h.id) !== JSON.stringify(h));
+}
 
 export function clearSyncCache(): void {
   lastSyncedHashByUser.clear();
@@ -135,7 +144,8 @@ export async function loadStateFromSupabase(
     const customHabits = (customCatRes.data ?? [])
       .map((row: Record<string, unknown>) => row.payload as Habit)
       .filter((h) => h && typeof h.id === 'string');
-    const catalog = customHabits.length > 0 ? customHabits : DEFAULT_HABITS_CATALOG;
+    const catalog =
+      customHabits.length > 0 ? mergeBuiltInCatalog(customHabits) : DEFAULT_HABITS_CATALOG;
     const validIds = new Set(catalog.map((h) => h.id));
 
     const assignedHabitIds = (habitsRes.data ?? [])
@@ -384,9 +394,10 @@ export async function loadStateFromSupabase(
 
     const caughtUp = catchUpMissedDays(rebuilt, todayDate);
     lastSyncedHashByUser.set(userId, buildStateSyncFingerprint(rebuilt));
+    const loadedCustomOnly = getCustomOnlyCatalog(catalog);
     lastSyncedCatalogHashByUser.set(
       userId,
-      catalog.length === 0 ? 'EMPTY' : JSON.stringify(catalog)
+      loadedCustomOnly.length === 0 ? 'EMPTY' : JSON.stringify(loadedCustomOnly)
     );
     return { state: caughtUp, error: null };
   } catch (err) {
@@ -478,13 +489,14 @@ export async function pushStateToSupabase(
       if (res.error) return { ok: false, error: res.error.message };
     }
 
-    // Sync user's System catalog rows cleanly (EMPTY removes old rows)
-    const catHash = state.catalog.length === 0 ? 'EMPTY' : JSON.stringify(state.catalog);
+    // Sync only custom or user-modified catalog rows (built-in 100 habits auto-merge on load)
+    const customOnlyCatalog = getCustomOnlyCatalog(state.catalog);
+    const catHash = customOnlyCatalog.length === 0 ? 'EMPTY' : JSON.stringify(customOnlyCatalog);
     if (force || lastSyncedCatalogHashByUser.get(uid) !== catHash) {
       await sb.from('custom_catalog_habits').delete().eq('user_id', uid);
-      if (state.catalog.length > 0) {
+      if (customOnlyCatalog.length > 0) {
         const catRes = await sb.from('custom_catalog_habits').insert(
-          state.catalog.map((h) => ({ user_id: uid, habit_id: h.id, payload: h }))
+          customOnlyCatalog.map((h) => ({ user_id: uid, habit_id: h.id, payload: h }))
         );
         if (catRes.error) return { ok: false, error: catRes.error.message };
       }
