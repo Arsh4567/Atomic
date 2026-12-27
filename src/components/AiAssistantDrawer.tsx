@@ -285,6 +285,22 @@ export function AiAssistantDrawer({
             if (result.badges.length > 0) {
               badges = result.badges;
             }
+            if (data.actions.some((a) => a?.type === 'view')) {
+              const map = new Map(result.nextState.catalog.map((h) => [h.id, h]));
+              const listLines = result.nextState.assignedHabitIds
+                .map((id) => map.get(id))
+                .filter((h): h is NonNullable<typeof h> => Boolean(h))
+                .map((h) => {
+                  const isDone = Object.prototype.hasOwnProperty.call(
+                    result.nextState.today.completedDeltas,
+                    h.id
+                  );
+                  return `• ${isDone ? '✅' : '▫️'} ${h.name} (${h.timeNeeded})`;
+                });
+              if (listLines.length > 0) {
+                finalContent = `${finalContent}\n${listLines.join('\n')}`;
+              }
+            }
             if (result.skippedReasons.length > 0) {
               const notes = result.skippedReasons.map((r) => `• ${r}`).join('\n');
               finalContent = `${finalContent}\n${notes}`;
