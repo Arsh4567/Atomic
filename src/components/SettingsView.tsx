@@ -21,7 +21,9 @@ import {
   requestReminderPermission,
   saveReminderPrefs,
   sendHabitNotification,
+  supportsAppBadge,
   supportsNotifications,
+  updateAppIconBadge,
   type DailyReminderPrefs,
 } from '../services/reminders';
 import type { AuthRole } from '../services/permissions';
@@ -297,15 +299,15 @@ export function SettingsView({
         </div>
       </section>
 
-      {/* Phone App & Daily Reminders */}
+      {/* Phone App, Home Screen Shortcuts & Smart Alerts */}
       <section className="calm-card rounded-2xl p-5 space-y-4">
         <div className="space-y-1">
           <h2 className="text-[15px] font-semibold text-[var(--ink)] flex items-center gap-2">
             <Smartphone className="w-4 h-4 text-[var(--sage-strong)]" aria-hidden="true" />
-            Phone App &amp; Daily Reminders
+            Phone App, Shortcuts &amp; Smart Alerts
           </h2>
           <p className="text-[12.5px] text-[var(--ink-secondary)]">
-            Install EloHabit on your home screen and get a gentle daily nudge so you never forget your streak.
+            Install EloHabit on your phone for instant 1-tap Home Screen shortcuts, offline launch, and smart Morning + Streak-Saver alerts.
           </p>
         </div>
 
@@ -320,14 +322,14 @@ export function SettingsView({
             />
             <div className="min-w-0">
               <p className="text-[13.5px] font-medium text-[var(--ink)]">
-                {pwa.isInstalled ? 'Installed on your device' : 'Add to Home Screen'}
+                {pwa.isInstalled ? 'Installed on your device' : 'Install on Home Screen'}
               </p>
               <p className="text-[11.5px] text-[var(--ink-muted)]">
                 {pwa.isInstalled
-                  ? 'You are running EloHabit in full-screen app mode.'
+                  ? 'Full-screen app mode active. Long-press the app icon for instant shortcuts.'
                   : pwa.canPromptInstall
-                  ? 'Install with 1 tap for faster full-screen access.'
-                  : 'Open your browser menu and tap "Add to Home screen" or "Install app".'}
+                  ? 'Install with 1 tap for full-screen speed and Home Screen shortcuts.'
+                  : 'Open your browser menu and tap "Install app" or "Add to Home screen".'}
               </p>
             </div>
           </div>
@@ -342,14 +344,40 @@ export function SettingsView({
           )}
         </div>
 
-        {/* Daily Reminder Row */}
+        {/* Android Home Screen Long-Press Shortcuts Preview */}
+        <div className="p-3.5 rounded-xl bg-[var(--inset-well)] border border-[var(--border)] space-y-2.5">
+          <p className="text-[12px] font-semibold text-[var(--ink)]">
+            1-Tap Home Screen Shortcuts (Long-Press App Icon)
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {[
+              { label: 'Urge SOS', sub: '60s reset', icon: '/icons/shortcuts/urge-sos.png' },
+              { label: 'Focus Timer', sub: 'Deep sprint', icon: '/icons/shortcuts/focus.png' },
+              { label: 'Today', sub: 'Habit list', icon: '/icons/shortcuts/today.png' },
+              { label: 'Profile', sub: 'Friends & chat', icon: '/icons/shortcuts/profile.png' },
+            ].map((sc) => (
+              <div
+                key={sc.label}
+                className="flex items-center gap-2 p-2 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)]"
+              >
+                <img src={sc.icon} alt="" className="w-7 h-7 rounded-lg object-contain shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11.5px] font-semibold text-[var(--ink)] truncate">{sc.label}</p>
+                  <p className="text-[10px] text-[var(--ink-muted)] truncate">{sc.sub}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Smart Alerts Controls */}
         {supportsNotifications() && (
           <div className="space-y-3 pt-1">
             <div className="flex items-center justify-between gap-3">
               <div className="space-y-0.5">
                 <p className="text-[13.5px] font-medium text-[var(--ink)] flex items-center gap-1.5">
                   <Bell className="w-3.5 h-3.5 text-[var(--amber)]" aria-hidden="true" />
-                  Daily Habit Reminder
+                  Smart Habit Alerts
                 </p>
                 <p className="text-[11.5px] text-[var(--ink-muted)]">
                   Permission: {getNotificationPermission()}
@@ -367,23 +395,115 @@ export function SettingsView({
             </div>
 
             {reminderPrefs.enabled && (
-              <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-[var(--inset-well)] border border-[var(--border)]">
-                <label className="flex items-center gap-2 text-[12.5px] font-medium text-[var(--ink)]">
-                  <span>Reminder time</span>
+              <div className="space-y-2.5 p-3.5 rounded-xl bg-[var(--inset-well)] border border-[var(--border)]">
+                {/* Morning Kickoff */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[12.5px] font-semibold text-[var(--ink)]">Morning Kickoff</p>
+                    <p className="text-[11px] text-[var(--ink-muted)]">Gentle push to win your first habit</p>
+                  </div>
                   <input
                     type="time"
                     value={reminderPrefs.time}
                     onChange={(e) => handleChangeReminderTime(e.target.value)}
                     className="calm-input rounded-lg px-2.5 py-1 text-[12.5px] font-semibold"
                   />
-                </label>
-                <button
-                  type="button"
-                  onClick={() => void handleTestReminder()}
-                  className="min-h-[32px] px-3 rounded-lg calm-btn-secondary text-[12px] font-medium cursor-pointer"
-                >
-                  Send test reminder
-                </button>
+                </div>
+
+                {/* Evening Streak-Saver */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]">
+                  <div>
+                    <p className="text-[12.5px] font-semibold text-[var(--ink)]">Evening Streak-Saver</p>
+                    <p className="text-[11px] text-[var(--ink-muted)]">Only pings if habits are still left before midnight</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {reminderPrefs.eveningEnabled && (
+                      <input
+                        type="time"
+                        value={reminderPrefs.eveningTime}
+                        onChange={(e) => {
+                          const next = { ...reminderPrefs, eveningTime: e.target.value };
+                          setReminderPrefs(next);
+                          saveReminderPrefs(next);
+                        }}
+                        className="calm-input rounded-lg px-2.5 py-1 text-[12.5px] font-semibold"
+                      />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = { ...reminderPrefs, eveningEnabled: !reminderPrefs.eveningEnabled };
+                        setReminderPrefs(next);
+                        saveReminderPrefs(next);
+                      }}
+                      className={`min-h-[30px] px-2.5 rounded-lg text-[11.5px] font-semibold cursor-pointer ${
+                        reminderPrefs.eveningEnabled ? 'calm-btn-primary' : 'calm-btn-secondary'
+                      }`}
+                    >
+                      {reminderPrefs.eveningEnabled ? 'On' : 'Off'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Focus Complete & App Icon Badge */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = { ...reminderPrefs, focusAlertEnabled: !reminderPrefs.focusAlertEnabled };
+                        setReminderPrefs(next);
+                        saveReminderPrefs(next);
+                      }}
+                      className={`min-h-[30px] px-2.5 rounded-lg text-[11.5px] font-medium cursor-pointer ${
+                        reminderPrefs.focusAlertEnabled ? 'calm-btn-primary' : 'calm-btn-secondary'
+                      }`}
+                    >
+                      Focus Done Alert: {reminderPrefs.focusAlertEnabled ? 'On' : 'Off'}
+                    </button>
+                    {supportsAppBadge() && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = { ...reminderPrefs, appBadgeEnabled: !reminderPrefs.appBadgeEnabled };
+                          setReminderPrefs(next);
+                          saveReminderPrefs(next);
+                          void updateAppIconBadge(next.appBadgeEnabled ? state.assignedHabitIds.length : 0);
+                        }}
+                        className={`min-h-[30px] px-2.5 rounded-lg text-[11.5px] font-medium cursor-pointer ${
+                          reminderPrefs.appBadgeEnabled ? 'calm-btn-primary' : 'calm-btn-secondary'
+                        }`}
+                      >
+                        Icon Badge: {reminderPrefs.appBadgeEnabled ? 'On' : 'Off'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Instant Test Buttons */}
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border-subtle)]">
+                  <button
+                    type="button"
+                    onClick={() => void handleTestReminder()}
+                    className="min-h-[32px] px-3 rounded-lg calm-btn-secondary text-[12px] font-medium cursor-pointer"
+                  >
+                    Test Morning Alert
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await sendHabitNotification(
+                        'Streak-Saver Warning',
+                        '2 habits left before midnight. Tap to protect your streak!',
+                        { url: '/today', tag: 'elohabit-test-evening', urgent: true }
+                      );
+                      setReminderMsg(res.ok ? 'Streak-Saver test sent!' : (res.reason ?? 'Could not send test.'));
+                    }}
+                    className="min-h-[32px] px-3 rounded-lg calm-btn-secondary text-[12px] font-medium cursor-pointer"
+                  >
+                    Test Streak-Saver
+                  </button>
+                </div>
               </div>
             )}
 

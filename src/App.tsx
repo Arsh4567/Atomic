@@ -100,7 +100,7 @@ import { useCircadianTheme } from './hooks/useCircadianTheme';
 import { useFocusTimer } from './hooks/useFocusTimer';
 import { applyFocusSessionToState, updateFocusResumeNote } from './services/focusService';
 import { canAccess, GUEST_MAX_ACTIVE_HABITS, GUEST_MAX_WRITTEN_NOTES } from './services/permissions';
-import { checkAndFireDailyReminder } from './services/reminders';
+import { checkAndFireSmartReminders, ensureServiceWorker, updateAppIconBadge } from './services/reminders';
 import {
   addFailureResumeEntry,
   addShipLogEntry,
@@ -233,17 +233,23 @@ export default function App() {
   const triggerCelebration = useCallback(() => setCelebrationSeq((n) => n + 1), []);
   const [allClearedToast, setAllClearedToast] = useState<{ key: number } | null>(null);
 
-  // Gentle daily reminder check while app is open
+  // Register PWA Service Worker on boot for offline shell, shortcuts, and alerts
+  useEffect(() => {
+    void ensureServiceWorker();
+  }, []);
+
+  // Smart dual-slot reminder checks (Morning + Evening Streak-Saver) & Home Screen Badge
   useEffect(() => {
     const runCheck = () => {
       const doneToday = new Set(Object.keys(state.today.completedDeltas));
       const pendingCount = state.assignedHabitIds.filter((id) => !doneToday.has(id)).length;
-      void checkAndFireDailyReminder(pendingCount, state.today.date);
+      void updateAppIconBadge(pendingCount);
+      void checkAndFireSmartReminders(pendingCount, state.streak, state.today.date);
     };
     runCheck();
     const timer = window.setInterval(runCheck, 60_000);
     return () => window.clearInterval(timer);
-  }, [state.today.date, state.assignedHabitIds, state.today.completedDeltas]);
+  }, [state.today.date, state.assignedHabitIds, state.today.completedDeltas, state.streak]);
 
   const toastTimerRef = useRef<number | null>(null);
   const rewardTimerRef = useRef<number | null>(null);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCountdown } from './useCountdown';
 import { getFocusAudioEngine, type SoundscapeMode } from '../services/focusAudio';
+import { sendFocusCompleteNotification } from '../services/reminders';
 import type { FocusSessionRecord, FocusSoundPreset } from '../types';
 
 export interface FocusTimerController {
@@ -58,6 +59,7 @@ export function useFocusTimer(
       audio.playChime('complete', true);
       setJustFinished(true);
       const mins = selectedMinutesRef.current;
+      void sendFocusCompleteNotification(mins);
       onCompleteRef.current({
         id: `focus_${Date.now().toString(36)}`,
         completedAt: new Date().toISOString(),
