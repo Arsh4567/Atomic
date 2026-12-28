@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { LogOut } from 'lucide-react';
 import type { CircadianPhaseInfo } from '../hooks/useCircadianTheme';
 import type { AuthRole } from '../services/permissions';
@@ -32,6 +32,7 @@ interface NavigationProps {
   coins?: number;
   level?: number;
   onSelectTab: (tab: AppTab) => void;
+  onOpenEloLedger?: () => void;
   onToggleMonkMode: () => void;
   onOpenAssistant: () => void;
   onSignInGoogle: () => void;
@@ -39,10 +40,10 @@ interface NavigationProps {
 }
 
 const CORE_TABS: { id: AppTab; label: string; iconSrc: string; danger?: boolean }[] = [
-  { id: 'today', label: 'Today', iconSrc: '/icons/nav-today.webp' },
-  { id: 'sos', label: 'Rewire', iconSrc: '/icons/urge-shield.webp', danger: true },
-  { id: 'focus', label: 'Focus', iconSrc: '/icons/focus-timer.webp' },
-  { id: 'profile', label: 'Profile', iconSrc: '/icons/nav-profile.webp' },
+  { id: 'today', label: 'Today', iconSrc: '/icons/nav-today.webp?v=4' },
+  { id: 'sos', label: 'Rewire', iconSrc: '/icons/urge-shield.webp?v=4', danger: true },
+  { id: 'focus', label: 'Focus', iconSrc: '/icons/focus-timer.webp?v=4' },
+  { id: 'profile', label: 'Profile', iconSrc: '/icons/nav-profile.webp?v=4' },
 ];
 
 export const Navigation = memo(function Navigation({
@@ -52,9 +53,23 @@ export const Navigation = memo(function Navigation({
   elo = 1000,
   streak = 0,
   onSelectTab,
+  onOpenEloLedger,
   onSignInGoogle,
   onSignOut,
 }: NavigationProps) {
+  const prevEloRef = useRef<number>(Math.round(elo));
+  const [eloPulse, setEloPulse] = useState<'up' | 'down' | null>(null);
+
+  useEffect(() => {
+    const rounded = Math.round(elo);
+    if (rounded === prevEloRef.current) return;
+    const dir = rounded > prevEloRef.current ? 'up' : 'down';
+    prevEloRef.current = rounded;
+    setEloPulse(dir);
+    const timer = window.setTimeout(() => setEloPulse(null), 600);
+    return () => window.clearTimeout(timer);
+  }, [elo]);
+
   return (
     <>
       <header
@@ -87,7 +102,7 @@ export const Navigation = memo(function Navigation({
                   type="button"
                   onClick={() => onSelectTab(item.id)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`min-h-[34px] px-3 rounded-lg text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-ui cursor-pointer whitespace-nowrap border ${
+                  className={`nav-tab-btn min-h-[34px] px-3 rounded-lg text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-ui cursor-pointer whitespace-nowrap border ${
                     isActive
                       ? 'segment-active'
                       : item.danger
@@ -99,8 +114,8 @@ export const Navigation = memo(function Navigation({
                     src={item.iconSrc}
                     alt=""
                     aria-hidden="true"
-                    className={`w-[18px] h-[18px] object-contain shrink-0 transition-transform ${
-                      isActive ? 'scale-105' : 'opacity-90'
+                    className={`w-[22px] h-[22px] object-contain shrink-0 nav-icon-3d transition-transform ${
+                      isActive ? 'scale-105' : 'opacity-95'
                     }`}
                   />
                   <span>{item.label}</span>
@@ -116,17 +131,17 @@ export const Navigation = memo(function Navigation({
               onClick={() => onSelectTab('missions')}
               aria-current={activeTab === 'missions' ? 'page' : undefined}
               title="Missions & XP"
-              className={`min-h-[34px] px-2.5 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 transition-ui cursor-pointer whitespace-nowrap border ${
+              className={`nav-tab-btn min-h-[34px] px-2.5 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 transition-ui cursor-pointer whitespace-nowrap border ${
                 activeTab === 'missions'
                   ? 'segment-active'
                   : 'border-transparent text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)]'
               }`}
             >
               <img
-                src="/icons/win-trophy.webp"
+                src="/icons/win-trophy.webp?v=4"
                 alt=""
                 aria-hidden="true"
-                className="w-[18px] h-[18px] object-contain shrink-0"
+                className="w-[22px] h-[22px] object-contain shrink-0 nav-icon-3d"
               />
               <span>Missions</span>
             </button>
@@ -136,9 +151,16 @@ export const Navigation = memo(function Navigation({
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => onSelectTab('profile')}
-              title="View your Elo rating and streak"
-              className="min-h-[30px] sm:min-h-[32px] px-2 sm:px-2.5 rounded-full bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] inline-flex items-center gap-1 sm:gap-1.5 text-[11.5px] sm:text-[12px] font-medium text-[var(--ink)] transition-ui cursor-pointer whitespace-nowrap"
+              onClick={() => (onOpenEloLedger ? onOpenEloLedger() : onSelectTab('profile'))}
+              aria-label={`Elo rating ${Math.round(elo)}, ${streak} day streak. Open Elo Ledger`}
+              title="Open Elo Ledger & rank progress"
+              className={`min-h-[32px] px-2.5 rounded-full bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] inline-flex items-center gap-1 sm:gap-1.5 text-[12px] font-medium text-[var(--ink)] transition-ui cursor-pointer whitespace-nowrap ${
+                eloPulse === 'up'
+                  ? 'animate-elo-bump-up'
+                  : eloPulse === 'down'
+                  ? 'animate-elo-bump-down'
+                  : ''
+              }`}
             >
               <span className="num font-semibold">{Math.round(elo)}</span>
               <span className="hidden sm:inline text-[11px] text-[var(--ink-muted)]">Elo</span>
@@ -167,10 +189,10 @@ export const Navigation = memo(function Navigation({
               }`}
             >
               <img
-                src="/icons/win-trophy.webp"
+                src="/icons/win-trophy.webp?v=4"
                 alt=""
                 aria-hidden="true"
-                className="w-5 h-5 object-contain"
+                className="w-[22px] h-[22px] object-contain nav-icon-3d"
               />
             </button>
 
@@ -186,10 +208,10 @@ export const Navigation = memo(function Navigation({
               }`}
             >
               <img
-                src="/icons/nav-settings.webp"
+                src="/icons/nav-settings.webp?v=4"
                 alt=""
                 aria-hidden="true"
-                className="w-5 h-5 object-contain"
+                className="w-[22px] h-[22px] object-contain nav-icon-3d"
               />
             </button>
 
@@ -244,8 +266,8 @@ export const Navigation = memo(function Navigation({
                   src={item.iconSrc}
                   alt=""
                   aria-hidden="true"
-                  className={`w-[22px] h-[22px] object-contain transition-transform ${
-                    isActive ? 'scale-110' : 'opacity-85'
+                  className={`w-[26px] h-[26px] object-contain nav-icon-3d transition-transform ${
+                    isActive ? 'scale-110' : 'opacity-95'
                   }`}
                 />
                 <span>{item.label}</span>

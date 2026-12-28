@@ -1,12 +1,18 @@
 /* EloHabit Native-Feel PWA Service Worker (Offline Shell + Smart Deep-Link Notifications + Web Push) */
 
-const CACHE_NAME = 'elohabit-shell-v3';
+const CACHE_NAME = 'elohabit-shell-v9';
 const SHELL_PRECACHE = [
   '/',
   '/manifest.webmanifest',
   '/icons/app-icon-192.png',
   '/icons/app-icon-512.png',
   '/icons/brand-logo.webp',
+  '/icons/nav-today.webp?v=4',
+  '/icons/urge-shield.webp?v=4',
+  '/icons/focus-timer.webp?v=4',
+  '/icons/nav-profile.webp?v=4',
+  '/icons/win-trophy.webp?v=4',
+  '/icons/nav-settings.webp?v=4',
 ];
 
 self.addEventListener('install', (event) => {

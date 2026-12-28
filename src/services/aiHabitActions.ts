@@ -1,9 +1,8 @@
 import {
   addAssignedHabit,
   MAX_ACTIVE_HABITS,
-  removeAssignedHabit,
-  swapAssignedHabit,
 } from '../engine/eloEngine';
+import { removeAssignedHabitV3, swapAssignedHabitV3 } from '../engine/eloEngineV3';
 import { canAccess, GUEST_MAX_ACTIVE_HABITS, type AuthRole } from './permissions';
 import type { Habit, HabitPillar, HabitTimeWindow, UserState } from '../types';
 
@@ -366,7 +365,7 @@ export function applyHabitActions(
         badges.push({ kind: 'skipped', label: 'Swap not matched' });
         continue;
       }
-      const next = swapAssignedHabit(current, oldHabit.id, newHabit.id);
+      const next = swapAssignedHabitV3(current, oldHabit.id, newHabit.id);
       if (next === current) {
         skippedReasons.push(`Could not swap "${oldHabit.name}" with "${newHabit.name}".`);
         badges.push({ kind: 'skipped', label: 'Swap skipped' });
@@ -390,7 +389,7 @@ export function applyHabitActions(
         badges.push({ kind: 'skipped', label: 'Min 3 habits' });
         continue;
       }
-      current = removeAssignedHabit(current, target.id);
+      current = removeAssignedHabitV3(current, target.id);
       mutated = true;
       badges.push({ kind: 'deleted', label: `Removed "${target.name}"` });
     }

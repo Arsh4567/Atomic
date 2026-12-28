@@ -1,6 +1,5 @@
 import { DEFAULT_HABITS_CATALOG, validateHabitsCatalogJson } from '../data/habitsCatalog';
 import {
-  catchUpMissedDays,
   createFreshState,
   DEFAULT_CIRCADIAN_PREFS,
   DEFAULT_INN_MODE,
@@ -12,6 +11,7 @@ import {
   MIN_HONOR,
 } from '../engine/eloEngine';
 import { DEFAULT_AKRASIA_STATE } from '../engine/akrasiaEngine';
+import { catchUpMissedDaysV3, MAX_LEDGER_ENTRIES } from '../engine/eloEngineV3';
 import type {
   AkrasiaPendingChange,
   AkrasiaRule,
@@ -36,6 +36,8 @@ import type {
   UrgeLogEntry,
   UrgeOutcome,
   UserState,
+  EloLedgerEntry,
+  HabitStat,
   VoiceNoteMeta,
 } from '../types';
 
@@ -791,6 +793,32 @@ export function migrateV1ToV2(
       ...(typeof todayRaw.surgeBonus === 'number' && Number.isFinite(todayRaw.surgeBonus)
         ? { surgeBonus: round2(todayRaw.surgeBonus) }
         : {}),
+      ...(todayRaw.habitProgress && typeof todayRaw.habitProgress === 'object'
+        ? {
+            habitProgress: Object.fromEntries(
+              Object.entries(todayRaw.habitProgress as Record<string, unknown>)
+                .filter(([k, v]) => !FORBIDDEN_KEYS.has(k) && typeof v === 'number' && Number.isFinite(v) && v >= 0)
+                .map(([k, v]) => [k, Math.round(v as number)])
+            ),
+          }
+        : {}),
+      ...(typeof todayRaw.focusEloAwarded === 'number' && Number.isFinite(todayRaw.focusEloAwarded)
+        ? { focusEloAwarded: Math.max(0, round2(todayRaw.focusEloAwarded)) }
+        : {}),
+      ...(typeof todayRaw.urgeEloAwarded === 'number' && Number.isFinite(todayRaw.urgeEloAwarded)
+        ? { urgeEloAwarded: Math.max(0, round2(todayRaw.urgeEloAwarded)) }
+        : {}),
+      ...(Array.isArray(todayRaw.rewardedHabitIds)
+        ? {
+            rewardedHabitIds: Array.from(
+              new Set(
+                (todayRaw.rewardedHabitIds as unknown[]).filter(
+                  (id): id is string => typeof id === 'string' && !FORBIDDEN_KEYS.has(id)
+                )
+              )
+            ).slice(0, 20),
+          }
+        : {}),
     },
     history: history.slice(-365),
     eloSeries:
@@ -860,6 +888,48 @@ export function migrateV1ToV2(
           })(),
         }
       : {}),
+    ...(Array.isArray(obj.eloLedger)
+      ? {
+          eloLedger: (obj.eloLedger as unknown[])
+            .filter((e): e is EloLedgerEntry => {
+              if (!e || typeof e !== 'object') return false;
+              const rec = e as Record<string, unknown>;
+              return (
+                typeof rec.id === 'string' &&
+                typeof rec.date === 'string' &&
+                typeof rec.label === 'string' &&
+                typeof rec.delta === 'number' &&
+                Number.isFinite(rec.delta) &&
+                typeof rec.eloAfter === 'number' &&
+                Number.isFinite(rec.eloAfter)
+              );
+            })
+            .slice(0, MAX_LEDGER_ENTRIES),
+        }
+      : {}),
+    ...(obj.habitStats && typeof obj.habitStats === 'object'
+      ? {
+          habitStats: Object.fromEntries(
+            Object.entries(obj.habitStats as Record<string, unknown>)
+              .filter(([k, v]) => !FORBIDDEN_KEYS.has(k) && v && typeof v === 'object')
+              .map(([k, v]) => {
+                const rec = v as Record<string, unknown>;
+                const recent = Array.isArray(rec.recent14)
+                  ? rec.recent14.filter((x): x is 0 | 1 => x === 0 || x === 1).slice(-14)
+                  : [];
+                const stat: HabitStat = {
+                  currentStreak: typeof rec.currentStreak === 'number' && Number.isFinite(rec.currentStreak) ? Math.max(0, Math.floor(rec.currentStreak)) : 0,
+                  bestStreak: typeof rec.bestStreak === 'number' && Number.isFinite(rec.bestStreak) ? Math.max(0, Math.floor(rec.bestStreak)) : 0,
+                  totalCompletions: typeof rec.totalCompletions === 'number' && Number.isFinite(rec.totalCompletions) ? Math.max(0, Math.floor(rec.totalCompletions)) : 0,
+                  lastCompletedDate: typeof rec.lastCompletedDate === 'string' && isValidDateKey(rec.lastCompletedDate) ? rec.lastCompletedDate : null,
+                  recent14: recent,
+                  masteryPct: typeof rec.masteryPct === 'number' && Number.isFinite(rec.masteryPct) ? Math.min(100, Math.max(0, Math.round(rec.masteryPct))) : 0,
+                };
+                return [k, stat];
+              })
+          ),
+        }
+      : {}),
   };
 
   return { valid: true, state };
@@ -921,7 +991,7 @@ export function loadUserState(todayDate: string = formatDateKey()): UserState {
       saveCatalog(migrated.state.catalog);
     }
 
-    const caughtUp = catchUpMissedDays(migrated.state, todayDate);
+    const caughtUp = catchUpMissedDaysV3(migrated.state, todayDate);
     if (caughtUp !== migrated.state || hadEmbeddedCatalog || migratedFromLegacyKey || wasOldSchema) {
       saveUserState(caughtUp);
     } else {

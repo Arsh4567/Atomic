@@ -307,7 +307,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full sm:max-w-lg h-[88dvh] sm:h-[82dvh] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden">
+      <div className="animate-sheet-in w-full sm:max-w-lg h-[88dvh] sm:h-[82dvh] bg-[var(--surface-solid)] border border-[var(--border-strong)] rounded-t-3xl sm:rounded-3xl shadow-[var(--shadow-modal)] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-4 sm:px-5 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -403,7 +403,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
         ) : chatFriend ? (
           /* DIRECT MESSAGE CHAT VIEW */
           <>
-            <div className="flex-1 overflow-y-auto p-4 space-y-2.5 bg-[var(--bg-surface)]/40">
+            <div className="flex-1 overflow-y-auto p-4 space-y-2.5 bg-[var(--surface)]/40">
               {chatLoading ? (
                 <p className="text-center text-[12.5px] text-[var(--ink-muted)] py-8">
                   Loading messages...
@@ -437,7 +437,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                         className={`max-w-[80%] px-3.5 py-2 rounded-2xl text-[13.5px] leading-relaxed break-words ${
                           mine
                             ? 'bg-[var(--sage)] text-[var(--ink-on-accent)] rounded-br-md'
-                            : 'bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--ink)] rounded-bl-md'
+                            : 'bg-[var(--elevated)] border border-[var(--border-subtle)] text-[var(--ink)] rounded-bl-md'
                         }`}
                       >
                         {msg.body}
@@ -454,7 +454,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
 
             <form
               onSubmit={(e) => void handleSendMessage(e)}
-              className="p-3 border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)] flex items-center gap-2 shrink-0"
+              className="p-3 border-t border-[var(--border-subtle)] bg-[var(--elevated)] flex items-center gap-2 shrink-0"
             >
               <input
                 ref={chatInputRef}
@@ -581,7 +581,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                 onClick={() => setTab('friends')}
                 className={`min-h-[36px] rounded-xl text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                   tab === 'friends'
-                    ? 'bg-[var(--bg-elevated)] text-[var(--ink)] shadow-sm'
+                    ? 'bg-[var(--elevated)] text-[var(--ink)] shadow-sm'
                     : 'text-[var(--ink-muted)]'
                 }`}
               >
@@ -593,7 +593,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                 onClick={() => setTab('add')}
                 className={`min-h-[36px] rounded-xl text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                   tab === 'add'
-                    ? 'bg-[var(--bg-elevated)] text-[var(--ink)] shadow-sm'
+                    ? 'bg-[var(--elevated)] text-[var(--ink)] shadow-sm'
                     : 'text-[var(--ink-muted)]'
                 }`}
               >
@@ -605,7 +605,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                 onClick={() => setTab('requests')}
                 className={`min-h-[36px] rounded-xl text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                   tab === 'requests'
-                    ? 'bg-[var(--bg-elevated)] text-[var(--ink)] shadow-sm'
+                    ? 'bg-[var(--elevated)] text-[var(--ink)] shadow-sm'
                     : 'text-[var(--ink-muted)]'
                 }`}
               >

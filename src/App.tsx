@@ -33,6 +33,9 @@ const DeepCalibrationModal = lazy(() =>
     default: m.DeepCalibrationModal,
   }))
 );
+const EloLedgerModal = lazy(() =>
+  import('./components/EloLedgerModal').then((m) => ({ default: m.EloLedgerModal }))
+);
 const HonorScoreView = lazy(() =>
   import('./components/HonorScoreView').then((m) => ({ default: m.HonorScoreView }))
 );
@@ -69,24 +72,31 @@ function ViewFallback() {
 import { DEFAULT_HABITS_CATALOG } from './data/habitsCatalog';
 import {
   addAssignedHabit,
-  applyDailyRolloverV2,
-  catchUpMissedDays,
-  completeHabitSession,
   createAutostartDemoState,
   createFreshState,
   formatDateKey,
-  isHabitLockedForToday,
   MAX_ACTIVE_HABITS,
   recordMicroSuckResistance,
   recordSlipEvent,
-  removeAssignedHabit,
-  rollRandomChallenge,
   setInnMode,
   STARTING_FREEZES,
   STARTING_HONOR,
-  swapAssignedHabit,
-  toggleRandomChallenge,
 } from './engine/eloEngine';
+import {
+  applyUnifiedDailyRollover,
+  awardFocusEloV3,
+  awardUrgeEloV3,
+  catchUpMissedDaysV3,
+  completeHabitV3,
+  getScheduledHabitsForToday,
+  levelUpHabitV3,
+  removeAssignedHabitV3,
+  reorderAssignedHabit,
+  swapAssignedHabitV3,
+  undoHabitV3,
+  updateHabitCounterV3,
+  updateHabitDefinition,
+} from './engine/eloEngineV3';
 import {
   awardSessionRewards,
   awardUrgeSurfedRewards,
@@ -101,14 +111,7 @@ import { useFocusTimer } from './hooks/useFocusTimer';
 import { applyFocusSessionToState, updateFocusResumeNote } from './services/focusService';
 import { canAccess, GUEST_MAX_ACTIVE_HABITS, GUEST_MAX_WRITTEN_NOTES } from './services/permissions';
 import { checkAndFireSmartReminders, ensureServiceWorker, updateAppIconBadge } from './services/reminders';
-import {
-  addFailureResumeEntry,
-  addShipLogEntry,
-  completeMorningRitual,
-  completeShutdownRitual,
-  toggleSacredBookend,
-  updateTodayConsumerMinutes,
-} from './services/ritualService';
+import { addFailureResumeEntry } from './services/ritualService';
 import { clearUserState, loadUserState, saveUserState } from './services/storage';
 import {
   clearSyncCache,
@@ -131,11 +134,9 @@ import type {
   ProfileCustomization,
   InnModeState,
   LimbicFriction,
-  MorningPriority,
   OnboardingAnswers,
   OnboardingMeta,
   OnboardingResult,
-  ShipLogCategory,
   SlipEventType,
   SyncStatus,
   SystemMeta,
@@ -221,14 +222,12 @@ export default function App() {
   const [previewHonor, setPreviewHonor] = useState<number | null>(null);
   const [isRecalibrating, setIsRecalibrating] = useState(false);
   const [deepCalOpen, setDeepCalOpen] = useState(false);
+  const [eloLedgerOpen, setEloLedgerOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [rewardToast, setRewardToast] = useState<{ key: number; text: string } | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('guest');
   const [syncError, setSyncError] = useState<string | null>(null);
-  const [challengeTapSeq, setChallengeTapSeq] = useState(0);
-  const [scoreActionSeq, setScoreActionSeq] = useState(0);
-  const [firstHabitPulseSeq, setFirstHabitPulseSeq] = useState(0);
   const [celebrationSeq, setCelebrationSeq] = useState(0);
   const triggerCelebration = useCallback(() => setCelebrationSeq((n) => n + 1), []);
   const [allClearedToast, setAllClearedToast] = useState<{ key: number } | null>(null);
@@ -242,14 +241,15 @@ export default function App() {
   useEffect(() => {
     const runCheck = () => {
       const doneToday = new Set(Object.keys(state.today.completedDeltas));
-      const pendingCount = state.assignedHabitIds.filter((id) => !doneToday.has(id)).length;
+      const scheduled = getScheduledHabitsForToday(state);
+      const pendingCount = scheduled.filter((h) => !doneToday.has(h.id)).length;
       void updateAppIconBadge(pendingCount);
       void checkAndFireSmartReminders(pendingCount, state.streak, state.today.date);
     };
     runCheck();
     const timer = window.setInterval(runCheck, 60_000);
     return () => window.clearInterval(timer);
-  }, [state.today.date, state.assignedHabitIds, state.today.completedDeltas, state.streak]);
+  }, [state]);
 
   const toastTimerRef = useRef<number | null>(null);
   const rewardTimerRef = useRef<number | null>(null);
@@ -269,7 +269,7 @@ export default function App() {
       if (stateRef.current.today.date !== currentKey) {
         setState((prev) => {
           if (prev.today.date === currentKey) return prev;
-          return catchUpMissedDays(prev, currentKey);
+          return catchUpMissedDaysV3(prev, currentKey);
         });
       }
     };
@@ -428,6 +428,24 @@ export default function App() {
 
   useEffect(() => {
     window.scrollTo(0, 0);
+    const titleMap: Record<AppTab, string> = {
+      today: 'Today',
+      systems: 'Systems',
+      focus: 'Focus',
+      sos: 'Rewire',
+      voice: 'Voice Journal',
+      progress: 'Edit Habits',
+      guardrails: 'Guardrails',
+      missions: 'Missions',
+      profile: 'Profile',
+      settings: 'Settings',
+    };
+    const label = route.isIntercept
+      ? 'Rewire'
+      : route.isHonor
+      ? 'Consistency'
+      : titleMap[route.tab] ?? 'Today';
+    document.title = `${label} · EloHabit`;
   }, [route.tab, route.isHonor, route.isIntercept]);
 
   const handleSyncNow = useCallback(async () => {
@@ -484,16 +502,19 @@ export default function App() {
   }, [navigate]);
 
   const handleInterceptUrgeSurfed = useCallback(
-    (_event: UrgeEventRecord, legacyEntry: UrgeLogEntry, _eloCredited: boolean) => {
-      setState((prev) => ({
-        ...prev,
-        today: {
-          ...prev.today,
-          urgesSurfed: (prev.today.urgesSurfed ?? 0) + 1,
-          urgesTotal: (prev.today.urgesTotal ?? 0) + 1,
-        },
-        urgeLogs: [legacyEntry, ...prev.urgeLogs].slice(0, 300),
-      }));
+    (_event: UrgeEventRecord, legacyEntry: UrgeLogEntry, eloCredited: boolean) => {
+      setState((prev) => {
+        const base: UserState = {
+          ...prev,
+          today: {
+            ...prev.today,
+            urgesSurfed: (prev.today.urgesSurfed ?? 0) + 1,
+            urgesTotal: (prev.today.urgesTotal ?? 0) + 1,
+          },
+          urgeLogs: [legacyEntry, ...prev.urgeLogs].slice(0, 300),
+        };
+        return eloCredited ? awardUrgeEloV3(base, legacyEntry.trigger).state : base;
+      });
     },
     []
   );
@@ -581,9 +602,19 @@ export default function App() {
 
   const handleCompleteFocusSession = useCallback(
     (record: FocusSessionRecord) => {
-      setState((prev) => applyFocusSessionToState(prev, record));
+      const afterFocus = applyFocusSessionToState(stateRef.current, record);
+      let next = afterFocus;
+      let focusEloGain = 0;
       if (record.status === 'completed') {
-        triggerRewardToast(`Focus complete! +${record.durationMinutes} min logged`);
+        const eloRes = awardFocusEloV3(afterFocus, record.durationMinutes, record.intention);
+        focusEloGain = eloRes.eloGain;
+        next = eloRes.state;
+      }
+      stateRef.current = next;
+      setState(next);
+      if (record.status === 'completed') {
+        const eloSuffix = focusEloGain > 0 ? ` · +${focusEloGain} Elo` : '';
+        triggerRewardToast(`Focus complete! +${record.durationMinutes} min${eloSuffix}`);
       }
     },
     [triggerRewardToast]
@@ -598,35 +629,12 @@ export default function App() {
     }));
   }, []);
 
-  const handleToggleBookend = useCallback((which: 'morning' | 'evening') => {
-    setState((prev) => toggleSacredBookend(prev, which));
-  }, []);
-
-  const handleSaveMorningRitual = useCallback(
-    (payload: { priorities: MorningPriority[]; microSuckHabitId: string | null; availableHours: number }) => {
-      setState((prev) => completeMorningRitual(prev, payload));
-    },
-    []
-  );
-
-  const handleAddShipLog = useCallback((summary: string, category: ShipLogCategory) => {
-    setState((prev) => addShipLogEntry(prev, { summary, category }));
-  }, []);
-
-  const handleChangeConsumerMinutes = useCallback((minutes: number) => {
-    setState((prev) => updateTodayConsumerMinutes(prev, minutes));
-  }, []);
-
   const handleAddFailureResume = useCallback(
     (entry: { trigger: string; loophole: string; ruleUpgrade: string }) => {
       setState((prev) => addFailureResumeEntry(prev, entry));
     },
     []
   );
-
-  const handleCompleteShutdown = useCallback((tomorrowInbox: string) => {
-    setState((prev) => completeShutdownRitual(prev, { tomorrowInbox }));
-  }, []);
 
   const handleLogUrge = useCallback((entry: UrgeLogEntry) => {
     const existingEvents = loadUrgeEvents();
@@ -650,21 +658,29 @@ export default function App() {
     });
     appendUrgeEvent(event);
     const legacy = toLegacyUrgeLogEntry(event);
-    setState((prev) => {
-      const updated: UserState = {
-        ...prev,
-        today: {
-          ...prev.today,
-          urgesSurfed:
-            (prev.today.urgesSurfed ?? 0) + (mappedOutcome === 'surfed' ? 1 : 0),
-          urgesTotal: (prev.today.urgesTotal ?? 0) + 1,
-        },
-        urgeLogs: [legacy, ...prev.urgeLogs].slice(0, 300),
-      };
-      return mappedOutcome === 'surfed' ? awardUrgeSurfedRewards(updated).state : updated;
-    });
+    const prev = stateRef.current;
+    const updated: UserState = {
+      ...prev,
+      today: {
+        ...prev.today,
+        urgesSurfed:
+          (prev.today.urgesSurfed ?? 0) + (mappedOutcome === 'surfed' ? 1 : 0),
+        urgesTotal: (prev.today.urgesTotal ?? 0) + 1,
+      },
+      urgeLogs: [legacy, ...prev.urgeLogs].slice(0, 300),
+    };
+    let next = updated;
+    let urgeEloGain = 0;
     if (mappedOutcome === 'surfed') {
-      triggerRewardToast('Urge beaten! +10 XP · +5 Coins');
+      const withElo = awardUrgeEloV3(updated, entry.trigger);
+      urgeEloGain = withElo.eloGain;
+      next = awardUrgeSurfedRewards(withElo.state).state;
+    }
+    stateRef.current = next;
+    setState(next);
+    if (mappedOutcome === 'surfed') {
+      const eloPart = urgeEloGain > 0 ? `+${urgeEloGain} Elo · ` : '';
+      triggerRewardToast(`Urge beaten! ${eloPart}+10 XP · +5 Coins`);
       triggerCelebration();
       hapticAllCleared();
     }
@@ -829,9 +845,6 @@ export default function App() {
     }
     setAllClearedToast(null);
     setRewardToast(null);
-    setChallengeTapSeq(0);
-    setScoreActionSeq(0);
-    setFirstHabitPulseSeq(0);
   }, []);
 
   const handleOnboardingComplete = useCallback(
@@ -904,50 +917,47 @@ export default function App() {
   const handleCompleteHabitSession = useCallback(
     (habitId: string, _durationSeconds: number) => {
       const prev = stateRef.current;
-      const completed = completeHabitSession(prev, habitId);
+      const completed = completeHabitV3(prev, habitId);
       if (!completed.newlyCompleted) return;
 
-      const habitName = habitMap.get(habitId)?.name ?? 'protocol';
-      const rewarded = awardSessionRewards(completed.state, habitName);
-      const next = rewarded.state;
+      const habitName = habitMap.get(habitId)?.name ?? 'habit';
+      const alreadyRewarded = (prev.today.rewardedHabitIds ?? []).includes(habitId);
+      const rewarded = alreadyRewarded
+        ? { state: completed.state, xpEarned: 0, coinsEarned: 0, consistencyBonus: false }
+        : awardSessionRewards(completed.state, habitName);
+      const next: UserState = alreadyRewarded
+        ? rewarded.state
+        : {
+            ...rewarded.state,
+            today: {
+              ...rewarded.state.today,
+              rewardedHabitIds: [...(rewarded.state.today.rewardedHabitIds ?? []), habitId],
+            },
+          };
 
-      const countActiveAndDone = (s: UserState) => {
-        let activeCount = 0;
-        let doneCount = 0;
-        for (const id of s.assignedHabitIds) {
-          const habit = habitMap.get(id);
-          if (!habit) continue;
-          const isDone = Object.prototype.hasOwnProperty.call(
-            s.today.completedDeltas,
-            habit.id
-          );
-          if (!isDone && isHabitLockedForToday(s, habit)) continue;
-          activeCount++;
-          if (isDone) doneCount++;
-        }
-        return { activeCount, doneCount };
-      };
-
-      const prevCounts = countActiveAndDone(prev);
-      const nextCounts = countActiveAndDone(next);
-      const justHitFirst = prevCounts.doneCount === 0 && nextCounts.doneCount === 1;
+      const prevScheduled = getScheduledHabitsForToday(prev, habitMap);
+      const nextScheduled = getScheduledHabitsForToday(next, habitMap);
+      const prevDone = prevScheduled.filter((h) =>
+        Object.prototype.hasOwnProperty.call(prev.today.completedDeltas, h.id)
+      ).length;
+      const nextDone = nextScheduled.filter((h) =>
+        Object.prototype.hasOwnProperty.call(next.today.completedDeltas, h.id)
+      ).length;
       const justClearedAll =
-        nextCounts.activeCount > 0 &&
-        prevCounts.doneCount < prevCounts.activeCount &&
-        nextCounts.doneCount === nextCounts.activeCount;
+        nextScheduled.length > 0 &&
+        prevDone < nextScheduled.length &&
+        nextDone >= nextScheduled.length;
 
       stateRef.current = next;
       setState(next);
-      setScoreActionSeq((s) => s + 1);
 
-      if (justHitFirst) {
-        setFirstHabitPulseSeq((s) => s + 1);
-      }
-
+      const eloText = completed.eloGain > 0 ? `+${completed.eloGain} Elo` : 'Habit logged';
+      const xpCoinsPart =
+        rewarded.xpEarned > 0 || rewarded.coinsEarned > 0
+          ? ` · +${rewarded.xpEarned} XP · +${rewarded.coinsEarned} Coins`
+          : '';
       const bonusNote = rewarded.consistencyBonus ? ' · Consistency bonus!' : '';
-      triggerRewardToast(
-        `+${completed.eloGain} Elo · +${rewarded.xpEarned} XP · +${rewarded.coinsEarned} Coins${bonusNote}`
-      );
+      triggerRewardToast(`${eloText}${xpCoinsPart}${bonusNote}`);
 
       if (justClearedAll) {
         triggerAllClearedToast();
@@ -961,6 +971,120 @@ export default function App() {
       }
     },
     [habitMap, triggerAllClearedToast, triggerRewardToast, triggerCelebration]
+  );
+
+  const handleUndoHabit = useCallback(
+    (habitId: string) => {
+      const prev = stateRef.current;
+      const res = undoHabitV3(prev, habitId);
+      if (!res.undone) return;
+      stateRef.current = res.state;
+      setState(res.state);
+      const reversedText = res.eloReversed > 0 ? ` (-${res.eloReversed} Elo)` : '';
+      triggerRewardToast(`Habit undone${reversedText}`);
+      hapticHabitToggle();
+    },
+    [triggerRewardToast]
+  );
+
+  const handleUpdateHabitCounter = useCallback(
+    (habitId: string, delta: number) => {
+      const prev = stateRef.current;
+      const res = updateHabitCounterV3(prev, habitId, delta);
+      let next = res.state;
+
+      if (res.newlyCompleted) {
+        const habitName = habitMap.get(habitId)?.name ?? 'habit';
+        const alreadyRewarded = (prev.today.rewardedHabitIds ?? []).includes(habitId);
+        const rewarded = alreadyRewarded
+          ? { state: next, xpEarned: 0, coinsEarned: 0 }
+          : awardSessionRewards(next, habitName);
+        next = alreadyRewarded
+          ? rewarded.state
+          : {
+              ...rewarded.state,
+              today: {
+                ...rewarded.state.today,
+                rewardedHabitIds: [...(rewarded.state.today.rewardedHabitIds ?? []), habitId],
+              },
+            };
+        const eloText = res.eloGain > 0 ? `+${res.eloGain} Elo` : 'Target reached';
+        const xpCoinsPart =
+          rewarded.xpEarned > 0 || rewarded.coinsEarned > 0
+            ? ` · +${rewarded.xpEarned} XP · +${rewarded.coinsEarned} Coins`
+            : '';
+        triggerRewardToast(`${eloText}${xpCoinsPart}`);
+
+        const nextScheduled = getScheduledHabitsForToday(next, habitMap);
+        const nextDone = nextScheduled.filter((h) =>
+          Object.prototype.hasOwnProperty.call(next.today.completedDeltas, h.id)
+        ).length;
+        if (nextScheduled.length > 0 && nextDone >= nextScheduled.length) {
+          triggerAllClearedToast();
+          triggerCelebration();
+          hapticAllCleared();
+        } else {
+          hapticHabitToggle();
+        }
+      } else {
+        hapticHabitToggle();
+      }
+
+      stateRef.current = next;
+      setState(next);
+    },
+    [habitMap, triggerAllClearedToast, triggerRewardToast, triggerCelebration]
+  );
+
+  const handleLevelUpHabit = useCallback(
+    (habitId: string) => {
+      const prev = stateRef.current;
+      const next = levelUpHabitV3(prev, habitId);
+      if (next === prev) return;
+      stateRef.current = next;
+      setState(next);
+      const upgraded = next.catalog.find((h) => h.id === habitId);
+      triggerRewardToast(
+        upgraded
+          ? `${upgraded.name} leveled up to ${upgraded.tierLabel} (${upgraded.habitElo} Elo)!`
+          : 'Habit leveled up!'
+      );
+      triggerCelebration();
+      hapticAllCleared();
+    },
+    [triggerRewardToast, triggerCelebration]
+  );
+
+  const handleReorderHabit = useCallback((habitId: string, direction: 'up' | 'down') => {
+    setState((prev) => reorderAssignedHabit(prev, habitId, direction));
+  }, []);
+
+  const handleUpdateHabitDefinition = useCallback(
+    (
+      habitId: string,
+      patch: Partial<
+        Pick<
+          Habit,
+          | 'name'
+          | 'actionSpec'
+          | 'pillar'
+          | 'tier'
+          | 'tierLabel'
+          | 'habitElo'
+          | 'timeWindow'
+          | 'timeNeeded'
+          | 'durationSeconds'
+          | 'trackingMode'
+          | 'targetCount'
+          | 'targetUnit'
+          | 'scheduleDays'
+        >
+      >
+    ) => {
+      setState((prev) => updateHabitDefinition(prev, habitId, patch));
+      triggerRewardToast('Habit updated');
+    },
+    [triggerRewardToast]
   );
 
   const handleImportSystem = useCallback(
@@ -1070,22 +1194,7 @@ export default function App() {
     });
   }, []);
 
-  const handleRollChallenge = useCallback(() => {
-    setState((prev) => rollRandomChallenge(prev));
-    setChallengeTapSeq(0);
-  }, []);
 
-  const handleToggleChallenge = useCallback(() => {
-    const prev = stateRef.current;
-    const next = toggleRandomChallenge(prev);
-    if (next === prev) return;
-
-    stateRef.current = next;
-    setState(next);
-    setChallengeTapSeq((s) => s + 1);
-    setScoreActionSeq((s) => s + 1);
-    hapticHabitToggle();
-  }, []);
 
 
   const handleSaveProfile = useCallback(
@@ -1132,7 +1241,7 @@ export default function App() {
   }, [handleSelectTab]);
 
   const handleSwapHabit = useCallback((oldId: string, newId: string) => {
-    setState((prev) => swapAssignedHabit(prev, oldId, newId));
+    setState((prev) => swapAssignedHabitV3(prev, oldId, newId));
   }, []);
 
   const handleAddHabit = useCallback(
@@ -1151,7 +1260,7 @@ export default function App() {
   );
 
   const handleRemoveHabit = useCallback((id: string) => {
-    setState((prev) => removeAssignedHabit(prev, id));
+    setState((prev) => removeAssignedHabitV3(prev, id));
   }, []);
 
   const handleToggleLateNightSignup = useCallback(() => {
@@ -1219,7 +1328,7 @@ export default function App() {
       setState((prev) => {
         let next = prev;
         for (let i = 0; i < days; i++) {
-          next = applyDailyRolloverV2(next);
+          next = applyUnifiedDailyRollover(next);
         }
         return next;
       });
@@ -1391,19 +1500,11 @@ export default function App() {
       ? Math.floor(state.simulatedHour)
       : new Date().getHours();
 
-  let activeHabitCount = 0;
-  let doneHabitCount = 0;
-  for (const id of state.assignedHabitIds) {
-    const habit = habitMap.get(id);
-    if (!habit) continue;
-    const isDone = Object.prototype.hasOwnProperty.call(
-      state.today.completedDeltas,
-      habit.id
-    );
-    if (!isDone && isHabitLockedForToday(state, habit)) continue;
-    activeHabitCount++;
-    if (isDone) doneHabitCount++;
-  }
+  const scheduledForAmbient = getScheduledHabitsForToday(state, habitMap);
+  const activeHabitCount = scheduledForAmbient.length;
+  const doneHabitCount = scheduledForAmbient.filter((habit) =>
+    Object.prototype.hasOwnProperty.call(state.today.completedDeltas, habit.id)
+  ).length;
   const ambientMode =
     activeHabitCount > 0 && doneHabitCount >= activeHabitCount
       ? 'complete'
@@ -1437,6 +1538,9 @@ export default function App() {
       data-ambient={ambientMode}
       className="min-h-[100dvh] obsidian-canvas text-[var(--ink)] flex flex-col"
     >
+      <a href="#main-content" className="skip-to-content">
+        Skip to main content
+      </a>
       <Navigation
         activeTab={route.tab}
         activeDate={state.today.date}
@@ -1451,6 +1555,7 @@ export default function App() {
         coins={progression.coins}
         level={progression.level}
         onSelectTab={handleSelectTab}
+        onOpenEloLedger={() => setEloLedgerOpen(true)}
         onToggleMonkMode={handleToggleMonkMode}
         onOpenAssistant={() => setAssistantOpen(true)}
         onSignInGoogle={openAuthModal}
@@ -1488,7 +1593,9 @@ export default function App() {
       )}
 
       <main
-        className={`relative z-[1] flex-1 mx-auto w-full max-w-3xl px-4 sm:px-6 pt-7 pb-28 md:py-8 ${
+        id="main-content"
+        tabIndex={-1}
+        className={`relative z-[1] flex-1 mx-auto w-full max-w-3xl px-4 sm:px-6 pt-7 pb-28 md:py-8 focus:outline-none ${
           isMonkActive ? 'monk-desaturate' : ''
         }`}
       >
@@ -1504,30 +1611,16 @@ export default function App() {
             <TodayView
               state={state}
               habitMap={habitMap}
-              localHour={localHour}
-              phaseInfo={phaseInfo}
+              user={auth.user}
               role={auth.role}
               onSignIn={openAuthModal}
-              challengeTapSeq={challengeTapSeq}
-              scoreActionSeq={scoreActionSeq}
-              firstHabitPulseSeq={firstHabitPulseSeq}
               onCompleteHabitSession={handleCompleteHabitSession}
-              onImportSystem={handleImportSystem}
-              onAddCustomHabit={handleAddCustomHabit}
-              onRollChallenge={handleRollChallenge}
-              onToggleChallenge={handleToggleChallenge}
+              onUndoHabit={handleUndoHabit}
+              onUpdateHabitCounter={handleUpdateHabitCounter}
+              onLevelUpHabit={handleLevelUpHabit}
               onOpenManageHabits={handleOpenManageHabits}
-              onOpenBlueprints={() => handleSelectTab('systems')}
-              onOpenGuardrails={() => handleSelectTab('guardrails')}
               onLaunchFocus={() => handleSelectTab('focus')}
               onOpenIntercept={() => handleSelectTab('sos')}
-              onToggleBookend={handleToggleBookend}
-              onSaveMorningRitual={handleSaveMorningRitual}
-              onAddShipLog={handleAddShipLog}
-              onChangeConsumerMinutes={handleChangeConsumerMinutes}
-              onAddFailureResume={handleAddFailureResume}
-              onCompleteShutdown={handleCompleteShutdown}
-              onRateMicroSuck={handleRateMicroSuck}
             />
           )}
 
@@ -1587,6 +1680,9 @@ export default function App() {
               onAddHabit={handleAddHabit}
               onRemoveHabit={handleRemoveHabit}
               onApplyHabitPack={handleApplyHabitPack}
+              onAddCustomHabit={handleAddCustomHabit}
+              onReorderHabit={handleReorderHabit}
+              onUpdateHabit={handleUpdateHabitDefinition}
             />
           )}
 
@@ -1671,6 +1767,18 @@ export default function App() {
               initialMeta={state.onboardingMeta}
               onApply={handleApplyDeepCalibration}
               onClose={() => setDeepCalOpen(false)}
+            />
+          </Suspense>
+        </ViewErrorBoundary>
+      )}
+
+      {eloLedgerOpen && (
+        <ViewErrorBoundary resetKey="elo-ledger">
+          <Suspense fallback={null}>
+            <EloLedgerModal
+              open={eloLedgerOpen}
+              state={state}
+              onClose={() => setEloLedgerOpen(false)}
             />
           </Suspense>
         </ViewErrorBoundary>

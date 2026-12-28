@@ -2,7 +2,7 @@
   "id": "/",
   "name": "EloHabit: Daily Habits & Focus",
   "short_name": "EloHabit",
-  "description": "Build daily habits, beat bad-habit urges in 60 seconds, and study with a calm focus timer.",
+  "description": "Build daily habits with fair Elo ratings, beat bad-habit urges, and study with a calm focus timer.",
   "start_url": "/today",
   "scope": "/",
   "display": "standalone",
@@ -48,7 +48,7 @@
     {
       "name": "Rewire (Break Bad Habits)",
       "short_name": "Rewire",
-      "description": "Open the 60-second urge reset right now",
+      "description": "Open Rewire to break a bad-habit urge right now",
       "url": "/rewire",
       "icons": [
         {

@@ -358,7 +358,7 @@ export function SettingsView({
             ].map((sc) => (
               <div
                 key={sc.label}
-                className="flex items-center gap-2 p-2 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)]"
+                className="flex items-center gap-2 p-2 rounded-lg bg-[var(--elevated)] border border-[var(--border-subtle)]"
               >
                 <img src={sc.icon} alt="" className="w-7 h-7 rounded-lg object-contain shrink-0" />
                 <div className="min-w-0">

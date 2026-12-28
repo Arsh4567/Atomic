@@ -53,9 +53,12 @@ function mapSessionUser(session: Session | null): SupabaseUserSummary | null {
   const u = session?.user;
   if (!u) return null;
   const meta = (u.user_metadata ?? {}) as Record<string, unknown>;
-  const name =
+  const explicitName =
     (typeof meta.full_name === 'string' && meta.full_name.trim()) ||
     (typeof meta.name === 'string' && meta.name.trim()) ||
+    null;
+  const name =
+    explicitName ||
     u.email?.split('@')[0] ||
     (u.phone ? `Member ${u.phone.slice(-4)}` : 'Member');
   const avatar =
@@ -67,6 +70,7 @@ function mapSessionUser(session: Session | null): SupabaseUserSummary | null {
     email: u.email ?? null,
     phone: u.phone ?? null,
     displayName: name,
+    givenName: explicitName,
     avatarUrl: avatar && /^https:\/\//i.test(avatar) ? avatar : null,
   };
 }

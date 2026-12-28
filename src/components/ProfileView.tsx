@@ -1,6 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Award,
   Check,
   ChevronRight,
   Cloud,
@@ -303,29 +302,8 @@ export const ProfileView = memo(function ProfileView({
         </div>
       </section>
 
-      {/* Main 3-Card Score Overview */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="calm-card rounded-2xl p-4 space-y-1">
-          <p className="text-[11.5px] font-semibold uppercase tracking-[0.05em] text-[var(--ink-muted)]">
-            Elo Rating
-          </p>
-          <div className="flex items-baseline gap-2 flex-wrap">
-            <span className="num text-[28px] font-semibold text-[var(--ink)]">{roundedElo}</span>
-            <span className="px-2 py-0.5 rounded-full bg-[var(--sage-soft)] text-[var(--sage-strong)] text-[11px] font-semibold">
-              {rankTitle}
-            </span>
-            {topCrest && (
-              <span className="px-2 py-0.5 rounded-full bg-[var(--amber-soft)] text-[var(--amber)] text-[10.5px] font-semibold inline-flex items-center gap-1">
-                <Award className="w-3 h-3" aria-hidden="true" />
-                {topCrest.name}
-              </span>
-            )}
-          </div>
-          <p className="text-[12px] text-[var(--ink-muted)]">
-            Grows every day you stay consistent
-          </p>
-        </div>
-
+      {/* Compact 2-Card Score Overview */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="calm-card rounded-2xl p-4 flex items-center justify-between gap-3">
           <div className="space-y-1">
             <p className="text-[11.5px] font-semibold uppercase tracking-[0.05em] text-[var(--ink-muted)]">

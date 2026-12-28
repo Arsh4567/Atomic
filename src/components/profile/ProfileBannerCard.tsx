@@ -1,5 +1,5 @@
 import { memo, useMemo, useState } from 'react';
-import { Award, Check, Copy, Flame, Sparkles, Trophy } from 'lucide-react';
+import { Award, Check, Copy, Flame, Trophy } from 'lucide-react';
 import { getBannerById, getEffectById, getFrameById } from '../../data/profileCosmetics';
 import type { ProfileEffectId } from '../../types';
 
@@ -46,7 +46,7 @@ export const FramedAvatar = memo(function FramedAvatar({
       }
     >
       {/* Inner Circular Photo or Initials */}
-      <div className="w-full h-full rounded-full overflow-hidden bg-gradient-to-br from-emerald-500/90 via-teal-600/90 to-slate-900 border-2 border-[var(--bg-elevated)] shadow-md flex items-center justify-center">
+      <div className="w-full h-full rounded-full overflow-hidden bg-gradient-to-br from-emerald-500/90 via-teal-600/90 to-slate-900 border-2 border-[var(--elevated)] shadow-md flex items-center justify-center">
         {avatarUrl ? (
           <img
             src={avatarUrl}
@@ -260,7 +260,7 @@ export interface ProfileBannerCardProps {
   effectId?: ProfileEffectId | string | null;
   elo: number;
   streak: number;
-  level: number;
+  level?: number;
   topCrest?: string | null;
   statusLine?: React.ReactNode;
   headerActions?: React.ReactNode;
@@ -277,7 +277,6 @@ export const ProfileBannerCard = memo(function ProfileBannerCard({
   effectId,
   elo,
   streak,
-  level,
   topCrest,
   statusLine,
   headerActions,
@@ -327,11 +326,6 @@ export const ProfileBannerCard = memo(function ProfileBannerCard({
           </div>
         )}
 
-        {/* Top-left Level Pill */}
-        <div className="absolute top-3 left-3 z-10 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/50 backdrop-blur-md border border-white/15 text-[11px] font-semibold text-white">
-          <Sparkles className="w-3 h-3 text-emerald-300" />
-          Lv. {level}
-        </div>
       </div>
 
       {/* Overlapping Avatar + Identity Section */}

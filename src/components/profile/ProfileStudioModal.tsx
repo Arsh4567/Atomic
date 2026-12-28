@@ -272,7 +272,7 @@ export const ProfileStudioModal = memo(function ProfileStudioModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full sm:max-w-xl max-h-[92dvh] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden">
+      <div className="animate-sheet-in w-full sm:max-w-xl max-h-[92dvh] bg-[var(--surface-solid)] border border-[var(--border-strong)] rounded-t-3xl sm:rounded-3xl shadow-[var(--shadow-modal)] flex flex-col overflow-hidden">
         {/* Top Bar */}
         <div className="px-4 sm:px-5 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-3 shrink-0">
           <div>
@@ -345,7 +345,7 @@ export const ProfileStudioModal = memo(function ProfileStudioModal({
                   onClick={() => setTab(id)}
                   className={`min-h-[38px] px-1 rounded-xl text-[11.5px] font-semibold inline-flex flex-col items-center justify-center leading-tight transition-all cursor-pointer ${
                     active
-                      ? 'bg-[var(--bg-elevated)] text-[var(--ink)] shadow-sm'
+                      ? 'bg-[var(--elevated)] text-[var(--ink)] shadow-sm'
                       : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
                   }`}
                 >
@@ -374,7 +374,7 @@ export const ProfileStudioModal = memo(function ProfileStudioModal({
                       selected
                         ? 'border-[var(--sage)] ring-2 ring-[var(--sage)]/30'
                         : 'border-[var(--border-subtle)]'
-                    } bg-[var(--bg-surface)]`}
+                    } bg-[var(--surface)]`}
                   >
                     <button
                       type="button"
@@ -438,7 +438,7 @@ export const ProfileStudioModal = memo(function ProfileStudioModal({
                     className={`rounded-2xl p-3 border flex flex-col items-center text-center gap-2 transition-all ${
                       selected
                         ? 'border-[var(--sage)] ring-2 ring-[var(--sage)]/30 bg-[var(--sage-soft)]/30'
-                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--surface)]'
                     }`}
                   >
                     <button
@@ -490,7 +490,7 @@ export const ProfileStudioModal = memo(function ProfileStudioModal({
                       selected
                         ? 'border-[var(--sage)] ring-2 ring-[var(--sage)]/30'
                         : 'border-[var(--border-subtle)]'
-                    } bg-[var(--bg-surface)]`}
+                    } bg-[var(--surface)]`}
                   >
                     <button
                       type="button"
@@ -667,7 +667,7 @@ export const ProfileStudioModal = memo(function ProfileStudioModal({
         </div>
 
         {/* Bottom Sticky Save Footer */}
-        <div className="px-4 sm:px-5 py-3.5 border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)] flex items-center justify-end gap-2 shrink-0">
+        <div className="px-4 sm:px-5 py-3.5 border-t border-[var(--border-subtle)] bg-[var(--elevated)] flex items-center justify-end gap-2 shrink-0">
           <button
             type="button"
             onClick={onClose}

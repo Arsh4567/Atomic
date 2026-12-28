@@ -1,13 +1,13 @@
 import { syncPublicProfile } from './socialService';
 import { DEFAULT_AKRASIA_STATE } from '../engine/akrasiaEngine';
 import {
-  catchUpMissedDays,
   DEFAULT_CIRCADIAN_PREFS,
   DEFAULT_INN_MODE,
   DEFAULT_MICRO_SUCK_TRACKER,
   formatDateKey,
   MAX_ACTIVE_HABITS,
 } from '../engine/eloEngine';
+import { catchUpMissedDaysV3 } from '../engine/eloEngineV3';
 import { DEFAULT_HABITS_CATALOG } from '../data/habitsCatalog';
 import { mergeBuiltInCatalog } from './storage';
 import { DEFAULT_PROGRESSION_STATE, getProgression } from '../engine/missionsEngine';
@@ -44,6 +44,7 @@ export interface SupabaseUserSummary {
   email: string | null;
   phone?: string | null;
   displayName: string;
+  givenName?: string | null;
   avatarUrl: string | null;
 }
 
@@ -359,6 +360,22 @@ export async function loadStateFromSupabase(
         lockBypasses: Number(activeLogRow?.lock_bypasses ?? 0),
         flowSurgeTriggered: Boolean(activeLogRow?.flow_surge_triggered),
         surgeBonus: Number(activeLogRow?.surge_bonus ?? 0),
+        ...(() => {
+          const v3 = (p.progression_state as Record<string, unknown> | null)?.v3State as
+            | Record<string, unknown>
+            | undefined;
+          if (!v3 || v3.todayDate !== activeDate) return {};
+          return {
+            ...(v3.habitProgress && typeof v3.habitProgress === 'object'
+              ? { habitProgress: v3.habitProgress as Record<string, number> }
+              : {}),
+            ...(typeof v3.focusEloAwarded === 'number' ? { focusEloAwarded: v3.focusEloAwarded } : {}),
+            ...(typeof v3.urgeEloAwarded === 'number' ? { urgeEloAwarded: v3.urgeEloAwarded } : {}),
+            ...(Array.isArray(v3.rewardedHabitIds)
+              ? { rewardedHabitIds: v3.rewardedHabitIds as string[] }
+              : {}),
+          };
+        })(),
       },
       history,
       eloSeries: eloSeries.length > 0 ? eloSeries : [{ date: todayDate, elo: Number(p.elo ?? 850), label: 'Start' }],
@@ -398,9 +415,23 @@ export async function loadStateFromSupabase(
               .profileCustomization as UserState['profileCustomization'],
           }
         : {}),
+      ...(() => {
+        const v3 = (p.progression_state as Record<string, unknown> | null)?.v3State as
+          | Record<string, unknown>
+          | undefined;
+        if (!v3 || typeof v3 !== 'object') return {};
+        return {
+          ...(Array.isArray(v3.eloLedger)
+            ? { eloLedger: v3.eloLedger as UserState['eloLedger'] }
+            : {}),
+          ...(v3.habitStats && typeof v3.habitStats === 'object'
+            ? { habitStats: v3.habitStats as UserState['habitStats'] }
+            : {}),
+        };
+      })(),
     };
 
-    const caughtUp = catchUpMissedDays(rebuilt, todayDate);
+    const caughtUp = catchUpMissedDaysV3(rebuilt, todayDate);
     lastSyncedHashByUser.set(userId, buildStateSyncFingerprint(rebuilt));
     const loadedCustomOnly = getCustomOnlyCatalog(catalog);
     lastSyncedCatalogHashByUser.set(
@@ -452,6 +483,15 @@ export async function pushStateToSupabase(
       progression_state: {
         ...prog,
         ...(state.profileCustomization ? { profileCustomization: state.profileCustomization } : {}),
+        v3State: {
+          eloLedger: (state.eloLedger ?? []).slice(0, 120),
+          habitStats: state.habitStats ?? {},
+          todayDate: state.today.date,
+          habitProgress: state.today.habitProgress ?? {},
+          focusEloAwarded: state.today.focusEloAwarded ?? 0,
+          urgeEloAwarded: state.today.urgeEloAwarded ?? 0,
+          rewardedHabitIds: state.today.rewardedHabitIds ?? [],
+        },
       },
       elo: state.elo,
       starting_elo: state.startingElo,

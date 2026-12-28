@@ -73,6 +73,45 @@ export interface Habit {
   durationSeconds?: number;
   systemTag?: string;
   steps?: HabitSystemStep[];
+  /** Advanced Habit Tracker metadata */
+  trackingMode?: HabitTrackingMode;
+  targetCount?: number;
+  targetUnit?: string;
+  /** Scheduled days of week: 0=Sun .. 6=Sat. Undefined or empty means every day. */
+  scheduleDays?: number[];
+}
+
+export type HabitTrackingMode = 'check' | 'timer' | 'counter';
+
+export type EloLedgerEntryType =
+  | 'habit'
+  | 'focus'
+  | 'rewire'
+  | 'rollover'
+  | 'shield'
+  | 'slip'
+  | 'bonus';
+
+export interface EloLedgerEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  timestamp: string; // ISO string
+  type: EloLedgerEntryType;
+  label: string;
+  delta: number;
+  eloAfter: number;
+  habitId?: string;
+}
+
+export interface HabitStat {
+  currentStreak: number;
+  bestStreak: number;
+  totalCompletions: number;
+  lastCompletedDate: string | null;
+  /** Up to last 14 scheduled day outcomes: 1 = completed, 0 = missed */
+  recent14: Array<0 | 1>;
+  /** 0-100 rolling mastery score */
+  masteryPct: number;
 }
 
 export interface OnboardingAnswers {
@@ -167,6 +206,13 @@ export interface TodayLog {
   lockBypasses?: number;
   flowSurgeTriggered?: boolean;
   surgeBonus?: number;
+  /** Advanced Habit Tracker: counter progress per habitId for today */
+  habitProgress?: Record<string, number>;
+  /** Unified Elo v3 daily caps to prevent farming */
+  focusEloAwarded?: number;
+  urgeEloAwarded?: number;
+  /** Habit IDs that already granted XP/Coins today (prevents Done->Undo->Done farming) */
+  rewardedHabitIds?: string[];
 }
 
 export interface EloHistoryPoint {
@@ -656,4 +702,8 @@ export interface UserState {
   progression?: ProgressionState;
   /** Optional Profile Studio customization (banner, frame, effect, bio, avatar, username) */
   profileCustomization?: ProfileCustomization;
+  /** Unified Elo v3 transparent ledger (newest first, capped at 120 entries) */
+  eloLedger?: EloLedgerEntry[];
+  /** Per-habit streak and rolling 14-day mastery stats */
+  habitStats?: Record<string, HabitStat>;
 }

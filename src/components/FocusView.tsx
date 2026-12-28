@@ -20,10 +20,8 @@ import {
   splitFocusHMS,
   type FocusTimerController,
 } from '../hooks/useFocusTimer';
-import { getSessionLocalDate } from '../services/focusService';
 import type { AuthRole } from '../services/permissions';
 import type { FocusSessionRecord, FocusSoundPreset } from '../types';
-import { formatDateKey } from '../engine/eloEngine';
 
 interface FocusViewProps {
   sessions: FocusSessionRecord[];
@@ -202,7 +200,6 @@ function TimeColumn({
 
 export const FocusView = memo(function FocusView({
   sessions,
-  todayDate,
   focusTimer,
 }: FocusViewProps) {
   const {
@@ -226,14 +223,11 @@ export const FocusView = memo(function FocusView({
 
   const [editingWhilePaused, setEditingWhilePaused] = useState(false);
 
-  const todayKey = todayDate ?? formatDateKey();
-  const { todayMinutes, recentSessions } = useMemo(() => {
-    const valid = sessions.filter((s) => s.status !== 'abandoned' && s.kind !== 'nsdr');
-    const mins = valid
-      .filter((s) => getSessionLocalDate(s) === todayKey)
-      .reduce((sum, s) => sum + s.durationMinutes, 0);
-    return { todayMinutes: mins, recentSessions: valid.slice(0, 3) };
-  }, [sessions, todayKey]);
+  const recentSessions = useMemo(() => {
+    return sessions
+      .filter((s) => s.status !== 'abandoned' && s.kind !== 'nsdr')
+      .slice(0, 3);
+  }, [sessions]);
 
   const elapsed = Math.max(0, totalSeconds - secondsLeft);
   const isMidSession = elapsed > 0 && secondsLeft > 0 && !justFinished;
@@ -289,31 +283,6 @@ export const FocusView = memo(function FocusView({
 
   return (
     <div className="space-y-5 animate-panel-in">
-      {/* Header */}
-      <header className="flex items-center justify-between gap-3 pt-1">
-        <div className="flex items-center gap-3 min-w-0">
-          <img
-            src="/icons/focus-timer.webp"
-            alt="Study focus timer"
-            width={44}
-            height={44}
-            className="w-11 h-11 object-contain shrink-0 select-none"
-          />
-          <div className="min-w-0">
-            <h1 className="text-[22px] sm:text-[24px] font-semibold tracking-[-0.03em] text-[var(--ink)] leading-tight">
-              Study Focus
-            </h1>
-            <p className="text-[13px] text-[var(--ink-secondary)]">
-              Type or dial any time from 0:00:00 to 24:00:00.
-            </p>
-          </div>
-        </div>
-
-        <span className="px-2.5 py-1 rounded-full bg-[var(--sage-soft)] border border-[var(--sage-border)] text-[var(--sage-strong)] text-[11.5px] font-semibold num shrink-0">
-          {todayMinutes}m today
-        </span>
-      </header>
-
       {/* Minimalist Deeper Timer Stage */}
       <section
         className="focus-stage rounded-3xl p-5 sm:p-7 space-y-5"

@@ -12,41 +12,43 @@ html[data-theme='daylight'] {
   --canvas: #F8F9FA;
   --surface: #FFFFFF;
   --surface-solid: #FFFFFF;
+  --bg-surface: var(--surface);
+  --bg-elevated: var(--elevated);
   --elevated: #F1F3F5;
   --surface-hover: #E9ECEF;
   --surface-glass: rgba(248, 249, 250, 0.88);
   --dock-surface: rgba(255, 255, 255, 0.94);
   --inset-well: #F3F4F6;
 
-  /* Typography */
-  --ink: #111827;
-  --ink-secondary: #4B5563;
-  --ink-muted: #6B7280;
+  /* Typography (WCAG AA+ verified on #FFFFFF and #F3F4F6) */
+  --ink: #0F172A;
+  --ink-secondary: #334155;
+  --ink-muted: #525E70;
   --ink-on-accent: #FFFFFF;
   --ink-on-primary: #FFFFFF;
 
   /* Borders & dividers */
-  --border: rgba(17, 24, 39, 0.08);
-  --border-strong: rgba(17, 24, 39, 0.16);
-  --border-subtle: rgba(17, 24, 39, 0.05);
-  --rail-line: rgba(17, 24, 39, 0.10);
+  --border: rgba(15, 23, 42, 0.10);
+  --border-strong: rgba(15, 23, 42, 0.19);
+  --border-subtle: rgba(15, 23, 42, 0.07);
+  --rail-line: rgba(15, 23, 42, 0.12);
 
-  /* Semantic accents */
+  /* Semantic accents (WCAG AA text-safe strong shades) */
   --sage: #10B981;
-  --sage-strong: #059669;
-  --sage-soft: rgba(16, 185, 129, 0.10);
-  --sage-border: rgba(16, 185, 129, 0.28);
+  --sage-strong: #047857;
+  --sage-soft: rgba(16, 185, 129, 0.11);
+  --sage-border: rgba(5, 150, 105, 0.30);
 
-  --amber: #D97706;
-  --amber-soft: rgba(217, 119, 6, 0.10);
-  --amber-border: rgba(217, 119, 6, 0.28);
+  --amber: #B45309;
+  --amber-soft: rgba(217, 119, 6, 0.11);
+  --amber-border: rgba(180, 83, 9, 0.30);
 
-  --slate: #2563EB;
-  --slate-soft: rgba(37, 99, 235, 0.09);
-  --slate-border: rgba(37, 99, 235, 0.24);
+  --slate: #1D4ED8;
+  --slate-soft: rgba(37, 99, 235, 0.10);
+  --slate-border: rgba(29, 78, 216, 0.26);
 
-  --terracotta: #EF4444;
-  --terracotta-strong: #DC2626;
+  --terracotta: #DC2626;
+  --terracotta-strong: #B91C1C;
   --terracotta-soft: rgba(239, 68, 68, 0.09);
   --terracotta-border: rgba(239, 68, 68, 0.26);
 
@@ -91,17 +93,17 @@ html[data-theme='dusk'] {
   --dock-surface: rgba(20, 22, 27, 0.94);
   --inset-well: #101216;
 
-  /* Crisp high-contrast typography */
-  --ink: #F9FAFB;
-  --ink-secondary: #9CA3AF;
-  --ink-muted: #6B7280;
+  /* Crisp high-contrast typography (WCAG AA+ verified on #14161B) */
+  --ink: #F8FAFC;
+  --ink-secondary: #CBD5E1;
+  --ink-muted: #94A3B8;
   --ink-on-accent: #0B0C0F;
-  --ink-on-primary: #111827;
+  --ink-on-primary: #0F172A;
 
   /* Clean hairline borders */
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --border-subtle: rgba(255, 255, 255, 0.05);
+  --border: rgba(255, 255, 255, 0.11);
+  --border-strong: rgba(255, 255, 255, 0.20);
+  --border-subtle: rgba(255, 255, 255, 0.07);
   --rail-line: rgba(255, 255, 255, 0.10);
 
   /* Clear semantic accents in dark mode */
@@ -162,14 +164,14 @@ html[data-theme='monk'] {
   --surface-glass: rgba(11, 12, 15, 0.86);
   --dock-surface: rgba(20, 22, 27, 0.94);
   --inset-well: #101216;
-  --ink: #F9FAFB;
-  --ink-secondary: #9CA3AF;
-  --ink-muted: #6B7280;
+  --ink: #F8FAFC;
+  --ink-secondary: #CBD5E1;
+  --ink-muted: #94A3B8;
   --ink-on-accent: #0B0C0F;
-  --ink-on-primary: #111827;
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --border-subtle: rgba(255, 255, 255, 0.05);
+  --ink-on-primary: #0F172A;
+  --border: rgba(255, 255, 255, 0.11);
+  --border-strong: rgba(255, 255, 255, 0.20);
+  --border-subtle: rgba(255, 255, 255, 0.07);
   --rail-line: rgba(255, 255, 255, 0.10);
   --sage: #34D399;
   --sage-strong: #10B981;

@@ -383,6 +383,33 @@ export function validateHabitsCatalogJson(rawJson: string): CatalogValidationRes
     if (steps) {
       habit.steps = steps;
     }
+    if (typeof obj.icon === 'string' && obj.icon.trim()) {
+      habit.icon = obj.icon.trim();
+    }
+    if (obj.trackingMode === 'check' || obj.trackingMode === 'timer' || obj.trackingMode === 'counter') {
+      habit.trackingMode = obj.trackingMode;
+    } else if (obj.trackingMode === 'timed') {
+      habit.trackingMode = 'timer';
+    }
+    const rawTargetCount = Number(obj.targetCount);
+    if (Number.isFinite(rawTargetCount) && rawTargetCount >= 1 && rawTargetCount <= 999) {
+      habit.targetCount = Math.round(rawTargetCount);
+    }
+    if (typeof obj.targetUnit === 'string' && obj.targetUnit.trim()) {
+      habit.targetUnit = obj.targetUnit.trim().slice(0, 24);
+    }
+    if (Array.isArray(obj.scheduleDays)) {
+      const validDays = Array.from(
+        new Set(
+          obj.scheduleDays
+            .map((d) => Number(d))
+            .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+        )
+      ).sort((a, b) => a - b);
+      if (validDays.length > 0 && validDays.length < 7) {
+        habit.scheduleDays = validDays;
+      }
+    }
 
     habits.push(habit);
   }
