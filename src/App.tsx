@@ -1,5 +1,6 @@
 import { syncPublicProfile } from './services/socialService';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppSidebar } from './components/AppSidebar';
 import { FloatingFocusBar } from './components/FloatingFocusBar';
 import { Navigation, type AppTab } from './components/Navigation';
 import { SlipDialog } from './components/quit/SlipDialog';
@@ -10,7 +11,6 @@ const loadScreen = {
   roadmap: () => import('./components/quit/RoadmapView'),
   sos: () => import('./components/UrgeSosView'),
   focus: () => import('./components/FocusView'),
-  more: () => import('./components/MoreView'),
   progress: () => import('./components/ProgressView'),
   setup: () => import('./components/quit/QuitSetup'),
   wave: () => import('./components/quit/UrgeWave'),
@@ -37,9 +37,6 @@ const ProfileView = lazy(() =>
 );
 const SystemsView = lazy(() =>
   import('./components/SystemsView').then((m) => ({ default: m.SystemsView }))
-);
-const MoreView = lazy(() =>
-  loadScreen.more().then((m) => ({ default: m.MoreView }))
 );
 import { AuthModal } from './components/auth/AuthModal';
 import { Modal } from './components/ui/Modal';
@@ -188,7 +185,6 @@ const VALID_TABS: ReadonlySet<string> = new Set([
   'missions',
   'profile',
   'settings',
-  'more',
 ]);
 
 function resolveRouteFromLocation(): ResolvedRoute {
@@ -234,7 +230,7 @@ function getPathForRoute(route: ResolvedRoute): string {
 }
 
 /** Left to right order of the tabs, so a screen slides in from the side it lives on. */
-const TAB_ORDER: AppTab[] = ['today', 'roadmap', 'sos', 'focus', 'more'];
+const TAB_ORDER: AppTab[] = ['today', 'roadmap', 'sos', 'focus'];
 const tabPlace = (route: ResolvedRoute): number => {
   const i = TAB_ORDER.indexOf(route.tab);
   return i < 0 ? TAB_ORDER.length : i;
@@ -280,7 +276,34 @@ export default function App() {
   const [deepCalOpen, setDeepCalOpen] = useState(false);
   const [eloLedgerOpen, setEloLedgerOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(() =>
+    typeof window !== 'undefined' && window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase() === 'more'
+  );
+  const toggleSidebar = useCallback(() => setSidebarOpen((o) => !o), []);
+  const closeSidebar = useCallback(() => setSidebarOpen(false), []);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+
+  // Ctrl/Cmd+B toggles the sidebar like ChatGPT / VS Code
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b' && !e.shiftKey && !e.altKey) {
+        const target = e.target as HTMLElement | null;
+        if (
+          target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
+        e.preventDefault();
+        setSidebarOpen((o) => !o);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
   const [rewardToast, setRewardToast] = useState<{ key: number; text: string } | null>(null);
   const [celebrationSeq, setCelebrationSeq] = useState(0);
   const triggerCelebration = useCallback(() => setCelebrationSeq((n) => n + 1), []);
@@ -474,7 +497,6 @@ export default function App() {
       missions: 'Missions',
       profile: 'Profile',
       settings: 'Settings',
-      more: 'More',
     };
     const label = route.isIntercept
       ? 'Urge help'
@@ -1441,11 +1463,30 @@ export default function App() {
         elo={Math.round(state.elo)}
         streak={state.streak}
         hasMoreBadge={readyMissions > 0}
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={toggleSidebar}
         onSelectTab={handleSelectTab}
         onOpenEloLedger={openEloLedger}
         onOpenAssistant={openAssistant}
         onSignIn={openAuthModal}
         onRetrySync={retrySync}
+      />
+
+      <AppSidebar
+        open={sidebarOpen}
+        activeTab={route.tab}
+        displayName={state.profileCustomization?.displayName ?? auth.user?.displayName ?? null}
+        avatarUrl={state.profileCustomization?.avatarDataUrl ?? auth.user?.avatarUrl ?? null}
+        role={auth.role}
+        elo={Math.round(state.elo)}
+        streak={state.streak}
+        readyMissions={readyMissions}
+        onClose={closeSidebar}
+        onSelectTab={handleSelectTab}
+        onOpenInterceptor={handleOpenInterceptor}
+        onOpenAssistant={openAssistant}
+        onOpenEloLedger={openEloLedger}
+        onSignIn={openAuthModal}
       />
 
       <CelebrationBurst burstSeq={celebrationSeq} />
@@ -1522,15 +1563,6 @@ export default function App() {
               onPractice={openPractice}
               onNewPlan={openSetup}
               onGoToFocus={() => handleSelectTab('focus')}
-            />
-          )}
-
-          {route.tab === 'more' && (
-            <MoreView
-              readyMissions={readyMissions}
-              onSelectTab={handleSelectTab}
-              onOpenInterceptor={handleOpenInterceptor}
-              onOpenAssistant={openAssistant}
             />
           )}
 

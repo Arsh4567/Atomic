@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { CloudOff, Ellipsis, Loader2, Sparkles, User } from 'lucide-react';
+import { CloudOff, Loader2, PanelLeft, Sparkles, User } from 'lucide-react';
 import type { AuthRole } from '../services/permissions';
 import type { SyncStatus } from '../types';
 import { BrandMark } from './habitVisuals';
@@ -15,8 +15,7 @@ export type AppTab =
   | 'guardrails'
   | 'missions'
   | 'profile'
-  | 'settings'
-  | 'more';
+  | 'settings';
 
 interface NavigationProps {
   activeTab: AppTab;
@@ -27,6 +26,8 @@ interface NavigationProps {
   elo: number;
   streak: number;
   hasMoreBadge: boolean;
+  sidebarOpen: boolean;
+  onToggleSidebar: () => void;
   onSelectTab: (tab: AppTab) => void;
   onOpenEloLedger: () => void;
   onOpenAssistant: () => void;
@@ -41,9 +42,6 @@ const CORE_TABS: { id: AppTab; label: string; iconSrc: string }[] = [
   { id: 'focus', label: 'Focus', iconSrc: '/icons/focus-timer.webp?v=4' },
 ];
 
-/** Screens opened from "More" keep that tab lit, so people know where they are. */
-const MORE_TABS: ReadonlySet<AppTab> = new Set(['more', 'systems', 'voice', 'progress', 'guardrails', 'missions', 'settings']);
-
 export const Navigation = memo(function Navigation({
   activeTab,
   avatarUrl,
@@ -53,6 +51,8 @@ export const Navigation = memo(function Navigation({
   elo,
   streak,
   hasMoreBadge,
+  sidebarOpen,
+  onToggleSidebar,
   onSelectTab,
   onOpenEloLedger,
   onOpenAssistant,
@@ -70,8 +70,7 @@ export const Navigation = memo(function Navigation({
     return () => window.clearTimeout(timer);
   }, [elo]);
 
-  const moreActive = MORE_TABS.has(activeTab);
-  const tabIndex = moreActive ? CORE_TABS.length : CORE_TABS.findIndex((t) => t.id === activeTab);
+  const tabIndex = CORE_TABS.findIndex((t) => t.id === activeTab);
 
   // The marker behind the active tab slides from one tab to the next
   const desktopNavRef = useRef<HTMLElement | null>(null);
@@ -89,9 +88,6 @@ export const Navigation = memo(function Navigation({
     return () => observer.disconnect();
   }, [activeTab]);
   const syncProblem = role === 'member' && (syncStatus === 'offline' || syncStatus === 'error');
-  const moreDot = hasMoreBadge && (
-    <span className="absolute top-0 -right-1 w-2 h-2 rounded-full bg-[var(--sage)]" aria-hidden="true" />
-  );
 
   const desktopTab = (active: boolean) =>
     `nav-tab-btn relative min-h-[38px] px-3.5 rounded-lg text-[13.5px] font-medium inline-flex items-center gap-1.5 transition-ui cursor-pointer whitespace-nowrap ${
@@ -108,15 +104,38 @@ export const Navigation = memo(function Navigation({
         className="app-header sticky top-0 z-30 border-b border-[var(--border)] desktop-header-surface"
         style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
       >
-        <div className="mx-auto w-full max-w-5xl h-14 px-4 sm:px-6 flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => onSelectTab('today')}
-            className="flex items-center gap-2 cursor-pointer min-h-[44px] shrink-0"
-          >
-            <BrandMark size={24} />
-            <span className="text-[15px] font-semibold tracking-[-0.02em] text-[var(--ink)]">EloHabit</span>
-          </button>
+        <div className="mx-auto w-full max-w-5xl h-14 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onToggleSidebar}
+              aria-expanded={sidebarOpen}
+              aria-label={sidebarOpen ? 'Close menu' : 'Open menu'}
+              title="Menu (Ctrl+B)"
+              className={`relative w-9 h-9 rounded-xl flex items-center justify-center border transition-ui active:scale-95 cursor-pointer ${
+                sidebarOpen
+                  ? 'bg-[var(--elevated)] border-[var(--border-strong)] text-[var(--ink)]'
+                  : 'border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--elevated)]'
+              }`}
+            >
+              <PanelLeft className="w-[19px] h-[19px]" strokeWidth={1.8} aria-hidden="true" />
+              {hasMoreBadge && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[var(--sage-strong)] ring-2 ring-[var(--canvas)]"
+                />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onSelectTab('today')}
+              className="flex items-center gap-2 cursor-pointer min-h-[44px] shrink-0"
+            >
+              <BrandMark size={24} />
+              <span className="text-[15px] font-semibold tracking-[-0.02em] text-[var(--ink)]">EloHabit</span>
+            </button>
+          </div>
 
           <nav
             ref={desktopNavRef}
@@ -145,18 +164,6 @@ export const Navigation = memo(function Navigation({
             <button type="button" onClick={onOpenAssistant} className={desktopTab(false)}>
               <Sparkles className="w-4 h-4" strokeWidth={1.8} aria-hidden="true" />
               Coach
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectTab('more')}
-              aria-current={moreActive ? 'page' : undefined}
-              className={desktopTab(moreActive)}
-            >
-              <span className="relative">
-                <Ellipsis className="w-4 h-4" aria-hidden="true" />
-                {moreDot}
-              </span>
-              More
             </button>
           </nav>
 
@@ -234,10 +241,10 @@ export const Navigation = memo(function Navigation({
       </header>
 
       <nav aria-label="Main" className="app-dock md:hidden fixed inset-x-0 bottom-0 z-30 mobile-dock-surface pb-safe">
-        <div className="relative mx-auto max-w-md grid grid-cols-5 pt-1.5">
+        <div className="relative mx-auto max-w-md grid grid-cols-4 pt-1.5">
           <span
             aria-hidden="true"
-            className="nav-pill left-0 top-0 w-1/5 flex justify-center"
+            className="nav-pill left-0 top-0 w-1/4 flex justify-center"
             style={{ transform: `translateX(${Math.max(0, tabIndex) * 100}%)`, opacity: tabIndex < 0 ? 0 : 1 }}
           >
             <span className="w-9 h-[3px] rounded-b-full bg-[var(--sage-strong)]" />
@@ -261,18 +268,6 @@ export const Navigation = memo(function Navigation({
               </button>
             );
           })}
-          <button
-            type="button"
-            onClick={() => onSelectTab('more')}
-            aria-current={moreActive ? 'page' : undefined}
-            className={mobileTab(moreActive)}
-          >
-            <span className="relative w-[26px] h-[26px] flex items-center justify-center">
-              <Ellipsis className="w-6 h-6" aria-hidden="true" />
-              {moreDot}
-            </span>
-            More
-          </button>
         </div>
       </nav>
     </>
