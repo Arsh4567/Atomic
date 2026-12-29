@@ -186,7 +186,7 @@ export const PhysiologicalSighPacer = memo(function PhysiologicalSighPacer({
             aria-label={hapticsEnabled ? 'Disable haptic pulse' : 'Enable haptic pulse'}
             className={`min-h-[36px] px-2.5 rounded-lg border inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
               hapticsEnabled
-                ? 'border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage)]'
+                ? 'border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage-strong)]'
                 : 'border-[var(--border)] bg-[var(--inset-well)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
             }`}
           >
@@ -247,7 +247,7 @@ export const PhysiologicalSighPacer = memo(function PhysiologicalSighPacer({
               onClick={() => setSelectedCycles(c)}
               className={`min-h-[36px] min-w-[36px] px-2.5 rounded-lg border font-medium num transition-colors cursor-pointer ${
                 active
-                  ? 'border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage)]'
+                  ? 'border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage-strong)]'
                   : 'border-[var(--border)] bg-[var(--inset-well)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
               }`}
             >

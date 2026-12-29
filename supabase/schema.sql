@@ -1,5 +1,6 @@
 -- EloHabit v2 — Normalized Supabase Postgres Schema & Storage RLS
--- Safe to re-run (idempotent). No anon access: all user data requires authenticated Google OAuth session.
+-- Safe to re-run (idempotent): run this whole file for a new project AND to upgrade an existing one.
+-- No anon access: all user data requires a signed-in session.
 
 create extension if not exists pgcrypto;
 
@@ -44,10 +45,15 @@ create table if not exists public.profiles (
   xp integer not null default 0 check (xp >= 0),
   coins integer not null default 0 check (coins >= 0),
   level integer not null default 1 check (level >= 1),
-  progression_state jsonb not null default '{"xp":0,"level":1,"coins":0,"claimedMissionIds":[],"unlockedItems":[],"coinLedger":[],"leaderboardOptIn":true}'::jsonb,
+  progression_state jsonb not null default '{"xp":0,"level":1,"coins":0,"claimedMissionIds":[],"unlockedItems":[],"coinLedger":[],"leaderboardOptIn":false}'::jsonb,
   created_at timestamptz not null default timezone('utc', now()),
   updated_at timestamptz not null default timezone('utc', now())
 );
+
+-- Sync revision: goes up on every save so a stale device can detect newer cloud data.
+alter table public.profiles add column if not exists sync_rev bigint not null default 0;
+alter table public.profiles alter column progression_state
+  set default '{"xp":0,"level":1,"coins":0,"claimedMissionIds":[],"unlockedItems":[],"coinLedger":[],"leaderboardOptIn":false}'::jsonb;
 
 drop trigger if exists trg_profiles_updated_at on public.profiles;
 create trigger trg_profiles_updated_at
@@ -432,8 +438,9 @@ drop policy if exists leaderboard_insert_own on public.leaderboard_entries;
 drop policy if exists leaderboard_update_own on public.leaderboard_entries;
 drop policy if exists leaderboard_delete_own on public.leaderboard_entries;
 
+-- The app has no leaderboard screen, so nobody else's row is readable.
 create policy leaderboard_select_auth on public.leaderboard_entries
-  for select to authenticated using (true);
+  for select to authenticated using ((select auth.uid()) = user_id);
 create policy leaderboard_insert_own on public.leaderboard_entries
   for insert to authenticated with check ((select auth.uid()) = user_id);
 create policy leaderboard_update_own on public.leaderboard_entries
@@ -443,9 +450,7 @@ create policy leaderboard_update_own on public.leaderboard_entries
 create policy leaderboard_delete_own on public.leaderboard_entries
   for delete to authenticated using ((select auth.uid()) = user_id);
 
--- EloHabit Social & Profile Studio Upgrade
--- Run this once in Supabase Dashboard -> SQL Editor -> New Query -> Run.
--- Safe to re-run (idempotent). Strictly authenticated-only with Row Level Security (RLS).
+-- 16. Social & Profile Studio (authenticated-only, RLS enforced)
 
 -- 1. Public-Safe Social Profiles (NO email, NO private habits or notes)
 create table if not exists public.public_profiles (
@@ -513,13 +518,100 @@ create index if not exists idx_dm_pair_created
 create index if not exists idx_dm_receiver_unread
   on public.direct_messages (receiver_id, read_at) where read_at is null;
 
+-- Blocks: `blocked_label` keeps a readable name, because a blocked profile is hidden from both sides.
+create table if not exists public.user_blocks (
+  blocker_id uuid not null references auth.users (id) on delete cascade,
+  blocked_id uuid not null references auth.users (id) on delete cascade,
+  blocked_label text not null default 'Member' check (char_length(blocked_label) <= 60),
+  created_at timestamptz not null default timezone('utc', now()),
+  primary key (blocker_id, blocked_id),
+  constraint user_blocks_no_self check (blocker_id <> blocked_id)
+);
+create index if not exists idx_user_blocks_blocked on public.user_blocks (blocked_id);
+
+-- Reports: write-only for users. Review them in the Supabase table editor.
+create table if not exists public.user_reports (
+  id uuid primary key default gen_random_uuid(),
+  reporter_id uuid not null references auth.users (id) on delete cascade,
+  reported_id uuid not null references auth.users (id) on delete cascade,
+  reason text not null check (reason in ('harassment', 'spam', 'impersonation', 'inappropriate', 'other')),
+  details text not null default '' check (char_length(details) <= 500),
+  created_at timestamptz not null default timezone('utc', now()),
+  constraint user_reports_no_self check (reporter_id <> reported_id)
+);
+
+-- Helpers live in `private`, a schema the REST API does not expose.
+create schema if not exists private;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated;
+
+create or replace function private.is_blocked_with(other uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.user_blocks b
+    where (b.blocker_id = (select auth.uid()) and b.blocked_id = other)
+       or (b.blocker_id = other and b.blocked_id = (select auth.uid()))
+  );
+$$;
+revoke all on function private.is_blocked_with(uuid) from public, anon;
+grant execute on function private.is_blocked_with(uuid) to authenticated;
+
+create or replace function private.remove_friendship_on_block()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  delete from public.friendships f
+  where (f.requester_id = new.blocker_id and f.addressee_id = new.blocked_id)
+     or (f.requester_id = new.blocked_id and f.addressee_id = new.blocker_id);
+  return new;
+end;
+$$;
+drop trigger if exists trg_user_blocks_unfriend on public.user_blocks;
+create trigger trg_user_blocks_unfriend
+  after insert on public.user_blocks
+  for each row execute function private.remove_friendship_on_block();
+
+revoke all on public.user_blocks, public.user_reports from anon, authenticated;
+grant select, insert, delete on public.user_blocks to authenticated;
+grant insert (reporter_id, reported_id, reason, details) on public.user_reports to authenticated;
+alter table public.user_blocks enable row level security;
+alter table public.user_reports enable row level security;
+
+drop policy if exists user_blocks_select_own on public.user_blocks;
+drop policy if exists user_blocks_insert_own on public.user_blocks;
+drop policy if exists user_blocks_delete_own on public.user_blocks;
+drop policy if exists user_reports_insert_own on public.user_reports;
+create policy user_blocks_select_own on public.user_blocks
+  for select to authenticated using ((select auth.uid()) = blocker_id);
+create policy user_blocks_insert_own on public.user_blocks
+  for insert to authenticated with check ((select auth.uid()) = blocker_id);
+create policy user_blocks_delete_own on public.user_blocks
+  for delete to authenticated using ((select auth.uid()) = blocker_id);
+create policy user_reports_insert_own on public.user_reports
+  for insert to authenticated with check ((select auth.uid()) = reporter_id);
+
 -- 4. Privileges & Row Level Security
 revoke all on public.public_profiles, public.friendships, public.direct_messages from anon;
-grant select, insert, update, delete on
-  public.public_profiles,
-  public.friendships,
-  public.direct_messages
-to authenticated;
+grant select, insert, update, delete on public.public_profiles to authenticated;
+
+-- Column-level grants: RLS decides WHICH rows can change, these decide WHICH COLUMNS.
+-- Without them a recipient could rewrite a message, or an addressee could swap in a different
+-- requester and forge a friendship.
+revoke all on public.friendships, public.direct_messages from authenticated;
+grant select, delete on public.friendships to authenticated;
+grant insert (requester_id, addressee_id, status) on public.friendships to authenticated;
+grant update (status) on public.friendships to authenticated;
+grant select on public.direct_messages to authenticated;
+grant insert (sender_id, receiver_id, body) on public.direct_messages to authenticated;
+grant update (read_at) on public.direct_messages to authenticated;
 
 alter table public.public_profiles enable row level security;
 alter table public.friendships enable row level security;
@@ -532,7 +624,8 @@ drop policy if exists public_profiles_update_own on public.public_profiles;
 drop policy if exists public_profiles_delete_own on public.public_profiles;
 
 create policy public_profiles_select_auth on public.public_profiles
-  for select to authenticated using (true);
+  for select to authenticated
+  using (user_id = (select auth.uid()) or not private.is_blocked_with(user_id));
 create policy public_profiles_insert_own on public.public_profiles
   for insert to authenticated with check ((select auth.uid()) = user_id);
 create policy public_profiles_update_own on public.public_profiles
@@ -554,7 +647,11 @@ create policy friendships_select_own on public.friendships
 
 create policy friendships_insert_requester on public.friendships
   for insert to authenticated
-  with check ((select auth.uid()) = requester_id and status = 'pending');
+  with check (
+    (select auth.uid()) = requester_id
+    and status = 'pending'
+    and not private.is_blocked_with(addressee_id)
+  );
 
 create policy friendships_update_addressee on public.friendships
   for update to authenticated
@@ -578,6 +675,7 @@ create policy dm_insert_friends on public.direct_messages
   for insert to authenticated
   with check (
     (select auth.uid()) = sender_id
+    and not private.is_blocked_with(receiver_id)
     and exists (
       select 1 from public.friendships f
       where f.status = 'accepted'
@@ -607,3 +705,284 @@ begin
     end;
   end if;
 end $$;
+
+
+-- 17. Size limits on public text (NOT VALID: applies to new writes without failing on old rows)
+do $$
+declare
+  c record;
+begin
+  for c in
+    select * from (values
+      ('public_profiles', 'public_profiles_display_name_len', 'char_length(display_name) between 1 and 40'),
+      ('public_profiles', 'public_profiles_bio_len', 'char_length(bio) <= 90'),
+      ('public_profiles', 'public_profiles_avatar_len', 'avatar_url is null or char_length(avatar_url) <= 65000'),
+      ('public_profiles', 'public_profiles_ids_len', 'char_length(banner_id) <= 60 and char_length(frame_id) <= 60 and char_length(effect_id) <= 60 and char_length(coalesce(top_crest, '''')) <= 60'),
+      ('leaderboard_entries', 'leaderboard_display_name_len', 'char_length(display_name) between 1 and 40')
+    ) as t(tbl, name, expr)
+  loop
+    if not exists (select 1 from pg_constraint where conname = c.name) then
+      execute format('alter table public.%I add constraint %I check (%s) not valid', c.tbl, c.name, c.expr);
+    end if;
+  end loop;
+end
+$$;
+
+-- 18. Plausibility limits on public scores
+-- Habits are self-reported, so the database cannot prove a score. It can stop impossible ones:
+-- public Elo, XP and streak may only rise as fast as an honest user could earn them.
+-- A user's own private numbers are never changed.
+create table if not exists private.score_anchor (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  day date not null,
+  elo integer not null,
+  xp integer not null,
+  streak integer not null
+);
+insert into private.score_anchor (user_id, day, elo, xp, streak)
+select l.user_id, (timezone('utc', now()))::date, l.elo, l.xp, l.streak from public.leaderboard_entries l
+on conflict (user_id) do nothing;
+insert into private.score_anchor (user_id, day, elo, xp, streak)
+select p.id, (timezone('utc', now()))::date, round(p.elo)::int, p.xp, p.streak from public.profiles p
+on conflict (user_id) do nothing;
+
+create or replace function private.limit_public_score()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  a private.score_anchor;
+  today date := (timezone('utc', now()))::date;
+  days integer;
+  has_xp boolean := tg_table_name = 'leaderboard_entries';
+begin
+  select * into a from private.score_anchor where user_id = new.user_id for update;
+  if not found then
+    -- First public score: allow for progress made as a guest, within reason.
+    insert into private.score_anchor values (new.user_id, today, 1300, 3000, 30)
+    on conflict (user_id) do nothing;
+    select * into a from private.score_anchor where user_id = new.user_id for update;
+  end if;
+  days := greatest(1, today - a.day + 1);
+
+  new.elo := greatest(400, least(new.elo, a.elo + 70 * days));
+  new.streak := greatest(0, least(new.streak, a.streak + days));
+  if has_xp then
+    new.xp := greatest(0, least(new.xp, a.xp + 1500 * days));
+    new.level := floor(sqrt(new.xp / 100.0))::int + 1;
+  else
+    new.level := least(new.level, floor(sqrt((a.xp + 1500 * days) / 100.0))::int + 1);
+    new.longest_streak := greatest(new.streak, least(new.longest_streak, a.streak + days + 365));
+  end if;
+
+  -- Move the anchor once a day, using accepted values, so repeated saves cannot ratchet it up.
+  if a.day < today then
+    update private.score_anchor
+    set day = today, elo = new.elo, streak = new.streak,
+        xp = case when has_xp then new.xp else score_anchor.xp end
+    where user_id = new.user_id;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_leaderboard_limit_score on public.leaderboard_entries;
+create trigger trg_leaderboard_limit_score
+  before insert or update on public.leaderboard_entries
+  for each row execute function private.limit_public_score();
+drop trigger if exists trg_public_profiles_limit_score on public.public_profiles;
+create trigger trg_public_profiles_limit_score
+  before insert or update on public.public_profiles
+  for each row execute function private.limit_public_score();
+
+-- 19. Sync: revision bump + one atomic, conflict-checked save
+create or replace function public.bump_sync_rev()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if new.sync_rev = old.sync_rev then
+    new.sync_rev := old.sync_rev + 1;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists trg_profiles_bump_rev on public.profiles;
+create trigger trg_profiles_bump_rev
+  before update on public.profiles
+  for each row execute function public.bump_sync_rev();
+
+-- Saves everything or nothing. If the cloud moved past `p_expected_rev`, nothing is written and
+-- the client gets {"ok":false,"conflict":true}: it then loads, merges and tries again.
+create or replace function public.push_user_state(p_expected_rev bigint, p_payload jsonb)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  uid uuid := (select auth.uid());
+  cur bigint;
+  inserted integer;
+  t record;
+  cols text;
+  sets text;
+begin
+  if uid is null then
+    raise exception 'Not signed in' using errcode = '28000';
+  end if;
+  if pg_column_size(p_payload) > 4000000 then
+    raise exception 'Sync payload too large' using errcode = '54000';
+  end if;
+
+  select sync_rev into cur from public.profiles where id = uid for update;
+  if cur is null then
+    insert into public.profiles (id) values (uid) on conflict (id) do nothing;
+    get diagnostics inserted = row_count;
+    if inserted = 0 then
+      return jsonb_build_object('ok', false, 'conflict', true);
+    end if;
+    cur := 0;
+  elsif cur <> p_expected_rev then
+    return jsonb_build_object('ok', false, 'conflict', true, 'rev', cur);
+  end if;
+
+  update public.profiles p set
+    email = r.email, display_name = r.display_name, avatar_url = r.avatar_url,
+    onboarded = r.onboarded, is_warmup_day = r.is_warmup_day,
+    primary_bottleneck = r.primary_bottleneck, onboarding_source = r.onboarding_source,
+    onboarding_answers = r.onboarding_answers, onboarding_meta = r.onboarding_meta,
+    system_meta = r.system_meta, xp = r.xp, coins = r.coins, level = r.level,
+    progression_state = r.progression_state, elo = r.elo, starting_elo = r.starting_elo,
+    honor = r.honor, streak = r.streak, longest_streak = r.longest_streak, freezes = r.freezes,
+    days_elapsed = r.days_elapsed, daily_target_override = r.daily_target_override,
+    last_active_date = r.last_active_date, circadian_prefs = r.circadian_prefs,
+    inn_mode = r.inn_mode, micro_suck_tracker = r.micro_suck_tracker,
+    sync_rev = cur + 1
+  from jsonb_populate_record(null::public.profiles, p_payload -> 'profile') r
+  where p.id = uid;
+
+  -- Small sets are replaced as a whole when present in the payload
+  for t in
+    select * from (values
+      ('user_habits', 'habit_id,sort_order,custom_friction'),
+      ('custom_catalog_habits', 'habit_id,payload'),
+      ('akrasia_rules', 'rule_id,type,label,value,unit,locked,stricter_direction,created_at,updated_at'),
+      ('akrasia_pending_changes', 'change_id,rule_id,kind,proposed_value,requested_at,effective_at,reason')
+    ) as v(tbl, cols)
+  loop
+    if jsonb_typeof(p_payload -> t.tbl) = 'array' then
+      execute format('delete from public.%I where user_id = $1', t.tbl) using uid;
+      execute format(
+        'insert into public.%1$I (user_id,%2$s) select $1,%2$s from jsonb_populate_recordset(null::public.%1$I, $2)',
+        t.tbl, t.cols
+      ) using uid, p_payload -> t.tbl;
+    end if;
+  end loop;
+
+  -- A reset wipes old logs so they do not come back on the next load
+  if coalesce((p_payload ->> 'reset')::boolean, false) then
+    foreach cols in array array['day_history', 'elo_series', 'daily_logs', 'focus_sessions', 'urge_events', 'slip_logs', 'ship_logs', 'failure_resumes', 'voice_notes'] loop
+      execute format('delete from public.%I where user_id = $1', cols) using uid;
+    end loop;
+  end if;
+
+  -- Logs only receive new or changed rows. Column lists are fixed here, never taken from the client.
+  for t in
+    select * from (values
+      ('daily_logs', 'date_key', 'date_key,completed_deltas,random_challenge_habit_id,random_challenge_bonus_delta,random_challenge_completed,deep_focus_minutes,urges_surfed,urges_total,sacred_morning_done,sacred_evening_done,micro_suck_done,micro_suck_resistance,honest_slips_with_cargo,honest_slips_no_cargo,lock_bypasses,flow_surge_triggered,surge_bonus,morning_completed,priorities,micro_suck_habit_id,available_hours,phone_consume_minutes,shutdown_completed,tomorrow_inbox,closed_at'),
+      ('day_history', 'date_key', 'date_key,outcome,elo_start,elo_end,elo_delta,honor_end,streak_end,freezes_end,k_factor_used,completed_habit_ids,random_challenge_completed_id,freeze_awarded,composite_score,flow_surge_triggered,surge_bonus,micro_suck_bonus,inn_protected'),
+      ('elo_series', 'date_key', 'date_key,elo,label'),
+      ('focus_sessions', 'session_id', 'session_id,completed_at,duration_minutes,intention,status,kind,break_minutes,strict_mode,tab_switches,estimated_tax_minutes,sound_preset,gap_mode,resume_note'),
+      ('urge_events', 'event_id', 'event_id,occurred_at,date_key,target_app,emotion_trigger,intervention_type,wait_seconds,outcome,event_outcome,positive_cargo_action,note'),
+      ('slip_logs', 'slip_id', 'slip_id,date_key,occurred_at,type,positive_cargo,trigger,elo_delta,honor_delta'),
+      ('ship_logs', 'entry_id', 'entry_id,date_key,created_at,summary,category,minutes_logged'),
+      ('failure_resumes', 'entry_id', 'entry_id,date_key,created_at,trigger,loophole,rule_upgrade'),
+      ('voice_notes', 'note_id', 'note_id,created_at,title,transcript,duration_seconds,has_audio,mime_type,storage_path')
+    ) as v(tbl, pk, cols)
+  loop
+    if jsonb_typeof(p_payload -> t.tbl) = 'array' and jsonb_array_length(p_payload -> t.tbl) > 0 then
+      select string_agg(format('%1$I = excluded.%1$I', c), ',') into sets
+      from unnest(string_to_array(t.cols, ',')) c where c <> t.pk;
+      execute format(
+        'insert into public.%1$I (user_id,%2$s) select $1,%2$s from jsonb_populate_recordset(null::public.%1$I, $2) on conflict (user_id,%3$I) do update set %4$s',
+        t.tbl, t.cols, t.pk, sets
+      ) using uid, p_payload -> t.tbl;
+    end if;
+  end loop;
+
+  if jsonb_typeof(p_payload -> 'deleted_voice_note_ids') = 'array' then
+    delete from public.voice_notes v
+    where v.user_id = uid
+      and v.note_id in (select jsonb_array_elements_text(p_payload -> 'deleted_voice_note_ids'));
+  end if;
+
+  if jsonb_typeof(p_payload -> 'leaderboard') = 'object' then
+    insert into public.leaderboard_entries (user_id, display_name, elo, xp, level, streak)
+    select uid, r.display_name, r.elo, r.xp, r.level, r.streak
+    from jsonb_populate_record(null::public.leaderboard_entries, p_payload -> 'leaderboard') r
+    on conflict (user_id) do update set
+      display_name = excluded.display_name, elo = excluded.elo, xp = excluded.xp,
+      level = excluded.level, streak = excluded.streak;
+  else
+    delete from public.leaderboard_entries where user_id = uid;
+  end if;
+
+  return jsonb_build_object('ok', true, 'rev', cur + 1);
+end;
+$$;
+revoke all on function public.push_user_state(bigint, jsonb) from public, anon;
+grant execute on function public.push_user_state(bigint, jsonb) to authenticated;
+
+-- 20. Account deletion (every table above cascades from auth.users)
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if (select auth.uid()) is null then
+    raise exception 'Not signed in' using errcode = '28000';
+  end if;
+  delete from auth.users where id = (select auth.uid());
+end;
+$$;
+revoke all on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;
+
+-- 21. Daily AI allowance per account, shared by every server instance
+create table if not exists private.ai_usage (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  day date not null,
+  calls integer not null default 0,
+  primary key (user_id, day)
+);
+create or replace function public.consume_ai_quota()
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  used integer;
+begin
+  if (select auth.uid()) is null then
+    return false;
+  end if;
+  insert into private.ai_usage as u (user_id, day, calls)
+  values ((select auth.uid()), (timezone('utc', now()))::date, 1)
+  on conflict (user_id, day) do update set calls = u.calls + 1
+  returning u.calls into used;
+  return used <= 80; -- messages per account per day
+end;
+$$;
+revoke all on function public.consume_ai_quota() from public, anon;
+grant execute on function public.consume_ai_quota() to authenticated;
+
+-- Tell the REST API about new functions and columns right away
+notify pgrst, 'reload schema';

@@ -113,7 +113,7 @@ export function Step2_ChronotypeAndClock({
         <div className="pt-4 border-t border-[var(--border-subtle)] space-y-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <p className="text-[16px] font-semibold text-[var(--ink)]">{profile.label}</p>
-            <p className="text-[12px] text-[var(--sage)] num font-medium">
+            <p className="text-[12px] text-[var(--sage-strong)] num font-medium">
               Peak focus · {profile.peakFocusLabel}
             </p>
           </div>

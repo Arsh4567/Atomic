@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { getProfileCustomization } from '../data/profileCosmetics';
 import { COIN_SHOP_ITEMS, getProgression } from '../engine/missionsEngine';
+import { getRankTier } from '../engine/eloEngineV3';
 import type { CircadianPhaseInfo } from '../hooks/useCircadianTheme';
 import type { AuthRole } from '../services/permissions';
 import { fetchFriendBundle, type FriendBundle } from '../services/socialService';
@@ -26,7 +27,6 @@ import { ProfileStudioModal } from './profile/ProfileStudioModal';
 interface ProfileViewProps {
   state: UserState;
   displayedHonor: number;
-  isPreviewingHonor: boolean;
   phaseInfo: CircadianPhaseInfo;
   user?: SupabaseUserSummary | null;
   role?: AuthRole;
@@ -43,13 +43,6 @@ interface ProfileViewProps {
   ) => { ok: boolean; error?: string };
 }
 
-function getRankTitle(elo: number): string {
-  if (elo >= 1600) return 'Master';
-  if (elo >= 1300) return 'Sharp';
-  if (elo >= 1050) return 'Steady';
-  return 'Rising';
-}
-
 export const ProfileView = memo(function ProfileView({
   state,
   displayedHonor,
@@ -63,11 +56,11 @@ export const ProfileView = memo(function ProfileView({
   onUnlockCosmetic,
 }: ProfileViewProps) {
   const roundedElo = Math.round(state.elo);
-  const rankTitle = getRankTitle(roundedElo);
+  const rankTitle = getRankTier(roundedElo).title;
   const prog = getProgression(state);
   const custom = useMemo(
-    () => getProfileCustomization(state, user?.displayName, user?.avatarUrl),
-    [state, user?.displayName, user?.avatarUrl]
+    () => getProfileCustomization(state, user?.givenName, user?.avatarUrl),
+    [state, user?.givenName, user?.avatarUrl]
   );
 
   const [copiedRank, setCopiedRank] = useState(false);
@@ -187,7 +180,7 @@ export const ProfileView = memo(function ProfileView({
         statusLine={
           role === 'member' ? (
             <>
-              <Cloud className="w-3.5 h-3.5 text-[var(--sage)]" />
+              <Cloud className="w-3.5 h-3.5 text-[var(--sage-strong)]" />
               <span>{syncStatus === 'synced' ? 'Synced to cloud' : 'Cloud account'}</span>
             </>
           ) : (
@@ -238,7 +231,7 @@ export const ProfileView = memo(function ProfileView({
                 Friends & Messages
               </p>
               {friendBundle.incoming.length > 0 && (
-                <span className="px-2 py-0.5 rounded-full bg-[var(--sage)] text-[var(--ink-on-accent)] text-[10.5px] font-bold">
+                <span className="px-2 py-0.5 rounded-full bg-[var(--sage-strong)] text-[var(--ink-on-accent)] text-[10.5px] font-bold">
                   {friendBundle.incoming.length} new request
                 </span>
               )}
@@ -363,7 +356,7 @@ export const ProfileView = memo(function ProfileView({
                 title={day.date}
                 className={`h-9 rounded-xl border flex items-center justify-center text-[11.5px] font-medium num transition-ui ${
                   day.status === 'done'
-                    ? 'bg-[var(--sage)] border-[var(--sage-strong)] text-[var(--ink-on-accent)] font-semibold'
+                    ? 'bg-[var(--sage-strong)] border-[var(--sage-strong)] text-[var(--ink-on-accent)] font-semibold'
                     : day.status === 'missed'
                     ? 'bg-[var(--terracotta-soft)] border-[var(--terracotta-border)] text-[var(--terracotta)]'
                     : 'bg-[var(--inset-well)] border-[var(--border-subtle)] text-[var(--ink-muted)]'
@@ -379,7 +372,7 @@ export const ProfileView = memo(function ProfileView({
       {/* Current Focus & Manage Habits */}
       <section className="calm-card rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3 min-w-0">
-          <Target className="w-5 h-5 text-[var(--sage)] shrink-0 mt-0.5" />
+          <Target className="w-5 h-5 text-[var(--sage-strong)] shrink-0 mt-0.5" />
           <div className="min-w-0">
             <p className="text-[12px] font-medium text-[var(--ink-muted)]">Your current goal</p>
             <p className="text-[14.5px] font-semibold text-[var(--ink)] mt-0.5">

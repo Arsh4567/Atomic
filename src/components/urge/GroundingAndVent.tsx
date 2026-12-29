@@ -123,7 +123,7 @@ export const GroundingAndVent = memo(function GroundingAndVent({
                     aria-hidden="true"
                     className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
                       done
-                        ? 'bg-[var(--sage)] border-[var(--sage)] text-[var(--ink-on-accent)]'
+                        ? 'bg-[var(--sage-strong)] border-[var(--sage)] text-[var(--ink-on-accent)]'
                         : 'border-[var(--border-strong)]'
                     }`}
                   >

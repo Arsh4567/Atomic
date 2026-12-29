@@ -1,12 +1,15 @@
 {
   "id": "/",
-  "name": "EloHabit: Daily Habits & Focus",
+  "name": "EloHabit: Quit Bad Habits",
   "short_name": "EloHabit",
-  "description": "Build daily habits with fair Elo ratings, beat bad-habit urges, and study with a calm focus timer.",
+  "description": "A step-by-step roadmap to quit a habit, help when an urge hits, daily habits and a study timer.",
   "start_url": "/today",
   "scope": "/",
   "display": "standalone",
-  "display_override": ["standalone", "minimal-ui"],
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "background_color": "#F8F9FA",
   "theme_color": "#F8F9FA",
   "orientation": "portrait-primary",
@@ -14,9 +17,10 @@
     "client_mode": "navigate-existing"
   },
   "categories": [
-    "productivity",
+    "health",
+    "lifestyle",
     "education",
-    "lifestyle"
+    "productivity"
   ],
   "icons": [
     {
@@ -46,13 +50,26 @@
   ],
   "shortcuts": [
     {
-      "name": "Rewire (Break Bad Habits)",
-      "short_name": "Rewire",
-      "description": "Open Rewire to break a bad-habit urge right now",
-      "url": "/rewire",
+      "name": "I feel an urge",
+      "short_name": "Urge help",
+      "description": "Ride out an urge right now",
+      "url": "/sos",
       "icons": [
         {
           "src": "/icons/shortcuts/urge-sos.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "My roadmap",
+      "short_name": "Roadmap",
+      "description": "See your next step and light today's lamp",
+      "url": "/roadmap",
+      "icons": [
+        {
+          "src": "/icons/shortcuts/roadmap.png",
           "sizes": "192x192",
           "type": "image/png"
         }
@@ -79,19 +96,6 @@
       "icons": [
         {
           "src": "/icons/shortcuts/today.png",
-          "sizes": "192x192",
-          "type": "image/png"
-        }
-      ]
-    },
-    {
-      "name": "Profile & Friends",
-      "short_name": "Profile",
-      "description": "Customize your profile and message friends",
-      "url": "/profile",
-      "icons": [
-        {
-          "src": "/icons/shortcuts/profile.png",
           "sizes": "192x192",
           "type": "image/png"
         }

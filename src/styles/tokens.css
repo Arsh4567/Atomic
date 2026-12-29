@@ -23,7 +23,7 @@ html[data-theme='daylight'] {
   /* Typography (WCAG AA+ verified on #FFFFFF and #F3F4F6) */
   --ink: #0F172A;
   --ink-secondary: #334155;
-  --ink-muted: #525E70;
+  --ink-muted: #4B5668;
   --ink-on-accent: #FFFFFF;
   --ink-on-primary: #FFFFFF;
 
@@ -39,7 +39,7 @@ html[data-theme='daylight'] {
   --sage-soft: rgba(16, 185, 129, 0.11);
   --sage-border: rgba(5, 150, 105, 0.30);
 
-  --amber: #B45309;
+  --amber: #9A4507;
   --amber-soft: rgba(217, 119, 6, 0.11);
   --amber-border: rgba(180, 83, 9, 0.30);
 
@@ -47,8 +47,8 @@ html[data-theme='daylight'] {
   --slate-soft: rgba(37, 99, 235, 0.10);
   --slate-border: rgba(29, 78, 216, 0.26);
 
-  --terracotta: #DC2626;
-  --terracotta-strong: #B91C1C;
+  --terracotta: #C01C1C;
+  --terracotta-strong: #A31515;
   --terracotta-soft: rgba(239, 68, 68, 0.09);
   --terracotta-border: rgba(239, 68, 68, 0.26);
 
@@ -80,7 +80,8 @@ html[data-theme='daylight'] {
   --grain-opacity: 0;
 }
 
-html[data-theme='dusk'] {
+html[data-theme='dusk'],
+.always-dark {
   color-scheme: dark;
 
   /* Crisp Linear charcoal surfaces */

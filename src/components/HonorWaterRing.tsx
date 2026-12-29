@@ -21,7 +21,7 @@ export function getHonorBand(score: number): HonorBandMeta {
       endColor: 'var(--slate)',
       backColor: 'var(--sage-border)',
       trackGlow: 'var(--sage)',
-      pillClasses: 'border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage)]',
+      pillClasses: 'border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage-strong)]',
     };
   }
   if (s >= 80) {

@@ -4,16 +4,12 @@ import { getHonorBand, HonorWaterRing } from './HonorWaterRing';
 
 interface HonorScoreViewProps {
   score: number;
-  isPreviewing: boolean;
   onBack: () => void;
-  onResetPreview: () => void;
 }
 
 export const HonorScoreView = memo(function HonorScoreView({
   score,
-  isPreviewing,
   onBack,
-  onResetPreview,
 }: HonorScoreViewProps) {
   const band = getHonorBand(score);
 
@@ -37,20 +33,10 @@ export const HonorScoreView = memo(function HonorScoreView({
           </div>
 
           <h1 className="text-[15px] font-semibold tracking-tight text-[var(--ink)] whitespace-nowrap text-center">
-            Honor Score
+            Consistency
           </h1>
 
-          <div className="w-24 flex justify-end shrink-0">
-            {isPreviewing && (
-              <button
-                type="button"
-                onClick={onResetPreview}
-                className="min-h-[34px] px-2.5 py-1 rounded-full border border-[var(--amber-border)] bg-[var(--amber-soft)] text-[11px] font-medium text-[var(--amber)] active:scale-[0.97] transition-ui cursor-pointer whitespace-nowrap"
-              >
-                Reset
-              </button>
-            )}
-          </div>
+          <div className="w-24 shrink-0" />
         </div>
       </header>
 
@@ -75,32 +61,32 @@ export const HonorScoreView = memo(function HonorScoreView({
 
         <section className="obsidian-card rounded-2xl p-5 sm:p-6 space-y-5">
           <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
-            Honor tracks reliability using an exponential moving average (EMA). Consistent habits, deep focus, and surfed urges pull Honor gently upward toward 100, while lock bypasses lower it immediately (floor 10).
+            This shows how steady you have been lately. Recent days count the most, so one bad day fades quickly. The higher it is, the faster your Elo grows.
           </p>
 
           <ul className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)]">
             <li className="py-3 flex items-center justify-between gap-4 text-[13px]">
-              <span className="text-[var(--ink)]">Steady day (habits, focus, urges)</span>
-              <span className="num px-2.5 py-0.5 rounded-full border border-[var(--sage-border)] bg-[var(--sage-soft)] text-[12px] font-semibold text-[var(--sage)] shrink-0">
-                EMA ↑
+              <span className="text-[var(--ink)]">A day with your habits done</span>
+              <span className="num px-2.5 py-0.5 rounded-full border border-[var(--sage-border)] bg-[var(--sage-soft)] text-[12px] font-semibold text-[var(--sage-strong)] shrink-0">
+                Goes up
               </span>
             </li>
             <li className="py-3 flex items-center justify-between gap-4 text-[13px]">
-              <span className="text-[var(--ink)]">Inn Mode rest or Save Shield used</span>
+              <span className="text-[var(--ink)]">Time off, or a streak shield used</span>
               <span className="num px-2.5 py-0.5 rounded-full border border-[var(--slate-border)] bg-[var(--slate-soft)] text-[12px] font-semibold text-[var(--slate)] shrink-0">
-                0
+                No change
               </span>
             </li>
             <li className="py-3 flex items-center justify-between gap-4 text-[13px]">
-              <span className="text-[var(--ink)]">Honest slip with Positive Cargo</span>
+              <span className="text-[var(--ink)]">A slip you logged honestly</span>
               <span className="num px-2.5 py-0.5 rounded-full border border-[var(--amber-border)] bg-[var(--amber-soft)] text-[12px] font-semibold text-[var(--amber)] shrink-0">
-                0 (-1.5 Elo)
+                No change
               </span>
             </li>
             <li className="pt-3 flex items-center justify-between gap-4 text-[13px]">
-              <span className="text-[var(--ink)]">Lock bypass / strict focus quit</span>
+              <span className="text-[var(--ink)]">Skipping a pause or quitting strict focus</span>
               <span className="num px-2.5 py-0.5 rounded-full border border-[var(--terracotta-border)] bg-[var(--terracotta-soft)] text-[12px] font-semibold text-[var(--terracotta)] shrink-0">
-                -4 (-5 Elo)
+                −4
               </span>
             </li>
           </ul>

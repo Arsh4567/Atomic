@@ -2,12 +2,29 @@ import { syncPublicProfile } from './services/socialService';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FloatingFocusBar } from './components/FloatingFocusBar';
 import { Navigation, type AppTab } from './components/Navigation';
+import { SlipDialog } from './components/quit/SlipDialog';
 import { TodayView } from './components/TodayView';
+
+/** One place for the code of every screen, so it can be fetched before someone taps on it. */
+const loadScreen = {
+  roadmap: () => import('./components/quit/RoadmapView'),
+  sos: () => import('./components/UrgeSosView'),
+  focus: () => import('./components/FocusView'),
+  more: () => import('./components/MoreView'),
+  progress: () => import('./components/ProgressView'),
+  setup: () => import('./components/quit/QuitSetup'),
+  wave: () => import('./components/quit/UrgeWave'),
+};
+const RoadmapView = lazy(() => loadScreen.roadmap().then((m) => ({ default: m.RoadmapView })));
+const QuitSetup = lazy(() => loadScreen.setup().then((m) => ({ default: m.QuitSetup })));
+const UrgeWave = lazy(() => loadScreen.wave().then((m) => ({ default: m.UrgeWave })));
+const MorningMoment = lazy(() => import('./components/quit/MorningMoment').then((m) => ({ default: m.MorningMoment })));
+const FirstRun = lazy(() => import('./components/quit/FirstRun').then((m) => ({ default: m.FirstRun })));
 const AiAssistantDrawer = lazy(() =>
   import('./components/AiAssistantDrawer').then((m) => ({ default: m.AiAssistantDrawer }))
 );
 const FocusView = lazy(() =>
-  import('./components/FocusView').then((m) => ({ default: m.FocusView }))
+  loadScreen.focus().then((m) => ({ default: m.FocusView }))
 );
 const GuardrailsView = lazy(() =>
   import('./components/GuardrailsView').then((m) => ({ default: m.GuardrailsView }))
@@ -21,12 +38,16 @@ const ProfileView = lazy(() =>
 const SystemsView = lazy(() =>
   import('./components/SystemsView').then((m) => ({ default: m.SystemsView }))
 );
+const MoreView = lazy(() =>
+  loadScreen.more().then((m) => ({ default: m.MoreView }))
+);
 import { AuthModal } from './components/auth/AuthModal';
+import { Modal } from './components/ui/Modal';
 import { CelebrationBurst } from './components/ui/CelebrationBurst';
 import { ViewErrorBoundary } from './components/ui/ViewErrorBoundary';
 
-const AuthLandingView = lazy(() =>
-  import('./components/AuthLandingView').then((m) => ({ default: m.AuthLandingView }))
+const LandingView = lazy(() =>
+  import('./components/landing/LandingView').then((m) => ({ default: m.LandingView }))
 );
 const DeepCalibrationModal = lazy(() =>
   import('./components/onboarding/DeepCalibrationModal').then((m) => ({
@@ -46,13 +67,13 @@ const OnboardingView = lazy(() =>
   import('./components/OnboardingView').then((m) => ({ default: m.OnboardingView }))
 );
 const ProgressView = lazy(() =>
-  import('./components/ProgressView').then((m) => ({ default: m.ProgressView }))
+  loadScreen.progress().then((m) => ({ default: m.ProgressView }))
 );
 const SettingsView = lazy(() =>
   import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
 );
 const UrgeSosView = lazy(() =>
-  import('./components/UrgeSosView').then((m) => ({ default: m.UrgeSosView }))
+  loadScreen.sos().then((m) => ({ default: m.UrgeSosView }))
 );
 const VoiceJournalView = lazy(() =>
   import('./components/VoiceJournalView').then((m) => ({ default: m.VoiceJournalView }))
@@ -63,17 +84,16 @@ function ViewFallback() {
     <div
       role="status"
       aria-live="polite"
+      data-screen-loading=""
       className="py-16 flex items-center justify-center text-[13px] text-[var(--ink-muted)]"
     >
       Loading…
     </div>
   );
 }
-import { DEFAULT_HABITS_CATALOG } from './data/habitsCatalog';
 import {
   addAssignedHabit,
   createAutostartDemoState,
-  createFreshState,
   formatDateKey,
   MAX_ACTIVE_HABITS,
   recordMicroSuckResistance,
@@ -82,8 +102,8 @@ import {
   STARTING_FREEZES,
   STARTING_HONOR,
 } from './engine/eloEngine';
+import { applyMatureAkrasiaChanges, getRuleStatuses } from './engine/akrasiaEngine';
 import {
-  applyUnifiedDailyRollover,
   awardFocusEloV3,
   awardUrgeEloV3,
   catchUpMissedDaysV3,
@@ -91,6 +111,7 @@ import {
   getScheduledHabitsForToday,
   levelUpHabitV3,
   removeAssignedHabitV3,
+  replaceAssignedHabits,
   reorderAssignedHabit,
   swapAssignedHabitV3,
   undoHabitV3,
@@ -101,31 +122,27 @@ import {
   awardSessionRewards,
   awardUrgeSurfedRewards,
   claimMissionReward,
-  getProgression,
+  countClaimableMissions,
   purchaseCoinShopItem,
   purchaseProfileCosmetic,
 } from './engine/missionsEngine';
 import { useAuth } from './hooks/useAuth';
+import { useCloudSync } from './hooks/useCloudSync';
 import { useCircadianTheme } from './hooks/useCircadianTheme';
 import { useFocusTimer } from './hooks/useFocusTimer';
+import { useQuitPlan } from './hooks/useQuitPlan';
 import { applyFocusSessionToState, updateFocusResumeNote } from './services/focusService';
 import { canAccess, GUEST_MAX_ACTIVE_HABITS, GUEST_MAX_WRITTEN_NOTES } from './services/permissions';
-import { checkAndFireSmartReminders, ensureServiceWorker, updateAppIconBadge } from './services/reminders';
+import { checkAndFireSmartReminders, ensureServiceWorker, shareReminderStatus, updateAppIconBadge } from './services/reminders';
 import { addFailureResumeEntry } from './services/ritualService';
-import { clearUserState, loadUserState, saveUserState } from './services/storage';
-import {
-  clearSyncCache,
-  deleteVoiceAudioFromSupabase,
-  loadStateFromSupabase,
-  pushStateToSupabase,
-} from './services/supabaseSync';
+import { loadUserState, saveUserState } from './services/storage';
+import { deleteAccount, deleteVoiceAudioFromSupabase } from './services/supabaseSync';
 import {
   appendUrgeEvent,
   createUrgeEvent,
   loadUrgeEvents,
   toLegacyUrgeLogEntry,
 } from './services/urgeService';
-import { clearAllVoiceBlobs } from './services/voiceDb';
 import type {
   AkrasiaState,
   CircadianPreferences,
@@ -133,12 +150,13 @@ import type {
   Habit,
   ProfileCustomization,
   InnModeState,
+  QuitPlan,
+  QuitTargetId,
   LimbicFriction,
   OnboardingAnswers,
   OnboardingMeta,
   OnboardingResult,
   SlipEventType,
-  SyncStatus,
   SystemMeta,
   UrgeEventOutcome,
   UrgeEventRecord,
@@ -146,7 +164,10 @@ import type {
   UserState,
   VoiceNoteMeta,
 } from './types';
+import { isQuitTargetId } from './data/quitTargets';
+import { getActiveQuitPlan, startQuitPlan } from './engine/quitEngine';
 import { hapticAllCleared, hapticHabitToggle } from './utils/haptics';
+import { changeScreen } from './utils/screenTransition';
 
 interface ResolvedRoute {
   tab: AppTab;
@@ -157,6 +178,7 @@ interface ResolvedRoute {
 
 const VALID_TABS: ReadonlySet<string> = new Set([
   'today',
+  'roadmap',
   'systems',
   'focus',
   'sos',
@@ -166,6 +188,7 @@ const VALID_TABS: ReadonlySet<string> = new Set([
   'missions',
   'profile',
   'settings',
+  'more',
 ]);
 
 function resolveRouteFromLocation(): ResolvedRoute {
@@ -180,6 +203,11 @@ function resolveRouteFromLocation(): ResolvedRoute {
   if (segment === 'welcome' || segment === 'landing' || params.get('landing') === '1') {
     return { tab: 'today', isHonor: false, isIntercept: false, isWelcome: true };
   }
+  return parseRoute(segment);
+}
+
+function parseRoute(path: string): ResolvedRoute {
+  const segment = path.replace(/^\/+/, '').split('/')[0].toLowerCase();
   if (segment === 'intercept') {
     return { tab: 'sos', isHonor: false, isIntercept: true };
   }
@@ -188,6 +216,9 @@ function resolveRouteFromLocation(): ResolvedRoute {
   }
   if (segment === 'rewire' || segment === 'urge' || segment === 'urge-sos') {
     return { tab: 'sos', isHonor: false, isIntercept: false };
+  }
+  if (segment === 'quit' || segment === 'road') {
+    return { tab: 'roadmap', isHonor: false, isIntercept: false };
   }
   if (VALID_TABS.has(segment)) {
     return { tab: segment as AppTab, isHonor: false, isIntercept: false };
@@ -200,6 +231,32 @@ function getPathForRoute(route: ResolvedRoute): string {
   if (route.isIntercept) return '/intercept';
   if (route.isHonor) return '/honor';
   return route.tab === 'today' ? '/' : `/${route.tab}`;
+}
+
+/** Left to right order of the tabs, so a screen slides in from the side it lives on. */
+const TAB_ORDER: AppTab[] = ['today', 'roadmap', 'sos', 'focus', 'more'];
+const tabPlace = (route: ResolvedRoute): number => {
+  const i = TAB_ORDER.indexOf(route.tab);
+  return i < 0 ? TAB_ORDER.length : i;
+};
+
+/** What the visitor picked on the landing page. Kept through a Google sign-in, which reloads the page. */
+const PICK_KEY = 'elohabit.quitTarget';
+function readPickedTarget(): QuitTargetId | null {
+  try {
+    const raw = window.sessionStorage.getItem(PICK_KEY);
+    return isQuitTargetId(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+function savePickedTarget(target: QuitTargetId | null): void {
+  try {
+    if (target) window.sessionStorage.setItem(PICK_KEY, target);
+    else window.sessionStorage.removeItem(PICK_KEY);
+  } catch {
+    // Private mode without storage: the person simply picks again
+  }
 }
 
 function getInitialState(): UserState {
@@ -219,15 +276,12 @@ export default function App() {
   const [state, setState] = useState<UserState>(getInitialState);
   const [route, setRoute] = useState<ResolvedRoute>(resolveRouteFromLocation);
   const [sosInitialTrigger, setSosInitialTrigger] = useState<string>('');
-  const [previewHonor, setPreviewHonor] = useState<number | null>(null);
   const [isRecalibrating, setIsRecalibrating] = useState(false);
   const [deepCalOpen, setDeepCalOpen] = useState(false);
   const [eloLedgerOpen, setEloLedgerOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [rewardToast, setRewardToast] = useState<{ key: number; text: string } | null>(null);
-  const [syncStatus, setSyncStatus] = useState<SyncStatus>('guest');
-  const [syncError, setSyncError] = useState<string | null>(null);
   const [celebrationSeq, setCelebrationSeq] = useState(0);
   const triggerCelebration = useCallback(() => setCelebrationSeq((n) => n + 1), []);
   const [allClearedToast, setAllClearedToast] = useState<{ key: number } | null>(null);
@@ -244,7 +298,10 @@ export default function App() {
       const scheduled = getScheduledHabitsForToday(state);
       const pendingCount = scheduled.filter((h) => !doneToday.has(h.id)).length;
       void updateAppIconBadge(pendingCount);
-      void checkAndFireSmartReminders(pendingCount, state.streak, state.today.date);
+      const plan = getActiveQuitPlan(state.quitPlans);
+      const roadOpen = Boolean(plan && plan.startDate <= state.today.date && !plan.days[state.today.date]);
+      void shareReminderStatus(pendingCount, state.today.date, roadOpen);
+      void checkAndFireSmartReminders(pendingCount, state.streak, state.today.date, new Date(), roadOpen);
     };
     runCheck();
     const timer = window.setInterval(runCheck, 60_000);
@@ -253,10 +310,10 @@ export default function App() {
 
   const toastTimerRef = useRef<number | null>(null);
   const rewardTimerRef = useRef<number | null>(null);
-  const syncTimerRef = useRef<number | null>(null);
-  const hydratedUserIdRef = useRef<string | null>(null);
   const stateRef = useRef<UserState>(state);
   stateRef.current = state;
+  const cloud = useCloudSync(auth.user, state, stateRef, setState);
+  const [signOutPrompt, setSignOutPrompt] = useState(false);
 
   const isAutostart =
     typeof window !== 'undefined' &&
@@ -266,6 +323,12 @@ export default function App() {
   useEffect(() => {
     const checkDateRollover = () => {
       const currentKey = formatDateKey();
+      // Rule changes that have waited their 7 days take effect on their own
+      setState((prev) => {
+        if (!prev.akrasia?.pendingQueue.length) return prev;
+        const matured = applyMatureAkrasiaChanges(prev.akrasia).state;
+        return matured === prev.akrasia ? prev : { ...prev, akrasia: matured };
+      });
       if (stateRef.current.today.date !== currentKey) {
         setState((prev) => {
           if (prev.today.date === currentKey) return prev;
@@ -273,6 +336,7 @@ export default function App() {
         });
       }
     };
+    checkDateRollover();
     const intervalId = window.setInterval(checkDateRollover, 60_000);
     const onVisible = () => {
       if (document.visibilityState === 'visible') checkDateRollover();
@@ -286,67 +350,32 @@ export default function App() {
 
   const phaseInfo = useCircadianTheme(state.circadian, state.simulatedHour, state.today.date);
   const isMonkActive = phaseInfo.resolvedTheme === 'monk';
-  const progression = useMemo(() => getProgression(state.progression ? state : { ...state, progression: undefined }), [state.progression]);
 
-  // Hydrate authenticated user state from Supabase once per signed-in user id.
-  // First-time Google logins migrate local state cleanly to Supabase.
-  useEffect(() => {
-    const u = auth.user;
-    if (!u) {
-      hydratedUserIdRef.current = null;
-      if (syncTimerRef.current !== null) {
-        window.clearTimeout(syncTimerRef.current);
-        syncTimerRef.current = null;
-      }
-      setSyncStatus('guest');
-      setSyncError(null);
+  const triggerRewardToast = useCallback((text: string) => {
+    if (rewardTimerRef.current !== null) window.clearTimeout(rewardTimerRef.current);
+    setRewardToast({ key: Date.now(), text });
+    rewardTimerRef.current = window.setTimeout(() => {
+      setRewardToast(null);
+      rewardTimerRef.current = null;
+    }, 3000);
+  }, []);
+
+  const routeRef = useRef(route);
+  const showRoute = useCallback((next: ResolvedRoute) => {
+    const from = routeRef.current;
+    routeRef.current = next;
+    if (getPathForRoute(from) === getPathForRoute(next)) {
+      setRoute(next);
       return;
     }
-
-    if (hydratedUserIdRef.current === u.id) return;
-    let cancelled = false;
-    setSyncStatus('syncing');
-    setSyncError(null);
-
-    void (async () => {
-      const today = formatDateKey();
-      const loaded = await loadStateFromSupabase(u.id, today);
-      if (cancelled) return;
-      if (loaded.error) {
-        const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-        setSyncStatus(offline ? 'offline' : 'error');
-        setSyncError(loaded.error);
-        return;
-      }
-      if (loaded.state) {
-        stateRef.current = loaded.state;
-        setState(loaded.state);
-        hydratedUserIdRef.current = u.id;
-        setSyncStatus('synced');
-        setSyncError(null);
-      } else {
-        // Brand-new Supabase account: upload current local progress cleanly
-        const push = await pushStateToSupabase(u, stateRef.current, true);
-        if (cancelled) return;
-        hydratedUserIdRef.current = u.id;
-        if (push.ok) {
-          setSyncStatus('synced');
-          setSyncError(null);
-        } else {
-          const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-          setSyncStatus(offline ? 'offline' : 'error');
-          setSyncError(push.error);
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [auth.user]);
+    changeScreen(() => {
+      setRoute(next);
+      window.scrollTo(0, 0);
+    }, tabPlace(next) >= tabPlace(from) ? 1 : -1);
+  }, []);
 
   const navigate = useCallback((next: ResolvedRoute, replace = false) => {
-    setRoute(next);
+    showRoute(next);
     if (typeof window === 'undefined') return;
     const targetPath = getPathForRoute(next);
     const currentPath = window.location.pathname;
@@ -358,19 +387,62 @@ export default function App() {
         window.history.pushState(null, '', nextUrl);
       }
     }
-  }, []);
+  }, [showRoute]);
+
+  // Tapping a notification changes the screen without reloading, so a running timer survives
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const onMessage = (e: MessageEvent) => {
+      if (e.data?.type !== 'open-path' || typeof e.data.path !== 'string') return;
+      navigate(parseRoute(e.data.path));
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, [navigate]);
 
   useEffect(() => {
-    const onLocationChange = () => {
-      setRoute(resolveRouteFromLocation());
-    };
+    const onLocationChange = () => showRoute(resolveRouteFromLocation());
     window.addEventListener('popstate', onLocationChange);
     window.addEventListener('hashchange', onLocationChange);
     return () => {
       window.removeEventListener('popstate', onLocationChange);
       window.removeEventListener('hashchange', onLocationChange);
     };
+  }, [showRoute]);
+
+  // Fetch the main screens in a quiet moment, so the first tap on a tab does not wait
+  useEffect(() => {
+    const load = () => Object.values(loadScreen).forEach((fn) => void fn().catch(() => undefined));
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(load, { timeout: 4000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(load, 1800);
+    return () => window.clearTimeout(id);
   }, []);
+
+  const quit = useQuitPlan(state, stateRef, setState, triggerRewardToast);
+  const [wave, setWave] = useState<'real' | 'practice' | null>(null);
+  const [slipOpen, setSlipOpen] = useState(false);
+  const [skippedSetup, setSkippedSetup] = useState(false);
+  const [pickedTarget, setPickedTarget] = useState<QuitTargetId | null>(readPickedTarget);
+  /** Setup on top of the app. `target` is what was tapped, if anything */
+  const [setup, setSetup] = useState<{ target: QuitTargetId | null } | null>(null);
+  const openSetup = useCallback((target: QuitTargetId | null) => setSetup({ target }), []);
+  const openWave = useCallback(() => setWave('real'), []);
+  const openPractice = useCallback(() => setWave('practice'), []);
+
+  const openEloLedger = useCallback(() => setEloLedgerOpen(true), []);
+  const openAssistant = useCallback(() => setAssistantOpen(true), []);
+  const { syncNow } = cloud;
+  const retrySync = useCallback(() => void syncNow(), [syncNow]);
+  const readyMissions = useMemo(() => countClaimableMissions(state), [state]);
+  const ruleNow = new Date();
+  const ruleStatuses = getRuleStatuses(state.akrasia, {
+    hour: ruleNow.getHours() + ruleNow.getMinutes() / 60,
+    focusMinutesToday: state.today.deepFocusMinutes ?? 0,
+    wakeHour: Number(state.circadian.wakeTime.split(':')[0]) || 5,
+  });
 
   // Memoized O(1) lookup map so habit rows never scan the catalog array inside .map() loops
   const habitMap = useMemo(() => {
@@ -381,48 +453,10 @@ export default function App() {
     return map;
   }, [state.catalog]);
 
-  // Persist compact user state locally outside render, and debounce Supabase sync for members
-  useEffect(() => {
-    saveUserState(state);
-    const u = auth.user;
-    if (!u || auth.role !== 'member' || hydratedUserIdRef.current !== u.id) return;
-
-    if (syncTimerRef.current !== null) {
-      window.clearTimeout(syncTimerRef.current);
-    }
-    syncTimerRef.current = window.setTimeout(() => {
-      syncTimerRef.current = null;
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        setSyncStatus('offline');
-        setSyncError('Offline — changes are saved locally and will sync when back online.');
-        return;
-      }
-      setSyncStatus('syncing');
-      void pushStateToSupabase(u, stateRef.current).then((res) => {
-        if (hydratedUserIdRef.current !== u.id) return;
-        if (res.ok) {
-          setSyncStatus('synced');
-          setSyncError(null);
-        } else {
-          setSyncStatus('error');
-          setSyncError(res.error);
-        }
-      });
-    }, 600);
-
-    return () => {
-      if (syncTimerRef.current !== null) {
-        window.clearTimeout(syncTimerRef.current);
-        syncTimerRef.current = null;
-      }
-    };
-  }, [state, auth.user, auth.role]);
-
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
       if (rewardTimerRef.current) window.clearTimeout(rewardTimerRef.current);
-      if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
     };
   }, []);
 
@@ -430,64 +464,52 @@ export default function App() {
     window.scrollTo(0, 0);
     const titleMap: Record<AppTab, string> = {
       today: 'Today',
+      roadmap: 'Roadmap',
       systems: 'Systems',
       focus: 'Focus',
-      sos: 'Rewire',
+      sos: 'Urge help',
       voice: 'Voice Journal',
       progress: 'Edit Habits',
-      guardrails: 'Guardrails',
+      guardrails: 'Rules',
       missions: 'Missions',
       profile: 'Profile',
       settings: 'Settings',
+      more: 'More',
     };
     const label = route.isIntercept
-      ? 'Rewire'
+      ? 'Urge help'
       : route.isHonor
       ? 'Consistency'
       : titleMap[route.tab] ?? 'Today';
     document.title = `${label} · EloHabit`;
   }, [route.tab, route.isHonor, route.isIntercept]);
 
-  const handleSyncNow = useCallback(async () => {
-    const u = auth.user;
-    if (!u) return;
-    setSyncStatus('syncing');
-    setSyncError(null);
-    if (hydratedUserIdRef.current !== u.id) {
-      const loaded = await loadStateFromSupabase(u.id, formatDateKey());
-      if (loaded.error) {
-        setSyncStatus(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error');
-        setSyncError(loaded.error);
-        return;
-      }
-      if (loaded.state) {
-        stateRef.current = loaded.state;
-        setState(loaded.state);
-        hydratedUserIdRef.current = u.id;
-        setSyncStatus('synced');
-        return;
-      }
-      hydratedUserIdRef.current = u.id;
+  const finishSignOut = useCallback(async () => {
+    setSignOutPrompt(false);
+    const res = await auth.signOut();
+    if (res.error) {
+      triggerRewardToast('Could not sign out. Try again.');
+      return;
     }
-    const res = await pushStateToSupabase(u, stateRef.current, true);
-    if (res.ok) {
-      setSyncStatus('synced');
-      setSyncError(null);
-    } else {
-      setSyncStatus(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error');
-      setSyncError(res.error);
-    }
-  }, [auth.user]);
+    // The next person on this device must not see (or upload) this person's data
+    cloud.forgetDevice();
+    navigate({ tab: 'today', isHonor: false, isIntercept: false }, true);
+  }, [auth, cloud, navigate, triggerRewardToast]);
 
   const handleSignOut = useCallback(async () => {
-    hydratedUserIdRef.current = null;
-    if (syncTimerRef.current !== null) {
-      window.clearTimeout(syncTimerRef.current);
-      syncTimerRef.current = null;
+    if (cloud.hasUnsynced() && !(await cloud.syncNow())) {
+      setSignOutPrompt(true); // let the user decide before anything unsaved is lost
+      return;
     }
-    clearSyncCache();
-    await auth.signOut();
-  }, [auth]);
+    await finishSignOut();
+  }, [cloud, finishSignOut]);
+
+  const handleDeleteAccount = useCallback(async (): Promise<{ ok: boolean; error: string | null }> => {
+    if (!auth.user) return { ok: false, error: 'Not signed in.' };
+    const res = await deleteAccount(auth.user.id);
+    if (res.ok) await finishSignOut();
+    return res;
+  }, [auth.user, finishSignOut]);
 
   const handleSelectTab = useCallback(
     (tab: AppTab) => {
@@ -572,34 +594,6 @@ export default function App() {
     }));
   }, []);
 
-  const handleToggleMonkMode = useCallback(() => {
-    setState((prev) => {
-      const isCurrentlyMonk =
-        prev.circadian.monkModeActive || prev.circadian.themePreference === 'monk';
-      const nextMonk = !isCurrentlyMonk;
-      return {
-        ...prev,
-        circadian: {
-          ...prev.circadian,
-          monkModeActive: nextMonk,
-          themePreference:
-            !nextMonk && prev.circadian.themePreference === 'monk'
-              ? 'auto'
-              : prev.circadian.themePreference,
-        },
-      };
-    });
-  }, []);
-
-  const triggerRewardToast = useCallback((text: string) => {
-    if (rewardTimerRef.current !== null) window.clearTimeout(rewardTimerRef.current);
-    setRewardToast({ key: Date.now(), text });
-    rewardTimerRef.current = window.setTimeout(() => {
-      setRewardToast(null);
-      rewardTimerRef.current = null;
-    }, 3000);
-  }, []);
-
   const handleCompleteFocusSession = useCallback(
     (record: FocusSessionRecord) => {
       const afterFocus = applyFocusSessionToState(stateRef.current, record);
@@ -670,21 +664,46 @@ export default function App() {
       urgeLogs: [legacy, ...prev.urgeLogs].slice(0, 300),
     };
     let next = updated;
-    let urgeEloGain = 0;
+    let toast = 'Urge beaten!';
     if (mappedOutcome === 'surfed') {
       const withElo = awardUrgeEloV3(updated, entry.trigger);
-      urgeEloGain = withElo.eloGain;
-      next = awardUrgeSurfedRewards(withElo.state).state;
+      const rewards = awardUrgeSurfedRewards(withElo.state);
+      next = rewards.state;
+      const parts = [
+        withElo.eloGain > 0 ? `+${withElo.eloGain} Elo` : '',
+        rewards.xpEarned > 0 ? `+${rewards.xpEarned} XP` : '',
+        rewards.coinsEarned > 0 ? `+${rewards.coinsEarned} Coins` : '',
+      ].filter(Boolean);
+      if (parts.length > 0) toast += ` ${parts.join(' · ')}`;
     }
     stateRef.current = next;
     setState(next);
     if (mappedOutcome === 'surfed') {
-      const eloPart = urgeEloGain > 0 ? `+${urgeEloGain} Elo · ` : '';
-      triggerRewardToast(`Urge beaten! ${eloPart}+10 XP · +5 Coins`);
+      triggerRewardToast(toast);
       triggerCelebration();
       hapticAllCleared();
     }
   }, [triggerRewardToast, triggerCelebration]);
+
+  const handleWavePassed = useCallback(
+    (seconds: number) => {
+      if (wave === 'practice') {
+        quit.actions.completeStep('wave');
+        return;
+      }
+      // The log stays general: it never names what someone is quitting
+      handleLogUrge({
+        id: `wave_${Date.now().toString(36)}`,
+        timestamp: new Date().toISOString(),
+        trigger: 'Rode the wave',
+        outcome: 'surfed',
+        durationSeconds: seconds,
+        targetApp: 'Urge wave',
+        eventOutcome: 'surfed',
+      });
+    },
+    [handleLogUrge, quit.actions, wave]
+  );
 
   const handleUpdateAkrasia = useCallback(
     (next: AkrasiaState) => {
@@ -726,25 +745,8 @@ export default function App() {
             ...payload.meta,
           },
         };
-        if (canAccess(auth.role, 'full_plan_edit') && payload.recommendedHabitIds.length >= 3) {
-          const validIds = new Set(prev.catalog.map((h) => h.id));
-          const safeIds = Array.from(
-            new Set(payload.recommendedHabitIds.filter((id) => validIds.has(id)))
-          ).slice(0, MAX_ACTIVE_HABITS);
-          if (safeIds.length >= 3) {
-            const safeSet = new Set(safeIds);
-            const nextDeltas = { ...prev.today.completedDeltas };
-            let refund = 0;
-            for (const [hid, delta] of Object.entries(nextDeltas)) {
-              if (!safeSet.has(hid)) {
-                refund += delta;
-                delete nextDeltas[hid];
-              }
-            }
-            next.assignedHabitIds = safeIds;
-            next.elo = Math.max(400, Math.round((prev.elo - refund) * 100) / 100);
-            next.today = { ...prev.today, completedDeltas: nextDeltas };
-          }
+        if (canAccess(auth.role, 'full_plan_edit')) {
+          return replaceAssignedHabits(next, payload.recommendedHabitIds);
         }
         return next;
       });
@@ -757,40 +759,11 @@ export default function App() {
       const maxAllowed = canAccess(auth.role, 'full_plan_edit')
         ? MAX_ACTIVE_HABITS
         : GUEST_MAX_ACTIVE_HABITS;
-      const validIds = new Set(stateRef.current.catalog.map((h) => h.id));
-      const resolvedIds = Array.from(new Set(habitIds.filter((id) => validIds.has(id)))).slice(
-        0,
-        maxAllowed
-      );
-      if (resolvedIds.length < 3) return;
-
-      setState((prev) => {
-        const prevValidIds = new Set(prev.catalog.map((h) => h.id));
-        const nextIds = Array.from(new Set(habitIds.filter((id) => prevValidIds.has(id)))).slice(
-          0,
-          maxAllowed
-        );
-        if (nextIds.length < 3) return prev;
-        const nextSet = new Set(nextIds);
-        const nextDeltas = { ...prev.today.completedDeltas };
-        let refund = 0;
-        for (const [hid, delta] of Object.entries(nextDeltas)) {
-          if (!nextSet.has(hid)) {
-            refund += delta;
-            delete nextDeltas[hid];
-          }
-        }
-        return {
-          ...prev,
-          elo: Math.max(400, Math.round((prev.elo - refund) * 100) / 100),
-          assignedHabitIds: nextIds,
-          today: {
-            ...prev.today,
-            completedDeltas: nextDeltas,
-          },
-        };
-      });
-      triggerRewardToast(`Starter Pack loaded (${resolvedIds.length} habits)`);
+      const next = replaceAssignedHabits(stateRef.current, habitIds.slice(0, maxAllowed));
+      if (next === stateRef.current) return;
+      stateRef.current = next;
+      setState(next);
+      triggerRewardToast(`Starter Pack loaded (${next.assignedHabitIds.length} habits)`);
     },
     [auth.role, triggerRewardToast]
   );
@@ -851,30 +824,17 @@ export default function App() {
     (result: OnboardingResult, answers: OnboardingAnswers) => {
       const today = formatDateKey();
       setState((prev) => {
-        // Re-running setup from Settings preserves Streak, Honor, Saves, Rating, History, and v2 records
-        // while reversing today's completed deltas for any unassigned habits to prevent phantom Elo.
+        // Re-running setup keeps rating, streak and history. Today's points for dropped habits are reversed.
         if (prev.onboarded) {
-          const nextAssignedSet = new Set(result.selectedHabitIds);
-          const nextDeltas = { ...prev.today.completedDeltas };
-          let refund = 0;
-          for (const [habitId, delta] of Object.entries(nextDeltas)) {
-            if (!nextAssignedSet.has(habitId)) {
-              refund += delta;
-              delete nextDeltas[habitId];
-            }
-          }
-          return {
-            ...prev,
-            elo: Math.max(400, Math.round((prev.elo - refund) * 100) / 100),
-            primaryBottleneck: result.primaryBottleneck,
-            onboardingSource: result.source,
-            onboardingAnswers: answers,
-            assignedHabitIds: result.selectedHabitIds,
-            today: {
-              ...prev.today,
-              completedDeltas: nextDeltas,
+          return replaceAssignedHabits(
+            {
+              ...prev,
+              primaryBottleneck: result.primaryBottleneck,
+              onboardingSource: result.source,
+              onboardingAnswers: answers,
             },
-          };
+            result.selectedHabitIds
+          );
         }
 
         // First-time onboarding sets up a fresh profile while preserving v2 preferences
@@ -912,6 +872,17 @@ export default function App() {
       navigate({ tab: 'today', isHonor: false, isIntercept: false });
     },
     [navigate]
+  );
+
+  const handleFirstRunComplete = useCallback(
+    (plan: QuitPlan, result: OnboardingResult, answers: OnboardingAnswers) => {
+      savePickedTarget(null);
+      setPickedTarget(null);
+      handleOnboardingComplete(result, answers);
+      setState((prev) => ({ ...prev, quitPlans: startQuitPlan(prev.quitPlans, plan) }));
+      navigate({ tab: 'roadmap', isHonor: false, isIntercept: false }, true);
+    },
+    [handleOnboardingComplete, navigate]
   );
 
   const handleCompleteHabitSession = useCallback(
@@ -1090,25 +1061,22 @@ export default function App() {
   const handleImportSystem = useCallback(
     (habits: Habit[], meta?: SystemMeta) => {
       setState((prev) => {
-        const assignedHabitIds = habits.slice(0, MAX_ACTIVE_HABITS).map((h) => h.id);
-        return {
+        const incoming = new Set(habits.map((h) => h.id));
+        // Add the system's habits to the library: the user's own habits stay available
+        const withCatalog: UserState = {
           ...prev,
-          catalog: habits,
-          assignedHabitIds,
+          catalog: [...prev.catalog.filter((h) => !incoming.has(h.id)), ...habits],
           systemMeta: meta ?? {
             id: `sys_${Date.now().toString(36)}`,
             name: 'Imported System',
-            description: `${habits.length} protocols loaded.`,
+            description: `${habits.length} habits loaded.`,
             source: 'imported',
             loadedAt: new Date().toISOString(),
           },
-          today: {
-            ...prev.today,
-            completedDeltas: {},
-          },
         };
+        return replaceAssignedHabits(withCatalog, habits.map((h) => h.id));
       });
-      triggerRewardToast(`Loaded ${habits.length} System protocol${habits.length === 1 ? '' : 's'}`);
+      triggerRewardToast(`Loaded ${habits.length} habit${habits.length === 1 ? '' : 's'}`);
     },
     [triggerRewardToast]
   );
@@ -1181,22 +1149,6 @@ export default function App() {
     [triggerRewardToast, triggerCelebration]
   );
 
-  const handleToggleLeaderboardOptIn = useCallback(() => {
-    setState((prev) => {
-      const prog = getProgression(prev);
-      return {
-        ...prev,
-        progression: {
-          ...prog,
-          leaderboardOptIn: !prog.leaderboardOptIn,
-        },
-      };
-    });
-  }, []);
-
-
-
-
   const handleSaveProfile = useCallback(
     async (next: ProfileCustomization): Promise<{ ok: boolean; error?: string | null }> => {
       const updated: UserState = {
@@ -1207,7 +1159,8 @@ export default function App() {
         const res = await syncPublicProfile(
           auth.user.id,
           updated,
-          auth.user.displayName,
+          // Never the email or phone fallback: other people can see this name
+          auth.user.givenName,
           auth.user.avatarUrl
         );
         if (!res.ok && !res.needsSchemaSetup) {
@@ -1263,104 +1216,21 @@ export default function App() {
     setState((prev) => removeAssignedHabitV3(prev, id));
   }, []);
 
-  const handleToggleLateNightSignup = useCallback(() => {
-    setState((prev) => {
-      const isCurrentlySimulating = prev.isWarmupDay && prev.simulatedHour === 22;
-      if (isCurrentlySimulating) {
-        return { ...prev, simulatedHour: null };
-      }
-      return { ...prev, isWarmupDay: true, simulatedHour: 22 };
-    });
-  }, []);
-
-  const handleReplaceCatalog = useCallback(
-    (nextCatalog: Habit[]) => {
-      if (!canAccess(auth.role, 'catalog_import_export')) return;
-      setState((prev) => {
-        const validIds = new Set(nextCatalog.map((h) => h.id));
-        const kept = Array.from(new Set(prev.assignedHabitIds.filter((id) => validIds.has(id)))).slice(
-          0,
-          MAX_ACTIVE_HABITS
-        );
-        const assignedHabitIds =
-          kept.length >= 3
-            ? kept
-            : nextCatalog.slice(0, Math.min(4, nextCatalog.length)).map((h) => h.id);
-        const assignedSet = new Set(assignedHabitIds);
-        const nextDeltas = { ...prev.today.completedDeltas };
-        let refund = 0;
-        for (const [habitId, delta] of Object.entries(nextDeltas)) {
-          if (!assignedSet.has(habitId)) {
-            refund += delta;
-            delete nextDeltas[habitId];
-          }
-        }
-        const removedChallengeBonus =
-          prev.today.randomChallengeCompleted &&
-          prev.today.randomChallengeHabitId &&
-          !validIds.has(prev.today.randomChallengeHabitId)
-            ? prev.today.randomChallengeBonusDelta ?? 3
-            : 0;
-        const keepChallenge =
-          Boolean(prev.today.randomChallengeHabitId) &&
-          validIds.has(prev.today.randomChallengeHabitId!);
-        return {
-          ...prev,
-          elo: Math.max(400, Math.round((prev.elo - refund - removedChallengeBonus) * 100) / 100),
-          catalog: nextCatalog,
-          assignedHabitIds,
-          today: {
-            ...prev.today,
-            completedDeltas: nextDeltas,
-            randomChallengeHabitId: keepChallenge ? prev.today.randomChallengeHabitId : null,
-            randomChallengeBonusDelta: keepChallenge ? prev.today.randomChallengeBonusDelta : null,
-            randomChallengeCompleted: keepChallenge ? prev.today.randomChallengeCompleted : false,
-          },
-        };
-      });
-    },
-    [auth.role]
-  );
-
-  const handleSimulateRollover = useCallback(
-    (days: number = 1) => {
-      resetInteractionSignals();
-      setState((prev) => {
-        let next = prev;
-        for (let i = 0; i < days; i++) {
-          next = applyUnifiedDailyRollover(next);
-        }
-        return next;
-      });
-    },
-    [resetInteractionSignals]
-  );
-
   const handleResetAll = useCallback(() => {
-    clearUserState();
-    clearSyncCache();
-    void clearAllVoiceBlobs().catch(() => {
-      // Ignore IndexedDB unavailability during reset
-    });
-    const fresh = createFreshState(DEFAULT_HABITS_CATALOG, formatDateKey());
     resetInteractionSignals();
-    stateRef.current = fresh;
-    setState(fresh);
-    setPreviewHonor(null);
+    const fresh = cloud.forgetDevice();
     setIsRecalibrating(false);
-    if (auth.user && hydratedUserIdRef.current === auth.user.id) {
-      void pushStateToSupabase(auth.user, fresh, true);
-    }
+    cloud.replaceCloudWith(fresh);
     navigate({ tab: 'today', isHonor: false, isIntercept: false }, true);
-  }, [auth.user, navigate, resetInteractionSignals]);
+  }, [cloud, navigate, resetInteractionSignals]);
 
   const handleImportState = useCallback(
     (next: UserState) => {
       resetInteractionSignals();
-      setState(next);
+      cloud.replaceCloudWith(next);
       navigate({ tab: 'today', isHonor: false, isIntercept: false });
     },
-    [navigate, resetInteractionSignals]
+    [cloud, navigate, resetInteractionSignals]
   );
 
   const handleRerunOnboarding = useCallback(() => {
@@ -1371,6 +1241,12 @@ export default function App() {
     setIsRecalibrating(false);
   }, []);
 
+  const openAuthModal = () => {
+    auth.clearAuthError();
+    auth.clearAuthMessage();
+    setAuthModalOpen(true);
+  };
+
   // Direct `/intercept` deep-link stays accessible even before login/onboarding finishes
   if (route.isIntercept) {
     return (
@@ -1378,6 +1254,7 @@ export default function App() {
         <div className="obsidian-grain" aria-hidden="true" />
         <Suspense fallback={<ViewFallback />}>
           <InterceptView
+            ruleStatuses={ruleStatuses}
             onUrgeSurfed={handleInterceptUrgeSurfed}
             onRecordSlip={handleInterceptRecordSlip}
             onLogBypass={handleInterceptBypass}
@@ -1391,7 +1268,7 @@ export default function App() {
     );
   }
 
-  if (auth.loading) {
+  if (auth.loading || (!cloud.ready && cloud.status !== 'error' && cloud.status !== 'offline')) {
     return (
       <div className="min-h-[100dvh] obsidian-canvas text-[var(--ink)] flex items-center justify-center">
         <div className="obsidian-grain" aria-hidden="true" />
@@ -1400,23 +1277,25 @@ export default function App() {
     );
   }
 
-  const openAuthModal = () => {
-    auth.clearAuthError();
-    auth.clearAuthMessage();
-    setAuthModalOpen(true);
-  };
-
   if (route.isWelcome || (!auth.user && !auth.guestAcknowledged && !isAutostart)) {
     return (
       <>
-        <Suspense fallback={<ViewFallback />}>
-          <AuthLandingView
+        <Suspense fallback={<div className="min-h-[100dvh] bg-[#070b1c]" />}>
+          <LandingView
             onOpenAuth={openAuthModal}
-            onContinueGuest={() => {
-              auth.continueAsGuest();
-              if (route.isWelcome) {
-                navigate({ tab: 'today', isHonor: false, isIntercept: false, isWelcome: false }, true);
+            onStart={(target) => {
+              savePickedTarget(target);
+              setPickedTarget(target);
+              if (!auth.user) {
+                cloud.startGuest();
+                auth.continueAsGuest();
               }
+              // People who already use the app go straight to their roadmap
+              if (route.isWelcome || state.onboarded) {
+                navigate({ tab: state.onboarded ? 'roadmap' : 'today', isHonor: false, isIntercept: false }, true);
+                if (state.onboarded && target && !quit.plan) setSetup({ target });
+              }
+              window.scrollTo(0, 0);
             }}
           />
         </Suspense>
@@ -1444,6 +1323,20 @@ export default function App() {
           }}
         />
       </>
+    );
+  }
+
+  if (!state.onboarded && !skippedSetup && !isRecalibrating) {
+    return (
+      <Suspense fallback={<div className="min-h-[100dvh] bg-[#070b1c]" />}>
+        <FirstRun
+          catalog={state.catalog}
+          today={state.today.date}
+          initialTarget={pickedTarget}
+          onComplete={handleFirstRunComplete}
+          onSkip={() => setSkippedSetup(true)}
+        />
+      </Suspense>
     );
   }
 
@@ -1491,7 +1384,7 @@ export default function App() {
     );
   }
 
-  const displayedHonor = previewHonor ?? state.honor;
+  const displayedHonor = state.honor;
   const localHour =
     typeof state.simulatedHour === 'number' &&
     Number.isFinite(state.simulatedHour) &&
@@ -1524,9 +1417,7 @@ export default function App() {
         <Suspense fallback={<ViewFallback />}>
           <HonorScoreView
             score={displayedHonor}
-            isPreviewing={previewHonor !== null}
             onBack={() => handleSelectTab('profile')}
-            onResetPreview={() => setPreviewHonor(null)}
           />
         </Suspense>
       </div>
@@ -1543,23 +1434,18 @@ export default function App() {
       </a>
       <Navigation
         activeTab={route.tab}
-        activeDate={state.today.date}
-        localHour={localHour}
-        phaseInfo={phaseInfo}
-        monkModeActive={isMonkActive}
-        user={auth.user}
+        avatarUrl={state.profileCustomization?.avatarDataUrl ?? auth.user?.avatarUrl ?? null}
         role={auth.role}
-        syncStatus={syncStatus}
+        syncStatus={cloud.status}
+        syncError={cloud.error}
         elo={Math.round(state.elo)}
         streak={state.streak}
-        coins={progression.coins}
-        level={progression.level}
+        hasMoreBadge={readyMissions > 0}
         onSelectTab={handleSelectTab}
-        onOpenEloLedger={() => setEloLedgerOpen(true)}
-        onToggleMonkMode={handleToggleMonkMode}
-        onOpenAssistant={() => setAssistantOpen(true)}
-        onSignInGoogle={openAuthModal}
-        onSignOut={() => void handleSignOut()}
+        onOpenEloLedger={openEloLedger}
+        onOpenAssistant={openAssistant}
+        onSignIn={openAuthModal}
+        onRetrySync={retrySync}
       />
 
       <CelebrationBurst burstSeq={celebrationSeq} />
@@ -1572,7 +1458,7 @@ export default function App() {
           aria-live="polite"
           data-testid="all-cleared-toast"
           style={{ top: 'calc(env(safe-area-inset-top, 0px) + 64px)' }}
-          className="fixed left-1/2 z-40 pointer-events-none animate-toast-3d px-4 py-2 rounded-full border border-[var(--sage-border)] bg-[var(--surface-solid)] text-[var(--sage)] text-[13px] font-semibold shadow-[var(--shadow-card)] whitespace-nowrap"
+          className="fixed left-1/2 z-40 pointer-events-none animate-toast-3d px-4 py-2 rounded-full border border-[var(--sage-border)] bg-[var(--surface-solid)] text-[var(--sage-strong)] text-[13px] font-semibold shadow-[var(--shadow-card)] whitespace-nowrap"
         >
           Daily goal hit! Great work today.
         </div>
@@ -1619,8 +1505,32 @@ export default function App() {
               onUpdateHabitCounter={handleUpdateHabitCounter}
               onLevelUpHabit={handleLevelUpHabit}
               onOpenManageHabits={handleOpenManageHabits}
-              onLaunchFocus={() => handleSelectTab('focus')}
-              onOpenIntercept={() => handleSelectTab('sos')}
+              onOpenEloLedger={openEloLedger}
+              onOpenRules={() => handleSelectTab('guardrails')}
+              ruleStatuses={ruleStatuses}
+              quit={quit}
+              onOpenRoadmap={() => handleSelectTab('roadmap')}
+              onUrge={openWave}
+            />
+          )}
+
+          {route.tab === 'roadmap' && (
+            <RoadmapView
+              quit={quit}
+              today={state.today.date}
+              onUrge={openWave}
+              onPractice={openPractice}
+              onNewPlan={openSetup}
+              onGoToFocus={() => handleSelectTab('focus')}
+            />
+          )}
+
+          {route.tab === 'more' && (
+            <MoreView
+              readyMissions={readyMissions}
+              onSelectTab={handleSelectTab}
+              onOpenInterceptor={handleOpenInterceptor}
+              onOpenAssistant={openAssistant}
             />
           )}
 
@@ -1656,6 +1566,7 @@ export default function App() {
               onGoToFocus={() => handleSelectTab('focus')}
               onExit={() => handleSelectTab('today')}
               onOpenInterceptor={handleOpenInterceptor}
+              onStartWave={openWave}
             />
           )}
 
@@ -1691,6 +1602,7 @@ export default function App() {
               state={state}
               habitMap={habitMap}
               role={auth.role}
+              ruleStatuses={ruleStatuses}
               onSignIn={openAuthModal}
               onUpdateAkrasia={handleUpdateAkrasia}
               onUpdateInnMode={handleUpdateInnMode}
@@ -1702,11 +1614,8 @@ export default function App() {
           {route.tab === 'missions' && (
             <MissionsView
               state={state}
-              role={auth.role}
-              displayName={auth.user?.displayName ?? 'You'}
               onClaimMission={handleClaimMission}
               onPurchaseItem={handlePurchaseItem}
-              onToggleLeaderboardOptIn={handleToggleLeaderboardOptIn}
             />
           )}
 
@@ -1714,11 +1623,10 @@ export default function App() {
             <ProfileView
               state={state}
               displayedHonor={displayedHonor}
-              isPreviewingHonor={previewHonor !== null}
               phaseInfo={phaseInfo}
               user={auth.user}
               role={auth.role}
-              syncStatus={syncStatus}
+              syncStatus={cloud.status}
               onSignIn={openAuthModal}
               onOpenDeepCalibration={() => setDeepCalOpen(true)}
               onOpenHonorPage={() => navigate({ tab: 'profile', isHonor: true, isIntercept: false })}
@@ -1732,29 +1640,67 @@ export default function App() {
             <SettingsView
               state={state}
               phaseInfo={phaseInfo}
-              previewHonor={previewHonor}
               user={auth.user}
               role={auth.role}
-              syncStatus={syncStatus}
-              syncError={syncError}
-              onSyncNow={() => void handleSyncNow()}
+              syncStatus={cloud.status}
+              syncError={cloud.error}
+              onSyncNow={retrySync}
               onSignIn={openAuthModal}
               onSignOut={() => void handleSignOut()}
-              onChangePreviewHonor={setPreviewHonor}
               onUpdateCircadian={handleUpdateCircadian}
-              onToggleMonkMode={handleToggleMonkMode}
               onRerunOnboarding={handleRerunOnboarding}
-              onOpenDeepCalibration={() => setDeepCalOpen(true)}
-              onReplaceCatalog={handleReplaceCatalog}
               onImportState={handleImportState}
-              onSimulateRollover={handleSimulateRollover}
-              onToggleLateNightSignup={handleToggleLateNightSignup}
               onResetAll={handleResetAll}
+              onDeleteAccount={handleDeleteAccount}
             />
           )}
         </Suspense>
         </ViewErrorBoundary>
       </main>
+
+      {setup && (
+        <Suspense fallback={null}>
+          <QuitSetup
+            today={state.today.date}
+            initialTarget={setup.target}
+            onClose={() => setSetup(null)}
+            onDone={(plan) => {
+              setSetup(null);
+              quit.actions.start(plan);
+              handleSelectTab('roadmap');
+            }}
+          />
+        </Suspense>
+      )}
+
+      {wave && (
+        <Suspense fallback={null}>
+          <UrgeWave
+            plan={quit.plan}
+            practice={wave === 'practice'}
+            onPassed={handleWavePassed}
+            onSlip={
+              quit.plan && quit.stats?.started
+                ? () => {
+                    setWave(null);
+                    setSlipOpen(true);
+                  }
+                : undefined
+            }
+            onClose={() => setWave(null)}
+          />
+        </Suspense>
+      )}
+
+      {slipOpen && quit.plan && quit.stats && (
+        <SlipDialog plan={quit.plan} stats={quit.stats} onSave={quit.actions.slip} onClose={() => setSlipOpen(false)} />
+      )}
+
+      {quit.moment !== null && !wave && !setup && !slipOpen && (route.tab === 'today' || route.tab === 'roadmap') && (
+        <Suspense fallback={null}>
+          <MorningMoment key={quit.moment} day={quit.moment} onClose={() => quit.moment !== null && quit.actions.celebrate(quit.moment)} />
+        </Suspense>
+      )}
 
       {deepCalOpen && (
         <ViewErrorBoundary resetKey="deep-cal">
@@ -1784,24 +1730,62 @@ export default function App() {
         </ViewErrorBoundary>
       )}
 
-      {/* Floating Round AI Coach Button */}
-      {!assistantOpen && (
-        <button
-          type="button"
-          onClick={() => setAssistantOpen(true)}
-          aria-label="Open AI Coach"
-          title="AI Coach"
-          style={{ width: 56, height: 56 }}
-          className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-30 w-14 h-14 p-0 rounded-full bg-[var(--surface)] border border-[var(--border-strong)] shadow-lg hover:scale-105 active:scale-95 transition-ui flex items-center justify-center cursor-pointer"
-        >
-          <img
-            src="/icons/nav-coach.webp"
-            alt=""
-            aria-hidden="true"
-            className="w-10 h-10 object-contain select-none"
-          />
-        </button>
-      )}
+      <Modal
+        open={signOutPrompt}
+        onClose={() => setSignOutPrompt(false)}
+        titleId="sign-out-title"
+        title="Some changes are not backed up"
+      >
+        <p className="text-[14px] text-[var(--ink-secondary)]">
+          Your latest changes could not reach the cloud. If you sign out now, they are deleted from this
+          device and cannot be recovered.
+        </p>
+        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5">
+          <button
+            type="button"
+            onClick={() => void finishSignOut()}
+            className="min-h-[44px] px-4 rounded-xl text-[14px] font-semibold text-[var(--terracotta)] cursor-pointer"
+          >
+            Sign out and lose them
+          </button>
+          <button
+            type="button"
+            onClick={() => setSignOutPrompt(false)}
+            className="min-h-[44px] px-5 rounded-xl calm-btn-primary text-[14px] font-semibold cursor-pointer"
+          >
+            Stay signed in
+          </button>
+        </div>
+      </Modal>
+
+      <Modal
+        open={cloud.guestConflict !== null}
+        onClose={() => cloud.resolveGuestConflict(false)}
+        titleId="guest-progress-title"
+        title="Which progress do you want to keep?"
+      >
+        <p className="text-[14px] text-[var(--ink-secondary)]">
+          Your account already has saved progress, and you also used this device as a guest. Only one can be
+          kept.
+        </p>
+        <div className="grid gap-2.5">
+          <button
+            type="button"
+            onClick={() => cloud.resolveGuestConflict(false)}
+            className="min-h-[52px] px-4 rounded-xl calm-btn-primary text-[14px] font-semibold cursor-pointer"
+          >
+            Keep my account ({Math.round(state.elo)} Elo, {state.streak}-day streak)
+          </button>
+          <button
+            type="button"
+            onClick={() => cloud.resolveGuestConflict(true)}
+            className="min-h-[52px] px-4 rounded-xl calm-btn-secondary text-[14px] font-semibold cursor-pointer"
+          >
+            Replace it with this device ({Math.round(cloud.guestConflict?.elo ?? 0)} Elo,{' '}
+            {cloud.guestConflict?.streak ?? 0}-day streak)
+          </button>
+        </div>
+      </Modal>
 
       {assistantOpen && (
         <ViewErrorBoundary resetKey="ai-coach">

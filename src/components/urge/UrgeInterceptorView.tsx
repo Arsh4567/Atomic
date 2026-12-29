@@ -9,6 +9,7 @@ import {
   Sparkles,
   Wind,
 } from 'lucide-react';
+import type { RuleStatus } from '../../engine/akrasiaEngine';
 import { formatDateKey } from '../../engine/eloEngine';
 import {
   appendUrgeEvent,
@@ -48,6 +49,7 @@ import { PhysiologicalSighPacer } from './PhysiologicalSighPacer';
 import { UrgeTelemetryStrip } from './UrgeTelemetryStrip';
 
 export interface UrgeInterceptorViewProps {
+  ruleStatuses: RuleStatus[];
   onUrgeSurfed: (event: UrgeEventRecord, legacyEntry: UrgeLogEntry, eloCredited: boolean) => void;
   onRecordSlip: (
     event: UrgeEventRecord,
@@ -67,6 +69,7 @@ type Stage = 1 | 2 | 3 | 4;
 type CompletedView = 'none' | 'surfed' | 'slip_saved' | 'bypass_saved';
 
 export const UrgeInterceptorView = memo(function UrgeInterceptorView({
+  ruleStatuses,
   onUrgeSurfed,
   onRecordSlip,
   onLogBypass,
@@ -106,6 +109,8 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
   } | null>(null);
   const [showSettingsRow, setShowSettingsRow] = useState(false);
 
+  // Opening an app past the user's own curfew always gets the longest pause
+  const breaksRule = ruleStatuses.some((r) => r.status === 'breached');
   const waitSeconds = useMemo(
     () =>
       computeEscalatedPauseSeconds(
@@ -113,9 +118,9 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
         parsedParams.app,
         settings.basePauseSeconds,
         todayKey,
-        forceFull60
+        forceFull60 || breaksRule
       ),
-    [events, forceFull60, parsedParams.app, settings.basePauseSeconds, todayKey]
+    [events, forceFull60, breaksRule, parsedParams.app, settings.basePauseSeconds, todayKey]
   );
 
   const telemetry = useMemo(
@@ -356,7 +361,7 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
                     onClick={() => handleSetBaseDuration(sec)}
                     className={`min-h-[40px] rounded-lg border text-[13px] font-medium num transition-colors cursor-pointer ${
                       active
-                        ? 'border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage)]'
+                        ? 'border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage-strong)]'
                         : 'border-[var(--border)] bg-[var(--inset-well)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
                     }`}
                   >
@@ -416,7 +421,7 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
           {completedView !== 'none' && lastOutcomeSummary && (
             <div className="space-y-5 text-center" data-testid="intercept-complete-view">
               <div className="mx-auto w-12 h-12 rounded-2xl bg-[var(--sage-soft)] border border-[var(--sage-border)] flex items-center justify-center">
-                <ShieldCheck className="w-6 h-6 text-[var(--sage)]" aria-hidden="true" />
+                <ShieldCheck className="w-6 h-6 text-[var(--sage-strong)]" aria-hidden="true" />
               </div>
 
               <div className="space-y-1.5">
@@ -432,7 +437,7 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
                 role="status"
                 className="rounded-2xl border border-[var(--sage-border)] bg-[var(--sage-soft)] px-4 py-3.5"
               >
-                <p className="text-[14px] font-semibold text-[var(--sage)]">
+                <p className="text-[14px] font-semibold text-[var(--sage-strong)]">
                   Goal met — close this tab and live offline.
                 </p>
               </div>
@@ -456,7 +461,7 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
                       onClick={onOpenFocus}
                       className="calm-btn-secondary min-h-[46px] px-3.5 rounded-xl text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer transition-colors"
                     >
-                      <Wind className="w-4 h-4 text-[var(--sage)] shrink-0" aria-hidden="true" />
+                      <Wind className="w-4 h-4 text-[var(--sage-strong)] shrink-0" aria-hidden="true" />
                       <span className="truncate">10-min NSDR</span>
                     </button>
                     <button
@@ -475,7 +480,7 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
                           detail: 'You can safely close this browser tab right now.',
                         });
                       }}
-                      className="min-h-[46px] px-3.5 rounded-xl border border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage)] text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                      className="min-h-[46px] px-3.5 rounded-xl border border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage-strong)] text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
                     >
                       <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span className="truncate">Put phone down</span>
@@ -529,7 +534,7 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
                         isLastOdd ? 'col-span-2 sm:col-span-1' : ''
                       } ${
                         active
-                          ? 'segment-active text-[var(--sage)]'
+                          ? 'segment-active text-[var(--sage-strong)]'
                           : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
                       }`}
                     >
@@ -539,12 +544,25 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
                 })}
               </div>
 
+              {ruleStatuses.length > 0 && (
+                <div className="rounded-2xl border border-[var(--amber-border)] bg-[var(--amber-soft)] px-4 py-3 text-left">
+                  <p className="text-[13px] font-semibold text-[var(--ink)]">Rules you set for yourself</p>
+                  <ul className="mt-1 space-y-0.5 text-[13px] text-[var(--ink-secondary)]">
+                    {ruleStatuses.map((r) => (
+                      <li key={r.ruleId}>{r.text}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               {/* Pause option pill strip */}
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--inset-well)] p-3.5 flex flex-wrap items-center justify-between gap-2 text-[12px]">
                 <span className="text-[var(--ink-secondary)] num">
                   Pause timer: <strong className="text-[var(--ink)]">{waitSeconds}s</strong>
-                  {waitSeconds > DEFAULT_URGE_SETTINGS.basePauseSeconds && !forceFull60
-                    ? ' (escalated today)'
+                  {breaksRule
+                    ? ' (past your curfew)'
+                    : waitSeconds > DEFAULT_URGE_SETTINGS.basePauseSeconds && !forceFull60
+                    ? ' (longer each time today)'
                     : ''}
                 </span>
                 <button
@@ -553,7 +571,7 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
                   onClick={() => setForceFull60((v) => !v)}
                   className={`min-h-[36px] px-3 rounded-lg border font-medium transition-colors cursor-pointer ${
                     forceFull60
-                      ? 'border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage)]'
+                      ? 'border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage-strong)]'
                       : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
                   }`}
                 >
@@ -704,7 +722,7 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
                 type="button"
                 onClick={handleUrgeSurfed}
                 data-testid="urge-surfed-btn"
-                className="w-full min-h-[54px] px-5 rounded-xl border border-[var(--sage-border)] bg-[var(--sage)] text-[var(--ink-on-accent)] text-[14px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-opacity hover:opacity-95"
+                className="w-full min-h-[54px] px-5 rounded-xl border border-[var(--sage-border)] bg-[var(--sage-strong)] text-[var(--ink-on-accent)] text-[14px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-opacity hover:opacity-95"
               >
                 <Check className="w-4 h-4" strokeWidth={2.4} aria-hidden="true" />
                 <span>I&apos;m Good — Return to Real Life (+Urge Surfed)</span>
@@ -816,7 +834,7 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
                         aria-hidden="true"
                         className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
                           active
-                            ? 'bg-[var(--sage)] border-[var(--sage)] text-[var(--ink-on-accent)]'
+                            ? 'bg-[var(--sage-strong)] border-[var(--sage)] text-[var(--ink-on-accent)]'
                             : 'border-[var(--border-strong)]'
                         }`}
                       >

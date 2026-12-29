@@ -1,42 +1,6 @@
-import { GoogleGenAI } from '@google/genai';
+import { beginAiRequest, cleanList, cleanText, getModel, safeNum, type ApiReq, type ApiRes } from './_lib/core.js';
 
-function resolveGeminiApiKey(): string | undefined {
-  const directCandidates = [
-    process.env.GEMINI_API_KEY,
-    process.env.VITE_GEMINI_API_KEY,
-    process.env.NEXT_PUBLIC_GEMINI_API_KEY,
-    process.env.GOOGLE_GEMINI_API_KEY,
-    process.env.GOOGLE_API_KEY,
-    process.env.GEMINI_KEY,
-    process.env.API_KEY,
-  ];
-  for (const val of directCandidates) {
-    if (typeof val === 'string' && val.trim().length > 10) {
-      return val.trim();
-    }
-  }
-  for (const [envName, envVal] of Object.entries(process.env)) {
-    const upper = envName.toUpperCase();
-    if (upper.includes('GEM') && upper.includes('KEY') && typeof envVal === 'string' && envVal.trim().length > 10) {
-      return envVal.trim();
-    }
-  }
-  return undefined;
-}
-
-interface VercelReq {
-  method?: string;
-  body?: unknown;
-  headers: Record<string, string | string[] | undefined>;
-  socket?: { remoteAddress?: string };
-}
-
-interface VercelRes {
-  status: (code: number) => VercelRes;
-  json: (payload: Record<string, unknown>) => void;
-  setHeader: (name: string, value: string) => void;
-  end: () => void;
-}
+const REQUEST_TIMEOUT_MS = 20_000;
 
 interface CompactHabit {
   id?: string;
@@ -129,62 +93,6 @@ const RESPONSE_SCHEMA = {
   },
   required: ['reply', 'actions'],
 };
-
-const RATE_WINDOW_MS = 60_000;
-const RATE_MAX = 25;
-const REQUEST_TIMEOUT_MS = 20_000;
-const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
-const hits = new Map<string, number[]>();
-
-function isRateLimited(key: string): boolean {
-  const now = Date.now();
-  const prev = hits.get(key) ?? [];
-  const recent = prev.filter((ts) => now - ts < RATE_WINDOW_MS);
-  if (recent.length >= RATE_MAX) {
-    hits.set(key, recent);
-    return true;
-  }
-  recent.push(now);
-  hits.set(key, recent);
-  if (hits.size > 500) {
-    for (const [k, list] of hits.entries()) {
-      if (list.every((ts) => now - ts >= RATE_WINDOW_MS)) {
-        hits.delete(k);
-      }
-    }
-  }
-  return false;
-}
-
-function cleanText(value: unknown, maxLen: number, fallback = ''): string {
-  if (typeof value !== 'string') return fallback;
-  const cleaned = value
-    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, maxLen);
-  return cleaned || fallback;
-}
-
-function cleanList(value: unknown, maxItems: number, maxLen: number): string[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .slice(0, maxItems)
-    .map((item) => cleanText(item, maxLen))
-    .filter(Boolean);
-}
-
-function safeNum(v: unknown, min: number, max: number, fb = 0): number {
-  const n = Number(v);
-  return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fb;
-}
-
-function getClientIp(req: VercelReq): string {
-  const fwd = req.headers['x-forwarded-for'];
-  if (typeof fwd === 'string' && fwd.trim()) return fwd.split(',')[0].trim();
-  if (Array.isArray(fwd) && fwd[0]) return fwd[0].split(',')[0].trim();
-  return req.socket?.remoteAddress || 'unknown';
-}
 
 function formatHabitLine(h: CompactHabit): string {
   const id = cleanText(h.id, 40, '');
@@ -327,47 +235,10 @@ function parseAssistantOutput(outputText: string): { reply: string; actions: Hab
   return { reply: sanitizeCoachReply(trimmed), actions: [] };
 }
 
-export default async function handler(req: VercelReq, res: VercelRes): Promise<void> {
-  res.setHeader('Cache-Control', 'no-store');
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-
-  if (req.method === 'OPTIONS') {
-    res.setHeader('Allow', 'POST, OPTIONS');
-    res.status(204).end();
-    return;
-  }
-
-  if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST, OPTIONS');
-    res.status(405).json({ error: 'Method not allowed.' });
-    return;
-  }
-
-  const clientIp = getClientIp(req);
-  if (isRateLimited(`assistant:${clientIp}`)) {
-    res.status(429).json({ error: 'Too many messages. Please pause a moment and try again.' });
-    return;
-  }
-
-  const apiKey = resolveGeminiApiKey();
-  if (!apiKey) {
-    res.status(503).json({
-      error: 'NO_API_KEY',
-      message: 'GEMINI_API_KEY is not set in Vercel environment variables yet.',
-    });
-    return;
-  }
-
-  const rawBody =
-    typeof req.body === 'string'
-      ? (() => {
-          try {
-            return JSON.parse(req.body) as Record<string, unknown>;
-          } catch {
-            return {};
-          }
-        })()
-      : ((req.body as Record<string, unknown> | undefined) ?? {});
+export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
+  const request = await beginAiRequest(req, res);
+  if (!request) return;
+  const { ai, body: rawBody } = request;
 
   const message = cleanText(rawBody.message, 600, '');
   if (!message) {
@@ -382,8 +253,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
       : undefined;
 
   const ctx = (rawBody.context ?? {}) as AssistantContext;
-  const model = cleanText(process.env.GEMINI_MODEL, 60, DEFAULT_MODEL);
-  const ai = new GoogleGenAI({ apiKey });
+  const model = getModel();
 
   const runCreate = async (isFollowUp: boolean) => {
     const controller = new AbortController();

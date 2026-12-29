@@ -18,7 +18,7 @@ import {
   type AuthProviderStatus,
 } from '../lib/supabase';
 import type { AuthRole } from '../services/permissions';
-import { clearSyncCache, type SupabaseUserSummary } from '../services/supabaseSync';
+import type { SupabaseUserSummary } from '../services/supabaseSync';
 
 const GUEST_MODE_KEY = 'elohabit.guest.session.v1';
 const LEGACY_GUEST_MODE_KEY = 'elohabit.guest.v1';
@@ -44,7 +44,7 @@ export interface AuthState {
   requestPhoneOtp: (phoneE164: string) => Promise<AuthActionResult>;
   confirmPhoneOtp: (phoneE164: string, token: string) => Promise<AuthActionResult>;
   continueAsGuest: () => void;
-  signOut: () => Promise<void>;
+  signOut: () => Promise<{ error: string | null }>;
   clearAuthError: () => void;
   clearAuthMessage: () => void;
 }
@@ -119,6 +119,10 @@ export function useAuth(): AuthState {
     }
 
     let mounted = true;
+    // Auth events repeat (token refresh, tab focus). Keep the same object unless something changed,
+    // otherwise everything that depends on `user` restarts each time.
+    const updateUser = (next: SupabaseUserSummary | null) =>
+      setUser((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     // Detect PKCE OAuth/email error params returned in URL query or hash
     if (typeof window !== 'undefined') {
       const urlParams = new URLSearchParams(window.location.search);
@@ -129,7 +133,7 @@ export function useAuth(): AuthState {
         urlParams.get('error') ||
         hashParams.get('error');
       if (urlErr) {
-        setAuthError(decodeURIComponent(urlErr.replace(/\+/g, ' ')));
+        setAuthError(urlErr); // URLSearchParams already decoded it
       }
     }
 
@@ -138,7 +142,7 @@ export function useAuth(): AuthState {
       if (error) {
         setAuthError(error.message);
       }
-      setUser(mapSessionUser(data.session));
+      updateUser(mapSessionUser(data.session));
       setLoading(false);
     });
 
@@ -148,7 +152,7 @@ export function useAuth(): AuthState {
         setPasswordRecovery(true);
       }
       const mapped = mapSessionUser(session);
-      setUser(mapped);
+      updateUser(mapped);
       if (mapped) {
         try {
           window.localStorage.removeItem(GUEST_MODE_KEY);
@@ -158,8 +162,6 @@ export function useAuth(): AuthState {
           // Ignore storage error
         }
         setGuestAcknowledged(true);
-      } else {
-        clearSyncCache();
       }
       setLoading(false);
     });
@@ -231,9 +233,8 @@ export function useAuth(): AuthState {
     const { error } = await signOutSupabase();
     if (error) {
       setAuthError(error);
-      return;
+      return { error };
     }
-    clearSyncCache();
     setUser(null);
     setPasswordRecovery(false);
     try {
@@ -244,6 +245,7 @@ export function useAuth(): AuthState {
       // Ignore
     }
     setGuestAcknowledged(false);
+    return { error: null };
   }, []);
 
   const clearAuthError = useCallback(() => setAuthError(null), []);

@@ -198,7 +198,7 @@ export function HabitSessionPlayer({
       aria-label={`${habit.name} guided session`}
       data-testid="habit-session-player"
       data-phase={bgPhase}
-      className="fixed inset-0 z-[80] session-backdrop flex flex-col justify-between overflow-hidden"
+      className="fixed inset-0 z-[80] always-dark text-[var(--ink)] session-backdrop flex flex-col justify-between overflow-hidden"
     >
       {/* Atmospheric drifting ambient orbs (pure CSS, compositor-only) */}
       {!reducedMotion && (
@@ -265,7 +265,7 @@ export function HabitSessionPlayer({
 
       {/* Center Stage: Radial Timer + Live Instruction */}
       <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 py-4 text-center max-w-2xl mx-auto w-full gap-7">
-        <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--sage)]">
+        <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--sage-strong)]">
           {finished ? 'Done' : PHASE_LABELS[bgPhase]}
         </span>
 

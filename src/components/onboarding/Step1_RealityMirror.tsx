@@ -106,7 +106,7 @@ export function Step1_RealityMirror({
               <label htmlFor="daily-cut-range" className="text-[13px] font-medium text-[var(--ink)]">
                 Realistic daily reclaim
               </label>
-              <span className="num text-[14px] font-semibold text-[var(--sage)]">
+              <span className="num text-[14px] font-semibold text-[var(--sage-strong)]">
                 -{dailyHoursCut.toFixed(1)}h / day
               </span>
             </div>
@@ -136,7 +136,7 @@ export function Step1_RealityMirror({
               <p className="text-[12px] text-[var(--ink-secondary)]">hours / year</p>
             </div>
             <div>
-              <p className="num text-[22px] sm:text-[26px] font-bold tracking-[-0.02em] text-[var(--sage)]">
+              <p className="num text-[22px] sm:text-[26px] font-bold tracking-[-0.02em] text-[var(--sage-strong)]">
                 ~{reclaimed.booksRead}
               </p>
               <p className="text-[12px] text-[var(--ink-secondary)]">books read</p>

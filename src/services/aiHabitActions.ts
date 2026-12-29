@@ -2,7 +2,7 @@ import {
   addAssignedHabit,
   MAX_ACTIVE_HABITS,
 } from '../engine/eloEngine';
-import { removeAssignedHabitV3, swapAssignedHabitV3 } from '../engine/eloEngineV3';
+import { removeAssignedHabitV3, replaceAssignedHabits, swapAssignedHabitV3 } from '../engine/eloEngineV3';
 import { canAccess, GUEST_MAX_ACTIVE_HABITS, type AuthRole } from './permissions';
 import type { Habit, HabitPillar, HabitTimeWindow, UserState } from '../types';
 
@@ -31,11 +31,10 @@ export interface AppliedHabitActionBadge {
   label: string;
 }
 
+/** What the plan looked like before and after the AI's change. */
 export interface HabitUndoSnapshot {
-  assignedHabitIds: string[];
-  catalog: Habit[];
-  completedDeltas: Record<string, number>;
-  elo: number;
+  before: { assignedHabitIds: string[]; catalog: Habit[] };
+  after: { assignedHabitIds: string[]; catalog: Habit[] };
 }
 
 export interface ApplyHabitActionsResult {
@@ -173,21 +172,33 @@ export function buildCompactAssignedHabits(state: UserState) {
     }));
 }
 
-/** Restores a previous habit snapshot after the user taps Undo. */
-export function restoreHabitUndoSnapshot(
-  state: UserState,
-  snapshot: HabitUndoSnapshot
-): UserState {
-  return {
-    ...state,
-    assignedHabitIds: [...snapshot.assignedHabitIds],
-    catalog: [...snapshot.catalog],
-    elo: snapshot.elo,
-    today: {
-      ...state.today,
-      completedDeltas: { ...snapshot.completedDeltas },
-    },
-  };
+/**
+ * Undo the AI's change to the plan, and nothing else. Habits completed, Elo earned and edits made
+ * since then stay. If a habit the AI added was already completed today, that completion is reversed.
+ */
+export function restoreHabitUndoSnapshot(state: UserState, snapshot: HabitUndoSnapshot): UserState {
+  const { before, after } = snapshot;
+  const beforeById = new Map(before.catalog.map((h) => [h.id, h]));
+  const afterById = new Map(after.catalog.map((h) => [h.id, h]));
+
+  const catalog = state.catalog
+    .filter((h) => beforeById.has(h.id) || !afterById.has(h.id)) // drop habits the AI created
+    .map((h) => {
+      const old = beforeById.get(h.id);
+      const changed = old && JSON.stringify(old) !== JSON.stringify(afterById.get(h.id));
+      const untouchedSince = JSON.stringify(h) === JSON.stringify(afterById.get(h.id));
+      return changed && untouchedSince ? old : h;
+    });
+
+  const added = new Set(after.assignedHabitIds.filter((id) => !before.assignedHabitIds.includes(id)));
+  const removed = before.assignedHabitIds.filter((id) => !after.assignedHabitIds.includes(id));
+  const ids = state.assignedHabitIds.filter((id) => !added.has(id));
+  for (const id of removed) {
+    if (!ids.includes(id)) ids.splice(Math.min(before.assignedHabitIds.indexOf(id), ids.length), 0, id);
+  }
+  // Undo completions against the catalog that still holds the AI's habits
+  const planned = replaceAssignedHabits(state, ids);
+  return { ...planned, catalog };
 }
 
 /**
@@ -202,13 +213,6 @@ export function applyHabitActions(
   const maxActive = canAccess(role, 'full_plan_edit')
     ? MAX_ACTIVE_HABITS
     : GUEST_MAX_ACTIVE_HABITS;
-
-  const undoSnapshot: HabitUndoSnapshot = {
-    assignedHabitIds: [...state.assignedHabitIds],
-    catalog: state.catalog.map((h) => ({ ...h })),
-    completedDeltas: { ...state.today.completedDeltas },
-    elo: state.elo,
-  };
 
   let current = state;
   const badges: AppliedHabitActionBadge[] = [];
@@ -400,6 +404,11 @@ export function applyHabitActions(
     badges,
     skippedReasons,
     mutated,
-    undoSnapshot: mutated ? undoSnapshot : null,
+    undoSnapshot: mutated
+      ? {
+          before: { assignedHabitIds: state.assignedHabitIds, catalog: state.catalog },
+          after: { assignedHabitIds: current.assignedHabitIds, catalog: current.catalog },
+        }
+      : null,
   };
 }

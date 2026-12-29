@@ -11,7 +11,7 @@
   --color-warn: var(--amber);
   --color-loss: var(--terracotta);
   --font-sans: "Geist Variable", "Geist", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-display: "Plus Jakarta Sans", "Geist Variable", "Geist", system-ui, sans-serif;
+  --font-display: "Familjen Grotesk Variable", "Geist Variable", "Geist", system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
 }
 
@@ -376,9 +376,7 @@ html[data-theme='monk'] .obsidian-canvas {
 }
 
 .mobile-dock-surface {
-  background-color: var(--dock-surface);
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  background-color: var(--surface-solid);
   border-top: 1px solid var(--border);
   box-shadow: var(--shadow-dock);
 }
@@ -587,6 +585,35 @@ html[data-theme='monk'] .nav-icon-3d {
   transform: translate3d(0, -1.5px, 0) scale(1.09);
 }
 
+/* Tap-to-complete circle on Today: the tick previews on hover, fills on press */
+.habit-check-ring {
+  color: transparent;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.habit-check:active .habit-check-ring {
+  background-color: var(--sage-strong);
+  border-color: var(--sage-strong);
+  color: var(--ink-on-accent);
+}
+
+@media (hover: hover) {
+  .habit-check:hover .habit-check-ring {
+    border-color: var(--sage-strong);
+    color: var(--sage-strong);
+  }
+}
+
+.progress-ring-fill {
+  transition: stroke-dashoffset 500ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.today-card-done {
+  background-color: var(--surface);
+  background-image: linear-gradient(var(--sage-soft), var(--sage-soft));
+  border-color: var(--sage-border);
+}
+
 /* Tactile Micro-Animations & Spring Physics */
 .stagger-item {
   animation: staggerSlideIn 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
@@ -711,6 +738,7 @@ html[data-theme='monk'] .nav-icon-3d {
   body,
   .transition-ui,
   .progress-bar-fill,
+  .progress-ring-fill,
   .nav-icon-3d,
   .calm-btn-primary::after {
     transition-duration: 0.01ms !important;

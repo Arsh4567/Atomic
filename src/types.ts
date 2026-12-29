@@ -536,7 +536,7 @@ export type MissionCadence = 'daily' | 'weekly' | 'milestone';
 export type MissionMetric =
   | 'sessions_today'
   | 'focus_minutes_today'
-  | 'focus_minutes_total'
+  | 'focus_minutes_week'
   | 'ship_logs_today'
   | 'morning_ritual_today'
   | 'streak_days'
@@ -658,6 +658,62 @@ export interface DirectMessage {
 
 export type SyncStatus = 'guest' | 'idle' | 'syncing' | 'synced' | 'offline' | 'error';
 
+export type QuitTargetId =
+  | 'scrolling'
+  | 'gaming'
+  | 'latenight'
+  | 'adult'
+  | 'nicotine'
+  | 'junkfood'
+  | 'caffeine'
+  | 'gambling'
+  | 'shopping'
+  | 'cannabis'
+  | 'alcohol'
+  | 'drugs'
+  | 'custom';
+
+export type QuitDayMark = 'clean' | 'slip';
+
+export interface QuitStepRecord {
+  doneAt: string;
+  note?: string;
+}
+
+export interface QuitSlip {
+  id: string;
+  /** Local day the slip belongs to (YYYY-MM-DD) */
+  date: string;
+  at: string;
+  trigger: string;
+  /** What the person will do differently next time */
+  lesson: string;
+}
+
+/** One walk along the quit roadmap. Only the newest plan without `endedAt` is active. */
+export interface QuitPlan {
+  id: string;
+  targetId: QuitTargetId;
+  /** Name written by the person when targetId is 'custom' */
+  customName?: string;
+  startDate: string;
+  /** What counts as a clean day, in the person's words */
+  rule: string;
+  why: string;
+  triggers: string[];
+  swap: string;
+  minutesPerDay: number;
+  moneyPerDay: number;
+  currency: string;
+  days: Record<string, QuitDayMark>;
+  steps: Record<string, QuitStepRecord>;
+  slips: QuitSlip[];
+  /** Highest clean-day milestone already celebrated */
+  celebrated: number;
+  createdAt: string;
+  endedAt?: string;
+}
+
 export interface UserState {
   version: 1 | 2;
   schemaVersion: 2;
@@ -706,4 +762,6 @@ export interface UserState {
   eloLedger?: EloLedgerEntry[];
   /** Per-habit streak and rolling 14-day mastery stats */
   habitStats?: Record<string, HabitStat>;
+  /** Quit roadmaps, newest first. Private: never sent to the AI coach or shown to friends */
+  quitPlans?: QuitPlan[];
 }

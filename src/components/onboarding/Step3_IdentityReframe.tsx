@@ -77,7 +77,7 @@ export function Step3_IdentityReframe({
         </div>
 
         <div className="pt-4 border-t border-[var(--border-subtle)] space-y-2">
-          <label htmlFor="reframed-hypothesis" className="block text-[12px] font-medium text-[var(--sage)]">
+          <label htmlFor="reframed-hypothesis" className="block text-[12px] font-medium text-[var(--sage-strong)]">
             Your 21-day behavioral hypothesis (editable)
           </label>
           <textarea

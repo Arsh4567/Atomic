@@ -1,8 +1,11 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
+  Ban,
   Check,
   Copy,
+  Flag,
   Flame,
   MessageCircle,
   Search,
@@ -16,18 +19,26 @@ import {
 } from 'lucide-react';
 import {
   acceptFriendRequest,
+  blockUser,
+  fetchBlockedUsers,
   fetchConversationMessages,
   fetchFriendBundle,
   markMessagesRead,
   removeFriendship,
+  REPORT_REASONS,
+  reportUser,
   searchUsersByQuery,
   sendDirectMessage,
   sendFriendRequest,
   subscribeToDirectMessages,
   subscribeToFriendships,
+  unblockUser,
+  type BlockedUser,
   type FriendBundle,
+  type ReportReason,
 } from '../../services/socialService';
 import type { DirectMessage, FriendshipRecord, PublicProfile } from '../../types';
+import { useDialog } from '../../hooks/useDialog';
 import { FramedAvatar, ProfileBannerCard } from './ProfileBannerCard';
 
 interface FriendsHubModalProps {
@@ -80,6 +91,12 @@ export const FriendsHubModal = memo(function FriendsHubModal({
 
   // Sub-views: View Friend Profile OR Direct Message Chat
   const [viewingFriend, setViewingFriend] = useState<FriendshipRecord | null>(null);
+  const [safetyStep, setSafetyStep] = useState<'block' | 'report' | null>(null);
+  const [reportReason, setReportReason] = useState<ReportReason>('harassment');
+  const [reportDetails, setReportDetails] = useState('');
+  const [notice, setNotice] = useState<string | null>(null);
+  const [blocked, setBlocked] = useState<BlockedUser[]>([]);
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const [confirmUnfriendId, setConfirmUnfriendId] = useState<string | null>(null);
   const [chatFriend, setChatFriend] = useState<FriendshipRecord | null>(null);
   const chatFriendRef = useRef<FriendshipRecord | null>(null);
@@ -108,23 +125,23 @@ export const FriendsHubModal = memo(function FriendsHubModal({
     onBundleChange?.(res.data);
   }, [currentUserId, onBundleChange]);
 
-  // Escape key close
+  const backToList = () => {
+    setChatFriend(null);
+    setViewingFriend(null);
+    setConfirmUnfriendId(null);
+    setSafetyStep(null);
+  };
+  useDialog(open, panelRef, () => {
+    if (chatFriend || viewingFriend) backToList();
+    else onClose();
+  });
+
+  // A message about one person should not follow the user to the next screen
   useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (chatFriendRef.current || viewingFriend) {
-          setChatFriend(null);
-          setViewingFriend(null);
-          setConfirmUnfriendId(null);
-        } else {
-          onClose();
-        }
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose, viewingFriend]);
+    setSafetyStep(null);
+    setReportDetails('');
+    setErrorMsg(null);
+  }, [viewingFriend?.profile.userId, chatFriend?.profile.userId, tab]);
 
   useEffect(() => {
     if (!open) return;
@@ -133,8 +150,10 @@ export const FriendsHubModal = memo(function FriendsHubModal({
     setChatFriend(null);
     setConfirmUnfriendId(null);
     setFriendFilter('');
+    setNotice(null);
     if (currentUserId) {
       void loadBundle();
+      void fetchBlockedUsers(currentUserId).then(setBlocked);
     }
   }, [open, initialTab, currentUserId, loadBundle]);
 
@@ -274,6 +293,54 @@ export const FriendsHubModal = memo(function FriendsHubModal({
     await loadBundle();
   };
 
+  const handleBlock = async () => {
+    if (!currentUserId || !viewingFriend) return;
+    const { userId, displayName, username } = viewingFriend.profile;
+    setBusyId(userId);
+    const res = await blockUser(currentUserId, {
+      userId,
+      label: username ? `${displayName} (@${username})` : displayName,
+    });
+    setBusyId(null);
+    if (!res.ok) {
+      setErrorMsg(res.error ?? 'Could not block this person.');
+      return;
+    }
+    setSearchResults((prev) => prev.filter((p) => p.userId !== userId));
+    backToList();
+    setNotice(`${displayName} is blocked.`);
+    await loadBundle();
+    setBlocked(await fetchBlockedUsers(currentUserId));
+  };
+
+  const handleUnblock = async (userId: string) => {
+    if (!currentUserId) return;
+    setBusyId(userId);
+    const res = await unblockUser(currentUserId, userId);
+    setBusyId(null);
+    if (!res.ok) {
+      setErrorMsg(res.error ?? 'Could not unblock this person.');
+      return;
+    }
+    setBlocked((prev) => prev.filter((b) => b.userId !== userId));
+  };
+
+  const handleReport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUserId || !viewingFriend) return;
+    const { userId } = viewingFriend.profile;
+    setBusyId(userId);
+    const res = await reportUser(currentUserId, userId, reportReason, reportDetails);
+    setBusyId(null);
+    if (!res.ok) {
+      setErrorMsg(res.error ?? 'Could not send the report.');
+      return;
+    }
+    setSafetyStep(null);
+    setReportDetails('');
+    setNotice('Thank you. Your report was sent.');
+  };
+
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUserId || !chatFriend || !draftMessage.trim() || sendingMsg) return;
@@ -297,7 +364,8 @@ export const FriendsHubModal = memo(function FriendsHubModal({
     return 'none';
   };
 
-  return (
+  // In <body>, so it covers the navigation bar
+  return createPortal(
     <div
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
@@ -307,19 +375,19 @@ export const FriendsHubModal = memo(function FriendsHubModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="animate-sheet-in w-full sm:max-w-lg h-[88dvh] sm:h-[82dvh] bg-[var(--surface-solid)] border border-[var(--border-strong)] rounded-t-3xl sm:rounded-3xl shadow-[var(--shadow-modal)] flex flex-col overflow-hidden">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className="outline-none animate-sheet-in w-full sm:max-w-lg h-[88dvh] sm:h-[82dvh] bg-[var(--surface-solid)] border border-[var(--border-strong)] rounded-t-3xl sm:rounded-3xl shadow-[var(--shadow-modal)] flex flex-col overflow-hidden"
+      >
         {/* Header */}
         <div className="px-4 sm:px-5 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             {(viewingFriend || chatFriend) && (
               <button
                 type="button"
-                onClick={() => {
-                  setViewingFriend(null);
-                  setChatFriend(null);
-                  setConfirmUnfriendId(null);
-                }}
-                className="w-8 h-8 rounded-full bg-[var(--inset-well)] flex items-center justify-center text-[var(--ink)] cursor-pointer shrink-0"
+                onClick={backToList}
+                className="w-11 h-11 rounded-full bg-[var(--inset-well)] flex items-center justify-center text-[var(--ink)] cursor-pointer shrink-0"
                 aria-label="Back to friends"
               >
                 <ArrowLeft className="w-4 h-4" />
@@ -346,7 +414,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                   <h2 className="text-[15.5px] font-semibold text-[var(--ink)] truncate group-hover:text-[var(--sage-strong)] transition-colors">
                     {chatFriend.profile.displayName}
                   </h2>
-                  <p className="text-[11px] text-[var(--ink-muted)] truncate">
+                  <p className="text-[12px] text-[var(--ink-muted)] truncate">
                     {chatFriend.profile.username ? `@${chatFriend.profile.username}` : 'Tap to view profile'}
                   </p>
                 </div>
@@ -356,8 +424,8 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                 <h2 className="text-[16px] font-semibold text-[var(--ink)] truncate">
                   {viewingFriend ? viewingFriend.profile.displayName : 'Friends & Messages'}
                 </h2>
-                <p className="text-[11.5px] text-[var(--ink-muted)] truncate">
-                  {viewingFriend ? 'Friend profile' : `${bundle.friends.length} friends`}
+                <p className="text-[12px] text-[var(--ink-muted)] truncate">
+                  {viewingFriend ? 'Profile' : `${bundle.friends.length} ${bundle.friends.length === 1 ? 'friend' : 'friends'}`}
                 </p>
               </div>
             )}
@@ -366,12 +434,26 @@ export const FriendsHubModal = memo(function FriendsHubModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-[var(--inset-well)] flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink)] cursor-pointer shrink-0"
+            className="w-11 h-11 rounded-full bg-[var(--inset-well)] flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink)] cursor-pointer shrink-0"
             aria-label="Close friends hub"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        {(errorMsg || notice) && (
+          <p
+            role={errorMsg ? 'alert' : 'status'}
+            className={`px-4 sm:px-5 py-2.5 text-[13px] font-medium shrink-0 ${
+              errorMsg
+                ? 'bg-[var(--terracotta-soft)] text-[var(--terracotta)]'
+                : 'bg-[var(--sage-soft)] text-[var(--sage-strong)]'
+            }`}
+          >
+            {errorMsg ?? notice}
+            {errorMsg && needsSql && ' Run supabase/schema.sql in the Supabase SQL Editor.'}
+          </p>
+        )}
 
         {/* GUEST GATE */}
         {!currentUserId ? (
@@ -381,10 +463,10 @@ export const FriendsHubModal = memo(function FriendsHubModal({
             </div>
             <div className="space-y-1.5 max-w-xs">
               <h3 className="text-[16px] font-semibold text-[var(--ink)]">
-                Sign in to unlock Friends & Chat
+                Sign in to add friends
               </h3>
               <p className="text-[13px] text-[var(--ink-secondary)]">
-                Add friends by @username, compare streaks, view their custom banners and 3D frames, and message each other.
+                See each other's streaks and send messages.
               </p>
             </div>
             {onSignIn && (
@@ -436,13 +518,13 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                       <div
                         className={`max-w-[80%] px-3.5 py-2 rounded-2xl text-[13.5px] leading-relaxed break-words ${
                           mine
-                            ? 'bg-[var(--sage)] text-[var(--ink-on-accent)] rounded-br-md'
+                            ? 'bg-[var(--sage-strong)] text-[var(--ink-on-accent)] rounded-br-md'
                             : 'bg-[var(--elevated)] border border-[var(--border-subtle)] text-[var(--ink)] rounded-bl-md'
                         }`}
                       >
                         {msg.body}
                       </div>
-                      <span className="text-[10px] text-[var(--ink-muted)] mt-1 px-1">
+                      <span className="text-[12px] text-[var(--ink-muted)] mt-1 px-1">
                         {formatShortTime(msg.createdAt)}
                       </span>
                     </div>
@@ -462,6 +544,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                 maxLength={1000}
                 value={draftMessage}
                 onChange={(e) => setDraftMessage(e.target.value)}
+                aria-label={`Message ${chatFriend.profile.displayName}`}
                 placeholder={`Message ${chatFriend.profile.displayName}...`}
                 className="flex-1 min-h-[42px] px-3.5 rounded-xl bg-[var(--inset-well)] border border-[var(--border-subtle)] text-[13.5px] text-[var(--ink)] focus:outline-none focus:border-[var(--sage)]"
               />
@@ -494,7 +577,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
 
             <div className="grid grid-cols-3 gap-2.5">
               <div className="calm-card rounded-2xl p-3 text-center">
-                <p className="text-[10.5px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+                <p className="text-[12px] font-semibold text-[var(--ink-muted)]">
                   Elo
                 </p>
                 <p className="num text-[20px] font-semibold text-[var(--ink)] mt-0.5">
@@ -502,7 +585,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                 </p>
               </div>
               <div className="calm-card rounded-2xl p-3 text-center">
-                <p className="text-[10.5px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+                <p className="text-[12px] font-semibold text-[var(--ink-muted)]">
                   Best Streak
                 </p>
                 <p className="num text-[20px] font-semibold text-[var(--amber)] mt-0.5">
@@ -510,7 +593,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                 </p>
               </div>
               <div className="calm-card rounded-2xl p-3 text-center">
-                <p className="text-[10.5px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+                <p className="text-[12px] font-semibold text-[var(--ink-muted)]">
                   Consistency
                 </p>
                 <p className="num text-[20px] font-semibold text-[var(--sage-strong)] mt-0.5">
@@ -519,6 +602,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
               </div>
             </div>
 
+            {getRelationState(viewingFriend.profile.userId) === 'friend' && (
             <div className="flex items-center gap-2.5 pt-1">
               <button
                 type="button"
@@ -537,7 +621,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                   type="button"
                   disabled={busyId === viewingFriend.id}
                   onClick={() => void handleRemove(viewingFriend.id)}
-                  className="min-h-[42px] px-4 rounded-xl bg-red-600 text-white text-[12.5px] font-semibold cursor-pointer"
+                  className="min-h-[42px] px-4 rounded-xl bg-[var(--terracotta)] text-[var(--ink-on-accent)] text-[12.5px] font-semibold cursor-pointer"
                 >
                   Confirm Unfriend
                 </button>
@@ -550,6 +634,107 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                   <UserMinus className="w-4 h-4" />
                   Unfriend
                 </button>
+              )}
+            </div>
+            )}
+
+            <div className="border-t border-[var(--border-subtle)] pt-3">
+              {safetyStep === null && (
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSafetyStep('report')}
+                    className="min-h-[44px] px-3 rounded-xl text-[13.5px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--elevated)] inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <Flag className="w-4 h-4" aria-hidden="true" />
+                    Report
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSafetyStep('block')}
+                    className="min-h-[44px] px-3 rounded-xl text-[13.5px] font-medium text-[var(--terracotta)] hover:bg-[var(--elevated)] inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <Ban className="w-4 h-4" aria-hidden="true" />
+                    Block
+                  </button>
+                </div>
+              )}
+
+              {safetyStep === 'block' && (
+                <div className="space-y-3">
+                  <p className="text-[14px] text-[var(--ink-secondary)]">
+                    Block {viewingFriend.profile.displayName}? You will not see each other or be able to send
+                    messages. They are not told.
+                  </p>
+                  <div className="flex gap-2.5">
+                    <button
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() => void handleBlock()}
+                      className="min-h-[44px] px-4 rounded-xl bg-[var(--terracotta)] text-[var(--ink-on-accent)] text-[13.5px] font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      Block
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSafetyStep(null)}
+                      className="min-h-[44px] px-4 rounded-xl calm-btn-secondary text-[13.5px] font-medium cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {safetyStep === 'report' && (
+                <form onSubmit={(e) => void handleReport(e)} className="space-y-3">
+                  <div>
+                    <label htmlFor="report-reason" className="block text-[13px] font-medium text-[var(--ink-secondary)] mb-1.5">
+                      What is wrong?
+                    </label>
+                    <select
+                      id="report-reason"
+                      value={reportReason}
+                      onChange={(e) => setReportReason(e.target.value as ReportReason)}
+                      className="calm-input w-full min-h-[46px] rounded-xl px-3 text-[14px]"
+                    >
+                      {REPORT_REASONS.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="report-details" className="block text-[13px] font-medium text-[var(--ink-secondary)] mb-1.5">
+                      Details (optional)
+                    </label>
+                    <textarea
+                      id="report-details"
+                      rows={3}
+                      maxLength={500}
+                      value={reportDetails}
+                      onChange={(e) => setReportDetails(e.target.value)}
+                      className="calm-input w-full rounded-xl px-3 py-2.5 text-[14px]"
+                    />
+                  </div>
+                  <div className="flex gap-2.5">
+                    <button
+                      type="submit"
+                      disabled={busyId !== null}
+                      className="min-h-[44px] px-4 rounded-xl calm-btn-primary text-[13.5px] font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      Send report
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSafetyStep(null)}
+                      className="min-h-[44px] px-4 rounded-xl calm-btn-secondary text-[13.5px] font-medium cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
               )}
             </div>
           </div>
@@ -567,7 +752,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                     onClose();
                     onOpenStudio();
                   }}
-                  className="px-3 py-1.5 rounded-xl calm-btn-primary text-[11.5px] font-semibold shrink-0 cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl calm-btn-primary text-[12px] font-semibold shrink-0 cursor-pointer"
                 >
                   Set @name
                 </button>
@@ -579,7 +764,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
               <button
                 type="button"
                 onClick={() => setTab('friends')}
-                className={`min-h-[36px] rounded-xl text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`min-h-[42px] rounded-xl text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                   tab === 'friends'
                     ? 'bg-[var(--elevated)] text-[var(--ink)] shadow-sm'
                     : 'text-[var(--ink-muted)]'
@@ -591,7 +776,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
               <button
                 type="button"
                 onClick={() => setTab('add')}
-                className={`min-h-[36px] rounded-xl text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`min-h-[42px] rounded-xl text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                   tab === 'add'
                     ? 'bg-[var(--elevated)] text-[var(--ink)] shadow-sm'
                     : 'text-[var(--ink-muted)]'
@@ -603,7 +788,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
               <button
                 type="button"
                 onClick={() => setTab('requests')}
-                className={`min-h-[36px] rounded-xl text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`min-h-[42px] rounded-xl text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                   tab === 'requests'
                     ? 'bg-[var(--elevated)] text-[var(--ink)] shadow-sm'
                     : 'text-[var(--ink-muted)]'
@@ -612,24 +797,12 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                 <UserCheck className="w-3.5 h-3.5" />
                 Requests
                 {bundle.incoming.length > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-full bg-[var(--sage)] text-[var(--ink-on-accent)] text-[10px] font-bold">
+                  <span className="px-1.5 rounded-full bg-[var(--sage-strong)] text-[var(--ink-on-accent)] text-[12px] font-bold">
                     {bundle.incoming.length}
                   </span>
                 )}
               </button>
             </div>
-
-            {errorMsg && (
-              <div className="px-3.5 py-2.5 rounded-xl bg-[var(--terracotta-soft)] text-[var(--terracotta)] text-[12.5px] font-medium">
-                {errorMsg}
-                {needsSql && (
-                  <p className="text-[11.5px] mt-1 opacity-90">
-                    Open your Supabase Dashboard, open SQL Editor, and run the file{' '}
-                    <code>supabase/social_upgrade.sql</code> once.
-                  </p>
-                )}
-              </div>
-            )}
 
             {/* FRIENDS LIST */}
             {tab === 'friends' && (
@@ -641,7 +814,8 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                       type="text"
                       value={friendFilter}
                       onChange={(e) => setFriendFilter(e.target.value)}
-                      placeholder="Filter friends..."
+                      aria-label="Filter friends"
+                      placeholder="Filter friends"
                       className="w-full min-h-[38px] pl-9 pr-3 rounded-xl bg-[var(--inset-well)] border border-[var(--border-subtle)] text-[13px] text-[var(--ink)] focus:outline-none focus:border-[var(--sage)]"
                     />
                   </div>
@@ -678,12 +852,12 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                     return (
                       <div
                         key={f.id}
-                        className="calm-card rounded-2xl p-3 flex items-center justify-between gap-3"
+                        className="calm-card rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3"
                       >
                         <button
                           type="button"
                           onClick={() => setViewingFriend(f)}
-                          className="flex items-center gap-3 min-w-0 text-left flex-1 cursor-pointer"
+                          className="flex items-center gap-3 min-w-0 text-left flex-1 basis-[200px] cursor-pointer"
                         >
                           <FramedAvatar
                             avatarUrl={f.profile.avatarUrl}
@@ -695,7 +869,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                             <p className="text-[13.5px] font-semibold text-[var(--ink)] truncate">
                               {f.profile.displayName}
                             </p>
-                            <div className="flex items-center gap-2 text-[11px] text-[var(--ink-muted)]">
+                            <div className="flex items-center gap-2 text-[12px] text-[var(--ink-muted)]">
                               {f.profile.username && <span>@{f.profile.username}</span>}
                               <span className="inline-flex items-center gap-0.5 text-[var(--sage-strong)] font-semibold num">
                                 <Trophy className="w-3 h-3" />
@@ -709,16 +883,16 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                           </div>
                         </button>
 
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="flex items-center gap-1.5 shrink-0 ml-auto">
                           <button
                             type="button"
                             onClick={() => setChatFriend(f)}
-                            className="min-h-[34px] px-3 rounded-xl calm-btn-primary text-[11.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            className="min-h-[40px] px-3 rounded-xl calm-btn-primary text-[12px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                           >
                             <MessageCircle className="w-3.5 h-3.5" />
                             <span>Chat</span>
                             {unread > 0 && (
-                              <span className="ml-0.5 px-1.5 rounded-full bg-white text-emerald-700 text-[10px] font-bold">
+                              <span className="ml-0.5 px-1.5 rounded-full bg-[var(--sage-strong)] text-[var(--ink-on-accent)] text-[12px] font-bold">
                                 {unread}
                               </span>
                             )}
@@ -726,7 +900,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                           <button
                             type="button"
                             onClick={() => setViewingFriend(f)}
-                            className="min-h-[34px] px-2.5 rounded-xl calm-btn-secondary text-[11.5px] font-medium cursor-pointer"
+                            className="min-h-[40px] px-2.5 rounded-xl calm-btn-secondary text-[12px] font-medium cursor-pointer"
                           >
                             Profile
                           </button>
@@ -744,7 +918,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                 {currentUsername && (
                   <div className="calm-card rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-[11px] text-[var(--ink-muted)]">Your handle</p>
+                      <p className="text-[12px] text-[var(--ink-muted)]">Your handle</p>
                       <p className="text-[13px] font-semibold text-[var(--ink)] truncate">
                         @{currentUsername}
                       </p>
@@ -752,11 +926,11 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                     <button
                       type="button"
                       onClick={() => void handleCopyOwnHandle()}
-                      className="min-h-[32px] px-3 rounded-xl calm-btn-secondary text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                      className="min-h-[32px] px-3 rounded-xl calm-btn-secondary text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
                     >
                       {copiedOwnHandle ? (
                         <>
-                          <Check className="w-3.5 h-3.5 text-[var(--sage)]" />
+                          <Check className="w-3.5 h-3.5 text-[var(--sage-strong)]" />
                           Copied!
                         </>
                       ) : (
@@ -776,7 +950,8 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search @username or name..."
+                      aria-label="Search people"
+                      placeholder="Username or name"
                       className="w-full min-h-[42px] pl-9 pr-3.5 rounded-xl bg-[var(--inset-well)] border border-[var(--border-subtle)] text-[13.5px] text-[var(--ink)] focus:outline-none focus:border-[var(--sage)]"
                     />
                   </div>
@@ -805,7 +980,20 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                           key={person.userId}
                           className="calm-card rounded-2xl p-3 flex items-center justify-between gap-3"
                         >
-                          <div className="flex items-center gap-3 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setViewingFriend({
+                                id: person.userId,
+                                requesterId: person.userId,
+                                addresseeId: currentUserId,
+                                status: 'pending',
+                                createdAt: '',
+                                profile: person,
+                              })
+                            }
+                            className="flex items-center gap-3 min-w-0 text-left cursor-pointer"
+                          >
                             <FramedAvatar
                               avatarUrl={person.avatarUrl}
                               displayName={person.displayName}
@@ -816,18 +1004,18 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                               <p className="text-[13.5px] font-semibold text-[var(--ink)] truncate">
                                 {person.displayName}
                               </p>
-                              <p className="text-[11.5px] text-[var(--ink-muted)] truncate">
+                              <p className="text-[12px] text-[var(--ink-muted)] truncate">
                                 {person.username ? `@${person.username}` : 'Member'} · {person.elo} Elo
                               </p>
                             </div>
-                          </div>
+                          </button>
 
                           {rel === 'friend' ? (
-                            <span className="px-2.5 py-1 rounded-xl bg-[var(--sage-soft)] text-[var(--sage-strong)] text-[11.5px] font-semibold">
+                            <span className="px-2.5 py-1 rounded-xl bg-[var(--sage-soft)] text-[var(--sage-strong)] text-[12px] font-semibold">
                               Friends
                             </span>
                           ) : rel === 'outgoing' ? (
-                            <span className="px-2.5 py-1 rounded-xl bg-[var(--inset-well)] text-[var(--ink-muted)] text-[11.5px] font-semibold">
+                            <span className="px-2.5 py-1 rounded-xl bg-[var(--inset-well)] text-[var(--ink-muted)] text-[12px] font-semibold">
                               Pending
                             </span>
                           ) : rel === 'incoming' && incomingRec ? (
@@ -835,7 +1023,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                               type="button"
                               disabled={busyId === incomingRec.id}
                               onClick={() => void handleAccept(incomingRec.id)}
-                              className="min-h-[34px] px-3 rounded-xl calm-btn-primary text-[11.5px] font-semibold cursor-pointer"
+                              className="min-h-[40px] px-3 rounded-xl calm-btn-primary text-[12px] font-semibold cursor-pointer"
                             >
                               Accept
                             </button>
@@ -844,7 +1032,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                               type="button"
                               disabled={busyId === person.userId}
                               onClick={() => void handleAddFriend(person.userId)}
-                              className="min-h-[34px] px-3 rounded-xl calm-btn-primary text-[11.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                              className="min-h-[40px] px-3 rounded-xl calm-btn-primary text-[12px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                             >
                               <UserPlus className="w-3.5 h-3.5" />
                               Add
@@ -862,7 +1050,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
             {tab === 'requests' && (
               <div className="space-y-4">
                 <div className="space-y-2">
-                  <p className="text-[11.5px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+                  <p className="text-[12px] font-semibold text-[var(--ink-muted)]">
                     Incoming Requests ({bundle.incoming.length})
                   </p>
                   {bundle.incoming.length === 0 ? (
@@ -875,7 +1063,11 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                         key={req.id}
                         className="calm-card rounded-2xl p-3 flex items-center justify-between gap-3"
                       >
-                        <div className="flex items-center gap-3 min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => setViewingFriend(req)}
+                          className="flex items-center gap-3 min-w-0 text-left cursor-pointer"
+                        >
                           <FramedAvatar
                             avatarUrl={req.profile.avatarUrl}
                             displayName={req.profile.displayName}
@@ -886,18 +1078,18 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                             <p className="text-[13.5px] font-semibold text-[var(--ink)] truncate">
                               {req.profile.displayName}
                             </p>
-                            <p className="text-[11.5px] text-[var(--ink-muted)]">
+                            <p className="text-[12px] text-[var(--ink-muted)]">
                               {req.profile.username ? `@${req.profile.username}` : 'Member'} ·{' '}
                               {req.profile.elo} Elo
                             </p>
                           </div>
-                        </div>
+                        </button>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
                             disabled={busyId === req.id}
                             onClick={() => void handleAccept(req.id)}
-                            className="min-h-[34px] px-3 rounded-xl calm-btn-primary text-[11.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            className="min-h-[40px] px-3 rounded-xl calm-btn-primary text-[12px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                           >
                             <Check className="w-3.5 h-3.5" />
                             Accept
@@ -906,7 +1098,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                             type="button"
                             disabled={busyId === req.id}
                             onClick={() => void handleRemove(req.id)}
-                            className="min-h-[34px] px-2.5 rounded-xl calm-btn-secondary text-[11.5px] font-medium cursor-pointer"
+                            className="min-h-[40px] px-2.5 rounded-xl calm-btn-secondary text-[12px] font-medium cursor-pointer"
                           >
                             Decline
                           </button>
@@ -918,7 +1110,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
 
                 {bundle.outgoing.length > 0 && (
                   <div className="space-y-2">
-                    <p className="text-[11.5px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+                    <p className="text-[12px] font-semibold text-[var(--ink-muted)]">
                       Sent Requests ({bundle.outgoing.length})
                     </p>
                     {bundle.outgoing.map((req) => (
@@ -937,7 +1129,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                             <p className="text-[13.5px] font-semibold text-[var(--ink)] truncate">
                               {req.profile.displayName}
                             </p>
-                            <p className="text-[11.5px] text-[var(--ink-muted)]">
+                            <p className="text-[12px] text-[var(--ink-muted)]">
                               Waiting for response
                             </p>
                           </div>
@@ -946,9 +1138,28 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                           type="button"
                           disabled={busyId === req.id}
                           onClick={() => void handleRemove(req.id)}
-                          className="min-h-[34px] px-3 rounded-xl calm-btn-secondary text-[11.5px] font-medium cursor-pointer"
+                          className="min-h-[40px] px-3 rounded-xl calm-btn-secondary text-[12px] font-medium cursor-pointer"
                         >
                           Cancel
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {blocked.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-[13px] font-semibold text-[var(--ink-secondary)]">Blocked</p>
+                    {blocked.map((b) => (
+                      <div key={b.userId} className="calm-card rounded-2xl p-3 flex items-center justify-between gap-3">
+                        <span className="text-[14px] text-[var(--ink)] truncate">{b.label}</span>
+                        <button
+                          type="button"
+                          disabled={busyId === b.userId}
+                          onClick={() => void handleUnblock(b.userId)}
+                          className="min-h-[40px] px-3 rounded-xl calm-btn-secondary text-[13px] font-medium cursor-pointer shrink-0"
+                        >
+                          Unblock
                         </button>
                       </div>
                     ))}
@@ -959,6 +1170,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 });

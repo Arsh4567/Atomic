@@ -30,7 +30,7 @@ export const PILLAR_STYLES: Record<
 > = {
   'Body & Energy': {
     icon: Activity,
-    iconColor: 'text-[var(--sage)]',
+    iconColor: 'text-[var(--sage-strong)]',
     bgClass: 'bg-[var(--sage-soft)]',
     borderClass: 'border-[var(--sage-border)]',
     shortLabel: 'Body',
@@ -58,7 +58,7 @@ export const PILLAR_STYLES: Record<
   },
   'Skill & Growth': {
     icon: TrendingUp,
-    iconColor: 'text-[var(--sage)]',
+    iconColor: 'text-[var(--sage-strong)]',
     bgClass: 'bg-[var(--sage-soft)]',
     borderClass: 'border-[var(--sage-border)]',
     shortLabel: 'Skill',

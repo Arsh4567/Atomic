@@ -1,6 +1,9 @@
-/* EloHabit Native-Feel PWA Service Worker (Offline Shell + Smart Deep-Link Notifications + Web Push) */
+/* EloHabit service worker: offline app files, notification taps, evening reminder on installed Android apps. */
 
-const CACHE_NAME = 'elohabit-shell-v9';
+const CACHE_NAME = 'elohabit-shell-v11';
+// Written by src/services/reminders.ts
+const REMINDER_CACHE = 'reminder-status-v1';
+const REMINDER_STATUS_URL = '/__reminder-status.json';
 const SHELL_PRECACHE = [
   '/',
   '/manifest.webmanifest',
@@ -8,6 +11,7 @@ const SHELL_PRECACHE = [
   '/icons/app-icon-512.png',
   '/icons/brand-logo.webp',
   '/icons/nav-today.webp?v=4',
+  '/icons/nav-roadmap.webp?v=1',
   '/icons/urge-shield.webp?v=4',
   '/icons/focus-timer.webp?v=4',
   '/icons/nav-profile.webp?v=4',
@@ -54,7 +58,8 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          if (res.ok) {
+          // Only the app page itself: opening a file directly must not replace the offline page
+          if (res.ok && (res.headers.get('content-type') || '').includes('text/html')) {
             const copy = res.clone();
             void caches.open(CACHE_NAME).then((c) => c.put('/', copy));
           }
@@ -88,6 +93,29 @@ self.addEventListener('fetch', (event) => {
   }
 });
 
+/* Store every file of the current release and drop files from older ones. */
+async function cacheApp() {
+  const res = await fetch('/asset-list.json', { cache: 'no-store' });
+  if (!res.ok || !(res.headers.get('content-type') || '').includes('json')) return;
+  const files = await res.json();
+  const cache = await caches.open(CACHE_NAME);
+  const wanted = new Set(files);
+  const stored = new Set();
+  for (const req of await cache.keys()) {
+    const path = new URL(req.url).pathname;
+    if (!path.startsWith('/assets/')) continue;
+    if (wanted.has(path)) stored.add(path);
+    else await cache.delete(req);
+  }
+  await Promise.all(files.filter((f) => !stored.has(f)).map((f) => cache.add(f).catch(() => undefined)));
+}
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'cache-app') {
+    event.waitUntil(cacheApp().catch(() => undefined));
+  }
+});
+
 /* Deep-link Notification Click Handler (supports action buttons + navigates existing window cleanly) */
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
@@ -95,7 +123,8 @@ self.addEventListener('notificationclick', (event) => {
   const data = (event.notification && event.notification.data) || {};
   let targetUrl = data.url || '/today';
 
-  if (event.action === 'open-urge') targetUrl = '/rewire';
+  if (event.action === 'open-urge') targetUrl = '/sos';
+  else if (event.action === 'open-roadmap') targetUrl = '/roadmap';
   else if (event.action === 'open-focus') targetUrl = '/focus';
   else if (event.action === 'open-today') targetUrl = '/today';
   else if (event.action === 'open-profile') targetUrl = '/profile';
@@ -106,9 +135,7 @@ self.addEventListener('notificationclick', (event) => {
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
       for (const client of windowClients) {
         if ('focus' in client) {
-          if ('navigate' in client && client.url !== fullTarget) {
-            return client.navigate(fullTarget).then((navClient) => (navClient ? navClient.focus() : client.focus()));
-          }
+          client.postMessage({ type: 'open-path', path: new URL(fullTarget).pathname });
           return client.focus();
         }
       }
@@ -120,63 +147,39 @@ self.addEventListener('notificationclick', (event) => {
   );
 });
 
-/* Real Web Push Event Handler (for server-sent background notifications) */
-self.addEventListener('push', (event) => {
-  let payload = {
-    title: 'EloHabit Check-In',
-    body: 'Keep your streak alive with one quick habit.',
-    url: '/today',
-    tag: 'elohabit-push',
-  };
+/* Evening reminder on installed Android apps. The browser decides if and when this runs. */
+async function eveningReminder() {
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  if (windows.length > 0) return; // The open app sends its own reminder
+  const cache = await caches.open(REMINDER_CACHE);
+  const res = await cache.match(REMINDER_STATUS_URL);
+  if (!res) return;
+  const status = await res.json();
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const time = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  if (!status.enabled || status.sentDate === today || time < status.time) return;
+  const sameDay = status.date === today;
+  if (sameDay && status.pending <= 0 && !status.roadOpen) return;
 
-  if (event.data) {
-    try {
-      const parsed = event.data.json();
-      payload = { ...payload, ...parsed };
-    } catch {
-      const text = event.data.text();
-      if (text) payload.body = text;
-    }
-  }
+  // Never names what someone is quitting: other people can see a lock screen
+  const askDay = Boolean(status.roadOpen) && (!sameDay || status.pending <= 0);
+  await self.registration.showNotification(askDay ? 'How was today?' : 'Habits still open today', {
+    body:
+      askDay
+        ? "One tap lights today's lamp."
+        : sameDay
+          ? `${status.pending} left. There is still time before midnight.`
+          : 'You have not opened EloHabit today.',
+    icon: '/icons/app-icon-192.png',
+    badge: '/icons/app-icon-192.png',
+    tag: 'elohabit-evening-streak',
+    data: { url: askDay ? '/roadmap' : '/today' },
+  });
+  await cache.put(REMINDER_STATUS_URL, new Response(JSON.stringify({ ...status, sentDate: today })));
+}
 
-  event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body,
-      icon: '/icons/app-icon-192.png',
-      badge: '/icons/app-icon-192.png',
-      tag: payload.tag,
-      vibrate: [120, 60, 120],
-      data: { url: payload.url || '/today' },
-      actions: [
-        { action: 'open-today', title: 'Open Today' },
-        { action: 'open-urge', title: 'Rewire' },
-      ],
-    })
-  );
-});
-
-/* Periodic Background Sync for installed Android PWAs */
 self.addEventListener('periodicsync', (event) => {
-  if (event.tag !== 'elohabit-streak-check') return;
-  event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-      if (clients.length > 0) return; // App is already open
-      const hour = new Date().getHours();
-      if (hour >= 20 && hour <= 23) {
-        return self.registration.showNotification('EloHabit Streak Check', {
-          body: 'Quick check before midnight: finish your remaining habit to protect your streak.',
-          icon: '/icons/app-icon-192.png',
-          badge: '/icons/app-icon-192.png',
-          tag: 'elohabit-evening-streak',
-          vibrate: [140, 70, 140],
-          data: { url: '/today' },
-          actions: [
-            { action: 'open-today', title: 'Check Habits' },
-            { action: 'open-focus', title: 'Start Focus' },
-          ],
-        });
-      }
-      return undefined;
-    })
-  );
+  if (event.tag === 'elohabit-streak-check') event.waitUntil(eveningReminder().catch(() => undefined));
 });

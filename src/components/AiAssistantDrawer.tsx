@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Eye, KeyRound, RotateCcw, Send, Sparkles, Undo2, X } from 'lucide-react';
+import { Check, Eye, RotateCcw, Send, Sparkles, Undo2, X } from 'lucide-react';
 import { getProgression } from '../engine/missionsEngine';
+import { useDialog } from '../hooks/useDialog';
 import type { CircadianPhaseInfo } from '../hooks/useCircadianTheme';
 import {
   applyHabitActions,
@@ -10,6 +11,7 @@ import {
   type AiHabitAction,
   type HabitUndoSnapshot,
 } from '../services/aiHabitActions';
+import { getAccessToken } from '../lib/supabase';
 import type { AuthRole } from '../services/permissions';
 import type { AssistantMessage, UserState } from '../types';
 import { AppEmoji } from './ui/AppEmoji';
@@ -102,7 +104,7 @@ function buildLocalReply(prompt: string, state: UserState, pendingNames: string[
   }
   if (q.includes('scroll') || q.includes('urge') || q.includes('distract')) {
     return (
-      '• Tap Rewire in the bottom bar to break bad habit loops with neuroscience.\n' +
+      '• Tap Urge help in the bottom bar when an urge hits, or Roadmap to quit a habit step by step.\n' +
       '• Put your phone across the room and grab a glass of water.'
     );
   }
@@ -149,6 +151,10 @@ export function AiAssistantDrawer({
   const [loading, setLoading] = useState(false);
   const [keyMissing, setKeyMissing] = useState(false);
   const [undoMap, setUndoMap] = useState<Record<string, HabitUndoSnapshot>>({});
+  // Replies take seconds: always apply actions to the newest state, not the one from when they were sent
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const [notice, setNotice] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   const habitNames = useMemo(() => {
@@ -171,14 +177,8 @@ export function AiAssistantDrawer({
     saveStoredChat({ messages, interactionId });
   }, [messages, interactionId]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useDialog(open, panelRef, onClose);
 
   useEffect(() => {
     if (open) {
@@ -198,7 +198,7 @@ export function AiAssistantDrawer({
   const handleUndo = (messageId: string) => {
     const snap = undoMap[messageId];
     if (!snap || !onUpdateUserState) return;
-    const restored = restoreHabitUndoSnapshot(state, snap);
+    const restored = restoreHabitUndoSnapshot(stateRef.current, snap);
     onUpdateUserState(restored, 'Reverted AI habit change');
     setUndoMap((prev) => {
       const copy = { ...prev };
@@ -210,7 +210,7 @@ export function AiAssistantDrawer({
       {
         id: `u_undo_${Date.now()}`,
         role: 'assistant',
-        content: '• Undid that change and restored your previous habits. ↩️',
+        content: '• Undid that change and restored your previous habits.',
         createdAt: new Date().toISOString(),
         source: 'local',
       },
@@ -238,10 +238,15 @@ export function AiAssistantDrawer({
       6
     );
 
+    setNotice(null);
     try {
+      const token = await getAccessToken();
       const res = await fetch('/api/assistant', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
           message: text,
           previousInteractionId: interactionId ?? undefined,
@@ -281,7 +286,7 @@ export function AiAssistantDrawer({
           const msgId = `a_${Date.now()}`;
 
           if (Array.isArray(data.actions) && data.actions.length > 0) {
-            const result = applyHabitActions(state, data.actions, role);
+            const result = applyHabitActions(stateRef.current, data.actions, role);
             if (result.badges.length > 0) {
               badges = result.badges;
             }
@@ -334,6 +339,8 @@ export function AiAssistantDrawer({
         const errBody = (await res.json().catch(() => ({}))) as { error?: string };
         if (res.status === 503 && errBody.error === 'NO_API_KEY') {
           setKeyMissing(true);
+        } else if (errBody.error) {
+          setNotice(errBody.error);
         }
       }
     } catch {
@@ -345,7 +352,7 @@ export function AiAssistantDrawer({
       {
         id: `a_${Date.now()}`,
         role: 'assistant',
-        content: buildLocalReply(text, state, habitNames.pending),
+        content: buildLocalReply(text, stateRef.current, habitNames.pending),
         createdAt: new Date().toISOString(),
         source: 'local',
       },
@@ -365,16 +372,16 @@ export function AiAssistantDrawer({
         onClick={onClose}
         aria-hidden="true"
       />
-      <aside className="relative z-10 w-full max-w-md h-full bg-[var(--surface-solid)]/95 backdrop-blur-xl border-l border-[var(--border)] shadow-[var(--shadow-modal)] flex flex-col animate-subpage-in">
+      <aside ref={panelRef} tabIndex={-1} className="outline-none relative z-10 w-full max-w-md h-full bg-[var(--surface-solid)]/95 backdrop-blur-xl border-l border-[var(--border)] shadow-[var(--shadow-modal)] flex flex-col animate-subpage-in">
         <header className="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <AppEmoji name="ai" size={32} active={loading} />
             <div className="min-w-0">
               <h2 className="text-[15px] font-semibold text-[var(--ink)] leading-tight truncate">
-                Personal AI Coach
+                AI Coach
               </h2>
               <p className="text-[11px] text-[var(--ink-muted)] truncate">
-                {keyMissing ? 'Local fallback · Gemini key needed' : 'Gemini · Can manage habits'}
+                {role === 'guest' ? 'Basic answers · sign in for AI' : 'Ask anything, or edit your habits by chat'}
               </p>
             </div>
           </div>
@@ -400,13 +407,13 @@ export function AiAssistantDrawer({
           </div>
         </header>
 
-        {keyMissing && (
-          <div className="mx-4 mt-3 rounded-xl border border-[var(--amber-border)] bg-[var(--amber-soft)] px-3 py-2 text-[11.5px] text-[var(--amber)] flex items-start gap-2">
-            <KeyRound className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
-            <p className="leading-snug">
-              Add <code className="font-mono text-[11px]">GEMINI_API_KEY</code> in Vercel Environment Variables to switch from local replies to live Gemini coaching.
-            </p>
-          </div>
+        {(keyMissing || notice) && (
+          <p
+            role="status"
+            className="mx-4 mt-3 rounded-xl border border-[var(--amber-border)] bg-[var(--amber-soft)] px-3 py-2 text-[12px] leading-snug text-[var(--ink)]"
+          >
+            {keyMissing ? 'AI replies are off right now. You are getting simple built-in answers.' : notice}
+          </p>
         )}
 
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
@@ -435,7 +442,7 @@ export function AiAssistantDrawer({
                           ? 'bg-[var(--terracotta-soft)] border-[var(--terracotta-border)] text-[var(--terracotta)]'
                           : act.kind === 'viewed'
                           ? 'bg-[var(--elevated)] border-[var(--border)] text-[var(--ink-secondary)]'
-                          : 'bg-[var(--sage-soft)] border-[var(--sage-border)] text-[var(--sage)]'
+                          : 'bg-[var(--sage-soft)] border-[var(--sage-border)] text-[var(--sage-strong)]'
                       }`}
                     >
                       {act.kind === 'viewed' ? (
@@ -462,7 +469,7 @@ export function AiAssistantDrawer({
               {m.role === 'assistant' && m.source && (
                 <span className="mt-1 px-1 text-[10.5px] text-[var(--ink-muted)] inline-flex items-center gap-1">
                   <Sparkles className="w-2.5 h-2.5" aria-hidden="true" />
-                  {m.source === 'gemini' ? 'Gemini · Personal AI' : 'Local fallback'}
+                  {m.source === 'gemini' ? 'AI reply' : 'Built-in reply'}
                 </span>
               )}
             </div>

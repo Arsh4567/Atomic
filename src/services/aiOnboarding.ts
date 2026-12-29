@@ -7,8 +7,9 @@ import type {
   OnboardingResult,
   ReclaimedLifeEstimate,
 } from '../types';
+import { getAccessToken } from '../lib/supabase';
 
-const AI_TIMEOUT_MS = 4500;
+const AI_TIMEOUT_MS = 8000;
 
 export const DIGITAL_CULPRITS = [
   'Instagram Reels',
@@ -124,7 +125,7 @@ export function calculateReclaimedLife(dailyHoursCut: number): ReclaimedLifeEsti
     dailyHoursCut: Math.round(safeCut * 10) / 10,
     yearlyHours,
     booksRead: Math.floor(yearlyHours / 20), // ~20h per book at calm pace
-    deepWorkSessions: Math.floor(yearlyHours / 3), // 3h-equivalent craft blocks -> wait: use 1.5h? No, prompt says 730h = ~240 deep-work sessions (730/3 = 243)
+    deepWorkSessions: Math.floor(yearlyHours / 3), // ~3h per deep-work block
     daysReclaimed: Math.round((yearlyHours / 16) * 10) / 10, // 16 waking hours/day
   };
 }
@@ -350,11 +351,29 @@ function ensurePillarDiversity(
   return result;
 }
 
+/** What each answer says about the habits that would help. Matched against the habit's own text. */
+const CULPRIT_SIGNALS: Record<string, RegExp> = {
+  'Instagram Reels': /reel|scroll|phone|feed/i,
+  'YouTube Shorts': /youtube|video|scroll|phone/i,
+  TikTok: /reel|scroll|phone|feed/i,
+  'X / Reddit': /scroll|tabs|autopilot|phone/i,
+  'Mobile Games': /entertainment|play|phone|impulsive/i,
+  'News Feeds': /scroll|morning.*distract|tabs|overwhelm/i,
+};
+
+const IDENTITY_SIGNALS: Array<[RegExp, RegExp]> = [
+  [/social|awkward|offline|talk|voice|friend|shy/i, /social|voice|talk|friend|eye|greet|speak/i],
+  [/morning|lazy|wake|sleep|tired/i, /morning|snooze|bed|sunlight|sleep/i],
+  [/focus|distract|procrastinat|deep|overthink/i, /focus|study|task|procrastinat|overthink/i],
+  [/scroll|phone|reel|stress/i, /scroll|phone|reel|stress/i],
+  [/miss|bad day|shame|perfection/i, /promise|mistake|self-critic/i],
+];
+
+type DayPart = Habit['timeWindow'];
+
 /**
- * Deterministic 6-habit 21-Day Calibration Pack builder distributed across:
- *  - Phase 1 (2–3 habits, including at least 1 aMCC Micro-Suck candidate)
- *  - Phase 2 (2 calm/creative/connection or scroll-replacement habits)
- *  - Phase 3 (1–2 evening habits anchored by a bedtime phone boundary)
+ * Six habits picked from the answers: the ones that best match the user's culprits and goal,
+ * spread over the day (2 morning, 2 anytime, 2 evening) and over at least three pillars.
  */
 export function buildBlueprint6Pack(
   catalog: Habit[],
@@ -362,80 +381,54 @@ export function buildBlueprint6Pack(
     preferredIds?: string[];
     culprits?: string[];
     identityHypothesis?: string;
-    physicalTier?: number;
   }
 ): string[] {
-  const byId = new Map(catalog.map((h) => [h.id, h]));
-  const picked: string[] = [];
-  const addIfValid = (id: string | undefined) => {
-    if (!id || picked.length >= 6 || picked.includes(id)) return;
-    if (byId.has(id)) picked.push(id);
+  const signals = [
+    ...(options?.culprits ?? []).map((c) => CULPRIT_SIGNALS[c]).filter((r): r is RegExp => Boolean(r)),
+    ...IDENTITY_SIGNALS.filter(([asked]) => asked.test(options?.identityHypothesis ?? '')).map(
+      ([, wanted]) => wanted
+    ),
+  ];
+  const preferred = options?.preferredIds ?? [];
+  const score = (h: Habit): number => {
+    const text = `${h.name} ${h.fixesProblem} ${h.actionSpec} ${h.pillar}`;
+    const rank = preferred.indexOf(h.id);
+    return (
+      (rank >= 0 ? 100 - rank : 0) +
+      signals.filter((re) => re.test(text)).length * 3 +
+      // Easier habits first: the plan has to survive the first week
+      (3 - h.tier) * 0.5
+    );
   };
+  const ranked = [...catalog].sort((a, b) => score(b) - score(a)); // stable: ties keep catalog order
 
-  const getPhase = (h: Habit): 1 | 2 | 3 => {
-    if (h.circadianPhase === 1 || h.circadianPhase === 2 || h.circadianPhase === 3) {
-      return h.circadianPhase;
+  const picked: Habit[] = [];
+  const maxPerPillar = 2;
+  const take = (part: DayPart | null, count: number, limitPillars: boolean) => {
+    for (const h of ranked) {
+      if (count <= 0 || picked.length >= 6) return;
+      if (picked.includes(h) || (part && h.timeWindow !== part)) continue;
+      if (limitPillars && picked.filter((p) => p.pillar === h.pillar).length >= maxPerPillar) continue;
+      picked.push(h);
+      count -= 1;
     }
-    if (h.timeWindow === 'morning') return 1;
-    if (h.timeWindow === 'evening') return 3;
-    return 2;
   };
+  for (const part of ['morning', 'anytime', 'evening'] as const) take(part, 2, true);
+  take(null, 6 - picked.length, true);
+  take(null, 6 - picked.length, false);
 
-  // Honor valid user/AI preferred picks first (up to 6)
-  for (const id of options?.preferredIds ?? []) {
-    addIfValid(id);
-  }
+  const order: Record<DayPart, number> = { morning: 0, anytime: 1, evening: 2 };
+  return picked.sort((a, b) => order[a.timeWindow] - order[b.timeWindow]).map((h) => h.id);
+}
 
-  // Ensure Phase 1 has at least 1 aMCC Micro-Suck candidate
-  const hasMicroSuck = picked.some((id) => Boolean(byId.get(id)?.isMicroSuckCandidate));
-  if (!hasMicroSuck) {
-    const microCandidate =
-      catalog.find((h) => h.isMicroSuckCandidate && getPhase(h) === 1 && !picked.includes(h.id)) ??
-      catalog.find((h) => h.isMicroSuckCandidate && !picked.includes(h.id)) ??
-      byId.get('H002');
-    if (microCandidate) {
-      if (picked.length >= 6) picked[picked.length - 1] = microCandidate.id;
-      else addIfValid(microCandidate.id);
-    }
+/** The first `count` ids, topped up with sensible extras when the planner returned fewer. */
+export function fillPlan(ids: string[], catalog: Habit[], count: number): string[] {
+  const out = ids.slice(0, count);
+  for (const id of buildBlueprint6Pack(catalog, { preferredIds: ids })) {
+    if (out.length >= count) break;
+    if (!out.includes(id)) out.push(id);
   }
-
-  // Ensure Phase 1 has at least 2 habits (e.g., daylight / water / focus)
-  const p1Defaults = ['H006', 'H001', 'H022', 'H047'];
-  for (const id of p1Defaults) {
-    if (picked.filter((pid) => getPhase(byId.get(pid)!) === 1).length >= 2) break;
-    addIfValid(id);
-  }
-
-  // Ensure Phase 2 has at least 2 calm / creative / connection / scroll-replacement habits
-  const hypoLower = (options?.identityHypothesis || '').toLowerCase();
-  const socialBoost = /social|awkward|offline|talk|voice/.test(hypoLower);
-  const p2Defaults = socialBoost
-    ? ['H065', 'H033', 'H074', 'H026', 'H081']
-    : ['H031', 'H065', 'H026', 'H081', 'H033'];
-  for (const id of p2Defaults) {
-    if (picked.filter((pid) => getPhase(byId.get(pid)!) === 2).length >= 2) break;
-    addIfValid(id);
-  }
-
-  // Ensure Phase 3 has at least 1 bedtime phone boundary / wind-down habit
-  const p3Defaults = ['H059', 'H025', 'H044', 'H046'];
-  for (const id of p3Defaults) {
-    if (picked.filter((pid) => getPhase(byId.get(pid)!) === 3).length >= 1) break;
-    addIfValid(id);
-  }
-
-  // Top up to 6 cleanly across remaining phases
-  const targetOrder = ['H044', 'H022', 'H032', 'H003', 'H081', 'H064'];
-  for (const id of targetOrder) {
-    if (picked.length >= 6) break;
-    addIfValid(id);
-  }
-  for (const h of catalog) {
-    if (picked.length >= 6) break;
-    addIfValid(h.id);
-  }
-
-  return picked.slice(0, 6);
+  return out;
 }
 
 export interface AiPayloadValidationResult {
@@ -658,7 +651,7 @@ export function runLocalFallbackOnboarding(
 }
 
 /**
- * Calls server-side /api/onboarding with a strict 4.5s timeout and strict JSON schema validation.
+ * Calls server-side /api/onboarding with a strict 8s timeout and strict JSON schema validation.
  * Falls back cleanly to deterministic offline calibration so onboarding NEVER blocks or crashes.
  */
 export async function calibrateWithAiOnboarding(
@@ -700,9 +693,13 @@ export async function calibrateWithAiOnboarding(
   const timeoutId = globalThis.setTimeout(() => controller.abort(), AI_TIMEOUT_MS);
 
   try {
+    const token = await getAccessToken();
     const response = await fetch('/api/onboarding', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       signal: controller.signal,
       body: JSON.stringify({
         answers: safeAnswers,

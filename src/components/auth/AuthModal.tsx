@@ -1,5 +1,6 @@
-import { useEffect } from 'react';
+import { useRef } from 'react';
 import { X } from 'lucide-react';
+import { useDialog } from '../../hooks/useDialog';
 import { BrandMark } from '../habitVisuals';
 import type { AuthProviderStatus } from '../../lib/supabase';
 import { AuthPanel, type AuthPanelHandlers } from './AuthPanel';
@@ -24,14 +25,8 @@ export function AuthModal({
   onClose,
   ...handlers
 }: AuthModalProps) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useDialog(open, panelRef, onClose);
 
   if (!open) return null;
 
@@ -48,7 +43,7 @@ export function AuthModal({
         onClick={onClose}
         aria-hidden="true"
       />
-      <div className="relative z-10 w-full max-w-md rounded-3xl bg-[var(--surface-solid)]/95 backdrop-blur-xl border border-[var(--border-strong)] shadow-[var(--shadow-modal)] p-6 space-y-5 animate-panel-in max-h-[92dvh] overflow-y-auto">
+      <div ref={panelRef} tabIndex={-1} className="outline-none relative z-10 w-full max-w-md rounded-3xl bg-[var(--surface-solid)]/95 backdrop-blur-xl border border-[var(--border-strong)] shadow-[var(--shadow-modal)] p-6 space-y-5 animate-panel-in max-h-[92dvh] overflow-y-auto">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <BrandMark size={30} />

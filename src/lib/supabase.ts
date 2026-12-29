@@ -48,6 +48,14 @@ export function getSupabaseClient(): SupabaseClient | null {
   return client;
 }
 
+/** Login token for our own /api endpoints. `null` when nobody is signed in. */
+export async function getAccessToken(): Promise<string | null> {
+  const sb = getSupabaseClient();
+  if (!sb) return null;
+  const { data } = await sb.auth.getSession();
+  return data.session?.access_token ?? null;
+}
+
 function getSafeRedirectUrl(): string | undefined {
   if (typeof window === 'undefined') return undefined;
   return `${window.location.origin}/`;

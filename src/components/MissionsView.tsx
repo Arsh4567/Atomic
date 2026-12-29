@@ -1,5 +1,5 @@
 import { memo, useMemo } from 'react';
-import { Award, Check, Coins, Shield, ShoppingBag, Sparkles } from 'lucide-react';
+import { Award, Check, Coins, Shield, ShoppingBag } from 'lucide-react';
 import { MAX_FREEZES } from '../engine/eloEngine';
 import {
   COIN_SHOP_ITEMS,
@@ -9,16 +9,12 @@ import {
   getProgression,
   MISSIONS_CATALOG,
 } from '../engine/missionsEngine';
-import type { AuthRole } from '../services/permissions';
 import type { UserState } from '../types';
 
 interface MissionsViewProps {
   state: UserState;
-  role: AuthRole;
-  displayName: string;
   onClaimMission: (missionId: string) => void;
   onPurchaseItem: (itemId: string) => void;
-  onToggleLeaderboardOptIn: () => void;
 }
 
 export const MissionsView = memo(function MissionsView({
@@ -49,10 +45,10 @@ export const MissionsView = memo(function MissionsView({
           />
           <div className="min-w-0">
             <h1 className="text-[22px] sm:text-[24px] font-semibold tracking-[-0.03em] text-[var(--ink)] leading-tight">
-              Missions &amp; Rewards
+              Missions and shop
             </h1>
             <p className="text-[13px] text-[var(--ink-secondary)]">
-              Earn XP, Coins, and Save Shields for staying consistent.
+              Optional extra goals. Coins buy shields that save your streak.
             </p>
           </div>
         </div>
@@ -62,7 +58,7 @@ export const MissionsView = memo(function MissionsView({
       <section className="calm-card rounded-2xl p-5 space-y-3.5">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div>
-            <p className="text-[12px] font-semibold uppercase tracking-[0.05em] text-[var(--sage)]">
+            <p className="text-[12px] font-semibold text-[var(--sage-strong)]">
               Level {prog.level}
             </p>
             <p className="num text-[22px] font-semibold text-[var(--ink)]">
@@ -73,12 +69,12 @@ export const MissionsView = memo(function MissionsView({
           <div className="flex items-center gap-2 flex-wrap">
             <div className="px-3 py-1.5 rounded-xl bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[var(--amber)] text-[12.5px] font-semibold inline-flex items-center gap-1.5 num">
               <Coins className="w-3.5 h-3.5" aria-hidden="true" />
-              {prog.coins} Coins
+              {prog.coins} coins
             </div>
 
             <div className="px-3 py-1.5 rounded-xl bg-[var(--slate-soft)] border border-[var(--slate-border)] text-[var(--slate)] text-[12.5px] font-semibold inline-flex items-center gap-1.5 num">
               <Shield className="w-3.5 h-3.5" aria-hidden="true" />
-              {state.freezes}/{MAX_FREEZES} Shields
+              {state.freezes}/{MAX_FREEZES} shields
             </div>
           </div>
         </div>
@@ -99,7 +95,7 @@ export const MissionsView = memo(function MissionsView({
       {/* Clean Missions List */}
       <section className="space-y-2.5">
         <h2 className="text-[13px] font-semibold text-[var(--ink-secondary)] px-0.5">
-          Available missions
+          Missions
         </h2>
 
         <div className="space-y-2.5">
@@ -119,22 +115,12 @@ export const MissionsView = memo(function MissionsView({
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <p className="text-[14.5px] font-semibold text-[var(--ink)]">{m.title}</p>
-                      <span className="px-2 py-0.5 rounded-full bg-[var(--inset-well)] border border-[var(--border)] text-[11px] font-medium text-[var(--ink-secondary)] num">
-                        +{m.xpReward} XP
-                      </span>
-                      <span className="px-2 py-0.5 rounded-full bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[11px] font-medium text-[var(--amber)] num">
-                        +{m.coinReward} Coins
-                      </span>
-                      {m.freezeReward > 0 && (
-                        <span className="px-2 py-0.5 rounded-full bg-[var(--slate-soft)] border border-[var(--slate-border)] text-[11px] font-medium text-[var(--slate)] num">
-                          +{m.freezeReward} Shield
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[12.5px] text-[var(--ink-secondary)] mt-0.5">
-                      {m.description}
+                    <p className="text-[15px] font-medium text-[var(--ink)]">{m.title}</p>
+                    <p className="text-[13px] text-[var(--ink-muted)] mt-0.5">{m.description}</p>
+                    <p className="num text-[12.5px] text-[var(--ink-secondary)] mt-1">
+                      {m.xpReward} XP, {m.coinReward} coins
+                      {m.freezeReward > 0 &&
+                        `, ${m.freezeReward} ${m.freezeReward === 1 ? 'shield' : 'shields'}`}
                     </p>
                   </div>
 
@@ -147,10 +133,9 @@ export const MissionsView = memo(function MissionsView({
                     <button
                       type="button"
                       onClick={() => onClaimMission(m.id)}
-                      className="min-h-[34px] px-3.5 rounded-xl calm-btn-primary text-[12px] font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                      className="min-h-[40px] px-3.5 rounded-xl calm-btn-primary text-[12px] font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                     >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      Claim
+                                            Claim
                     </button>
                   ) : (
                     <span className="num text-[12px] font-medium text-[var(--ink-muted)] shrink-0">
@@ -178,10 +163,10 @@ export const MissionsView = memo(function MissionsView({
         <div className="flex items-center justify-between px-0.5">
           <h2 className="text-[13px] font-semibold text-[var(--ink-secondary)] inline-flex items-center gap-1.5">
             <ShoppingBag className="w-3.5 h-3.5 text-[var(--amber)]" aria-hidden="true" />
-            Coin Shop
+            Shop
           </h2>
           <span className="text-[11.5px] text-[var(--ink-muted)] num">
-            Balance: {prog.coins} Coins
+            {prog.coins} coins
           </span>
         </div>
 
@@ -206,7 +191,7 @@ export const MissionsView = memo(function MissionsView({
                       {isShield ? (
                         <Shield className="w-4 h-4 text-[var(--slate)] shrink-0" aria-hidden="true" />
                       ) : (
-                        <Award className="w-4 h-4 text-[var(--sage)] shrink-0" aria-hidden="true" />
+                        <Award className="w-4 h-4 text-[var(--sage-strong)] shrink-0" aria-hidden="true" />
                       )}
                       {item.name}
                     </p>
@@ -218,7 +203,7 @@ export const MissionsView = memo(function MissionsView({
 
                 <div className="flex items-center justify-between gap-2 pt-1">
                   <span className="num text-[12px] font-semibold text-[var(--amber)]">
-                    {item.cost} Coins
+                    {item.cost} coins
                   </span>
 
                   {owned ? (
@@ -235,9 +220,9 @@ export const MissionsView = memo(function MissionsView({
                       type="button"
                       disabled={disabled}
                       onClick={() => onPurchaseItem(item.id)}
-                      className="min-h-[32px] px-3.5 rounded-xl calm-btn-primary text-[12px] font-semibold disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                      className="min-h-[40px] px-3.5 rounded-xl calm-btn-primary text-[12px] font-semibold disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
                     >
-                      {canAfford ? 'Buy' : `Need ${item.cost - prog.coins}`}
+                      {canAfford ? 'Buy' : `${item.cost - prog.coins} more`}
                     </button>
                   )}
                 </div>

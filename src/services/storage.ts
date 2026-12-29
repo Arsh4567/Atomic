@@ -12,6 +12,7 @@ import {
 } from '../engine/eloEngine';
 import { DEFAULT_AKRASIA_STATE } from '../engine/akrasiaEngine';
 import { catchUpMissedDaysV3, MAX_LEDGER_ENTRIES } from '../engine/eloEngineV3';
+import { normalizeQuitPlans } from '../engine/quitEngine';
 import type {
   AkrasiaPendingChange,
   AkrasiaRule,
@@ -522,6 +523,8 @@ function normalizeDailyRhythms(raw: unknown): DailyRhythmsState {
   };
 }
 
+const NOT_A_BACKUP = 'This file is not an EloHabit backup, or it is damaged.';
+
 export interface ImportSaveResult {
   valid: boolean;
   state?: UserState;
@@ -538,26 +541,26 @@ export function migrateV1ToV2(
   fallbackCatalog: Habit[] = DEFAULT_HABITS_CATALOG
 ): ImportSaveResult {
   if (!raw || typeof raw !== 'object') {
-    return { valid: false, error: 'Save file must be a JSON object.' };
+    return { valid: false, error: NOT_A_BACKUP };
   }
   const obj = raw as Record<string, unknown>;
   if (typeof obj.elo !== 'number' || !Number.isFinite(obj.elo)) {
-    return { valid: false, error: 'Missing or invalid numeric "elo".' };
+    return { valid: false, error: NOT_A_BACKUP };
   }
   if (typeof obj.honor !== 'number' || !Number.isFinite(obj.honor)) {
-    return { valid: false, error: 'Missing or invalid numeric "honor".' };
+    return { valid: false, error: NOT_A_BACKUP };
   }
   if (typeof obj.streak !== 'number' || !Number.isFinite(obj.streak)) {
-    return { valid: false, error: 'Missing or invalid numeric "streak".' };
+    return { valid: false, error: NOT_A_BACKUP };
   }
   if (typeof obj.freezes !== 'number' || !Number.isFinite(obj.freezes)) {
-    return { valid: false, error: 'Missing or invalid numeric "freezes".' };
+    return { valid: false, error: NOT_A_BACKUP };
   }
   if (!Array.isArray(obj.assignedHabitIds)) {
-    return { valid: false, error: 'Missing "assignedHabitIds" array.' };
+    return { valid: false, error: NOT_A_BACKUP };
   }
   if (!obj.today || typeof obj.today !== 'object') {
-    return { valid: false, error: 'Missing "today" log object.' };
+    return { valid: false, error: NOT_A_BACKUP };
   }
 
   let catalog = fallbackCatalog;
@@ -590,8 +593,9 @@ export function migrateV1ToV2(
     )
   ).slice(0, MAX_ACTIVE_HABITS);
 
+  // Any plan the user chose is kept, even one habit. Starter habits only fill an empty plan.
   const safeAssigned =
-    assignedHabitIds.length >= 3
+    assignedHabitIds.length > 0
       ? assignedHabitIds
       : catalog.slice(0, Math.min(4, catalog.length)).map((h) => h.id);
 
@@ -702,6 +706,15 @@ export function migrateV1ToV2(
         : {}),
       ...(typeof om.dailyHoursCut === 'number' && Number.isFinite(om.dailyHoursCut)
         ? { dailyHoursCut: Math.max(0, Math.min(18, om.dailyHoursCut)) }
+        : {}),
+      ...(om.habitFrictions && typeof om.habitFrictions === 'object'
+        ? {
+            habitFrictions: Object.fromEntries(
+              Object.entries(om.habitFrictions as Record<string, unknown>).filter(
+                ([k, v]) => !FORBIDDEN_KEYS.has(k) && typeof v === 'number' && v >= 1 && v <= 5
+              )
+            ) as Record<string, LimbicFriction>,
+          }
         : {}),
     };
   }
@@ -867,7 +880,7 @@ export function migrateV1ToV2(
                 ? p.unlockedItems.filter((x): x is string => typeof x === 'string').slice(0, 100)
                 : [],
               coinLedger: Array.isArray(p.coinLedger) ? p.coinLedger.slice(0, 40) : [],
-              leaderboardOptIn: p.leaderboardOptIn !== false,
+              leaderboardOptIn: p.leaderboardOptIn === true,
             };
           })(),
         }
@@ -888,6 +901,7 @@ export function migrateV1ToV2(
           })(),
         }
       : {}),
+    ...(Array.isArray(obj.quitPlans) ? { quitPlans: normalizeQuitPlans(obj.quitPlans) } : {}),
     ...(Array.isArray(obj.eloLedger)
       ? {
           eloLedger: (obj.eloLedger as unknown[])
@@ -1056,6 +1070,8 @@ export function clearUserState(): void {
     storage.removeItem('elohabit.urgeSettings.v2');
     storage.removeItem('elohabit.urgeReminder.v2');
     storage.removeItem('elohabit.haptics.v1');
+    storage.removeItem('elohabit_ai_chat_v1');
+    storage.removeItem('elohabit_crucible_v1');
   } catch {
     // Ignore
   }

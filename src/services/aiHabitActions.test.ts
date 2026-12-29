@@ -106,3 +106,20 @@ test('aiHabitActions swaps habits and builds compact assigned + library matches'
   assert.ok(swapped.nextState.assignedHabitIds.includes(SAMPLE_TEST_HABITS[5].id));
   assert.ok(!swapped.nextState.assignedHabitIds.includes(SAMPLE_TEST_HABITS[0].id));
 });
+
+test('Undo takes back only what the AI changed', () => {
+  const state = makeState(4);
+  const res = applyHabitActions(state, [{ type: 'add', name: 'Read 15 pages', minutes: 15 }], 'member');
+  // The user then adds a habit and earns Elo before pressing Undo
+  const mine = SAMPLE_TEST_HABITS[5].id;
+  const later = {
+    ...res.nextState,
+    elo: res.nextState.elo + 12,
+    assignedHabitIds: [...res.nextState.assignedHabitIds, mine],
+  };
+  const undone = restoreHabitUndoSnapshot(later, res.undoSnapshot!);
+  assert.ok(undone.assignedHabitIds.includes(mine));
+  assert.equal(undone.assignedHabitIds.length, 5);
+  assert.equal(undone.elo, later.elo);
+  assert.ok(!undone.catalog.some((h) => h.name === 'Read 15 pages'));
+});

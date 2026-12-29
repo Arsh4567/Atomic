@@ -65,7 +65,8 @@ export async function syncPublicProfile(
   const payload = {
     user_id: userId,
     username: cleanUsername.length >= 3 ? cleanUsername : null,
-    display_name: custom.displayName.slice(0, 40) || 'Member',
+    display_name:
+      (state.profileCustomization?.displayName?.trim() || fallbackDisplayName?.trim() || 'Member').slice(0, 40),
     bio: custom.bio.slice(0, 90),
     avatar_url: custom.avatarDataUrl && custom.avatarDataUrl.length <= 65000 ? custom.avatarDataUrl : null,
     banner_id: custom.bannerId,
@@ -145,7 +146,7 @@ export async function searchUsersByQuery(
     return {
       data: [],
       error: isMissingTableError(error.message)
-        ? 'Run the Social SQL upgrade in Supabase to enable Friends.'
+        ? 'Run supabase/schema.sql in Supabase to enable Friends.'
         : error.message,
       needsSchemaSetup: isMissingTableError(error.message),
     };
@@ -186,7 +187,7 @@ export async function fetchFriendBundle(currentUserId: string): Promise<SocialRe
     const missing = isMissingTableError(fsRes.error.message);
     return {
       data: empty,
-      error: missing ? 'Run the Social SQL upgrade in Supabase to activate Friends & Chat.' : fsRes.error.message,
+      error: missing ? 'Run supabase/schema.sql in Supabase to activate Friends & Chat.' : fsRes.error.message,
       needsSchemaSetup: missing,
     };
   }
@@ -310,6 +311,86 @@ export async function removeFriendship(friendshipId: string): Promise<{ ok: bool
   return { ok: !error, error: error ? error.message : null };
 }
 
+export interface BlockedUser {
+  userId: string;
+  label: string;
+}
+
+export const REPORT_REASONS = [
+  { id: 'harassment', label: 'Harassment or bullying' },
+  { id: 'spam', label: 'Spam' },
+  { id: 'impersonation', label: 'Pretending to be someone else' },
+  { id: 'inappropriate', label: 'Inappropriate content' },
+  { id: 'other', label: 'Something else' },
+] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number]['id'];
+
+/** Block someone: ends the friendship and hides both profiles from each other (enforced by the database). */
+export async function blockUser(
+  currentUserId: string,
+  target: { userId: string; label: string }
+): Promise<{ ok: boolean; error: string | null }> {
+  const sb = getSupabaseClient();
+  if (!sb) return { ok: false, error: 'Not connected.' };
+  const { error } = await sb.from('user_blocks').insert({
+    blocker_id: currentUserId,
+    blocked_id: target.userId,
+    blocked_label: target.label.slice(0, 60) || 'Member',
+  });
+  if (error && error.code !== '23505') {
+    return {
+      ok: false,
+      error: isMissingTableError(error.message)
+        ? 'Run supabase/schema.sql in Supabase to enable blocking.'
+        : error.message,
+    };
+  }
+  return { ok: true, error: null };
+}
+
+export async function unblockUser(
+  currentUserId: string,
+  blockedId: string
+): Promise<{ ok: boolean; error: string | null }> {
+  const sb = getSupabaseClient();
+  if (!sb) return { ok: false, error: 'Not connected.' };
+  const { error } = await sb
+    .from('user_blocks')
+    .delete()
+    .eq('blocker_id', currentUserId)
+    .eq('blocked_id', blockedId);
+  return { ok: !error, error: error ? error.message : null };
+}
+
+export async function fetchBlockedUsers(currentUserId: string): Promise<BlockedUser[]> {
+  const sb = getSupabaseClient();
+  if (!sb) return [];
+  const { data, error } = await sb
+    .from('user_blocks')
+    .select('blocked_id, blocked_label')
+    .eq('blocker_id', currentUserId)
+    .order('created_at', { ascending: false });
+  if (error || !data) return [];
+  return data.map((r) => ({ userId: String(r.blocked_id), label: String(r.blocked_label) }));
+}
+
+export async function reportUser(
+  currentUserId: string,
+  reportedId: string,
+  reason: ReportReason,
+  details: string
+): Promise<{ ok: boolean; error: string | null }> {
+  const sb = getSupabaseClient();
+  if (!sb) return { ok: false, error: 'Not connected.' };
+  const { error } = await sb.from('user_reports').insert({
+    reporter_id: currentUserId,
+    reported_id: reportedId,
+    reason,
+    details: details.trim().slice(0, 500),
+  });
+  return { ok: !error, error: error ? error.message : null };
+}
+
 export async function fetchConversationMessages(
   currentUserId: string,
   friendUserId: string
@@ -323,7 +404,7 @@ export async function fetchConversationMessages(
     .or(
       `and(sender_id.eq.${currentUserId},receiver_id.eq.${friendUserId}),and(sender_id.eq.${friendUserId},receiver_id.eq.${currentUserId})`
     )
-    .order('created_at', { ascending: true })
+    .order('created_at', { ascending: false })
     .limit(100);
 
   if (error) {
@@ -331,7 +412,8 @@ export async function fetchConversationMessages(
   }
 
   return {
-    data: (data ?? []).map((m: Record<string, unknown>) => ({
+    // Newest 100, shown oldest first
+    data: (data ?? []).reverse().map((m: Record<string, unknown>) => ({
       id: String(m.id),
       senderId: String(m.sender_id),
       receiverId: String(m.receiver_id),

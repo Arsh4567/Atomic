@@ -34,7 +34,7 @@ export const PERMISSION_CATALOG: Record<PermissionKey, PermissionMeta> = {
     guestAllowance: 'Read-only preview.',
   },
   inn_mode: {
-    title: 'Inn Mode',
+    title: 'Time off',
     description: 'Pause rating and streak drain while resting.',
     guestAllowance: 'Sign in required.',
   },

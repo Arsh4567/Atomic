@@ -155,39 +155,40 @@ export const VoiceJournalView = memo(function VoiceJournalView({
         stream.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
 
-        if (!mountedRef.current) return;
-
-        try {
-          await saveVoiceBlob(id, blob);
-          let storagePath: string | undefined;
-          if (userId) {
-            const uploaded = await uploadVoiceAudioToSupabase(userId, id, blob, finalMime);
-            if (uploaded.storagePath) {
-              storagePath = uploaded.storagePath;
-            } else if (mountedRef.current && uploaded.error) {
-              setError('Saved locally — cloud upload will retry after signing in again.');
-            }
-          }
-          if (!mountedRef.current) return;
-          onAddNote({
-            id,
-            createdAt: new Date().toISOString(),
-            title:
-              capturedTitle ||
-              `Voice reflection ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
-            transcript: capturedTranscript,
-            durationSeconds: finalDuration,
-            hasAudio: true,
-            mimeType: finalMime,
-            storagePath,
-          });
-          setTitle('');
-          setTranscript('');
-        } catch {
-          if (mountedRef.current) {
-            setError('Could not save recording locally in IndexedDB.');
-          }
+        // Keeps going if the user has left this screen: the recording must not be lost
+        const savedHere = await saveVoiceBlob(id, blob).then(
+          () => true,
+          () => false
+        );
+        let storagePath: string | undefined;
+        if (userId) {
+          const uploaded = await uploadVoiceAudioToSupabase(userId, id, blob, finalMime);
+          storagePath = uploaded.storagePath || undefined;
         }
+        if (!savedHere && !storagePath) {
+          if (mountedRef.current) {
+            setError('Could not save the recording. This device may be out of storage.');
+          }
+          return;
+        }
+        onAddNote({
+          id,
+          createdAt: new Date().toISOString(),
+          title:
+            capturedTitle ||
+            `Voice note ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+          transcript: capturedTranscript,
+          durationSeconds: finalDuration,
+          hasAudio: true,
+          mimeType: finalMime,
+          storagePath,
+        });
+        if (!mountedRef.current) return;
+        if (userId && !storagePath) {
+          setError('Saved on this device. The cloud copy uploads when you are back online.');
+        }
+        setTitle('');
+        setTranscript('');
       };
 
       recorderRef.current = recorder;
@@ -224,7 +225,7 @@ export const VoiceJournalView = memo(function VoiceJournalView({
     e.preventDefault();
     setError(null);
     if (guestLimitReached) {
-      setError(`Guest mode allows up to ${GUEST_MAX_WRITTEN_NOTES} written notes. Sign in with Google for unlimited notes and voice memos.`);
+      setError(`Guest mode allows up to ${GUEST_MAX_WRITTEN_NOTES} written notes. Sign in for unlimited notes and recordings.`);
       return;
     }
     if (!title.trim() && !transcript.trim()) {
@@ -234,7 +235,7 @@ export const VoiceJournalView = memo(function VoiceJournalView({
     onAddNote({
       id: `note-${Date.now()}`,
       createdAt: new Date().toISOString(),
-      title: title.trim() || 'Written reflection',
+      title: title.trim() || 'Note',
       transcript: transcript.trim(),
       durationSeconds: 0,
       hasAudio: false,
@@ -324,7 +325,7 @@ export const VoiceJournalView = memo(function VoiceJournalView({
     <div className="space-y-5 animate-panel-in">
       <PageHeader
         emoji="voice"
-        title="Voice"
+        title="Journal"
         active={recording}
         action={
           <span className="num px-3 py-1 rounded-full border border-[var(--border)] bg-[var(--surface)] text-[11.5px] font-medium text-[var(--ink-secondary)] whitespace-nowrap">
@@ -390,19 +391,19 @@ export const VoiceJournalView = memo(function VoiceJournalView({
                 type="button"
                 disabled={!canRecordCloud}
                 onClick={() => void handleStartRecording()}
-                className="calm-btn-primary disabled:opacity-45 disabled:cursor-not-allowed min-h-[44px] px-4 rounded-xl text-[13px] font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                className="calm-btn-secondary disabled:opacity-45 disabled:cursor-not-allowed min-h-[44px] px-4 rounded-xl text-[13px] font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
               >
                 <Mic className="w-4 h-4" strokeWidth={2.1} aria-hidden="true" />
-                {canRecordCloud ? 'Record voice memo' : 'Voice memo (Sign in)'}
+                {canRecordCloud ? 'Record instead' : 'Record (sign in first)'}
               </button>
             )}
 
             <button
               type="submit"
               disabled={guestLimitReached}
-              className="calm-btn-secondary disabled:opacity-45 disabled:cursor-not-allowed min-h-[44px] px-4 rounded-xl text-[13px] font-medium cursor-pointer whitespace-nowrap"
+              className="calm-btn-primary disabled:opacity-45 disabled:cursor-not-allowed min-h-[44px] px-4 rounded-xl order-first text-[14px] font-semibold cursor-pointer whitespace-nowrap"
             >
-              {guestLimitReached ? `Guest limit (${GUEST_MAX_WRITTEN_NOTES})` : 'Save written note'}
+              {guestLimitReached ? `Guest limit (${GUEST_MAX_WRITTEN_NOTES})` : 'Save note'}
             </button>
           </div>
         </form>
@@ -410,15 +411,15 @@ export const VoiceJournalView = memo(function VoiceJournalView({
 
       <section className="calm-card rounded-2xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] flex items-baseline justify-between">
-          <h2 className="text-[14px] font-semibold text-[var(--ink)]">Saved reflections</h2>
+          <h2 className="text-[14px] font-semibold text-[var(--ink)]">Saved notes</h2>
           <span className="text-[12px] text-[var(--ink-secondary)]">
-            {canRecordCloud ? 'Private · IndexedDB + Supabase Storage' : 'Private · Local only'}
+            {canRecordCloud ? 'Private to you' : 'Only on this device'}
           </span>
         </div>
 
         {notes.length === 0 ? (
           <p className="p-8 text-center text-[13px] text-[var(--ink-secondary)]">
-            No reflections saved yet. Record a short voice check-in or write a few lines above.
+            No notes yet.
           </p>
         ) : (
           <ul className="divide-y divide-[var(--border-subtle)]">
@@ -431,11 +432,11 @@ export const VoiceJournalView = memo(function VoiceJournalView({
                     </p>
                     {note.storagePath && (
                       <span
-                        title="Backed up in private Supabase Storage"
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[var(--sage-soft)] text-[var(--sage)] text-[10px] font-medium shrink-0"
+                        title="Backed up to your private storage"
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[var(--sage-soft)] text-[var(--sage-strong)] text-[12px] font-medium shrink-0"
                       >
                         <Cloud className="w-3 h-3" aria-hidden="true" />
-                        Cloud
+                        Backed up
                       </span>
                     )}
                   </div>
@@ -458,12 +459,12 @@ export const VoiceJournalView = memo(function VoiceJournalView({
                       type="button"
                       onClick={() => void handlePlay(note)}
                       aria-label={playingId === note.id ? `Stop ${note.title}` : `Play ${note.title}`}
-                      className="calm-btn-secondary min-h-[38px] min-w-[38px] rounded-lg inline-flex items-center justify-center cursor-pointer"
+                      className="calm-btn-secondary min-h-[44px] min-w-[44px] rounded-lg inline-flex items-center justify-center cursor-pointer"
                     >
                       {playingId === note.id ? (
-                        <Square className="w-3.5 h-3.5 text-[var(--sage)]" />
+                        <Square className="w-3.5 h-3.5 text-[var(--sage-strong)]" />
                       ) : (
-                        <Play className="w-3.5 h-3.5 text-[var(--sage)]" />
+                        <Play className="w-3.5 h-3.5 text-[var(--sage-strong)]" />
                       )}
                     </button>
                   )}
@@ -471,7 +472,7 @@ export const VoiceJournalView = memo(function VoiceJournalView({
                     type="button"
                     onClick={() => void handleDelete(note)}
                     aria-label={`Delete ${note.title}`}
-                    className="calm-btn-secondary min-h-[38px] min-w-[38px] rounded-lg inline-flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--terracotta)] cursor-pointer"
+                    className="calm-btn-secondary min-h-[44px] min-w-[44px] rounded-lg inline-flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--terracotta)] cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>

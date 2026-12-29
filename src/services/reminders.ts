@@ -106,7 +106,7 @@ export function ensureServiceWorker(): Promise<ServiceWorkerRegistration | null>
         const ready = await Promise.race([
           navigator.serviceWorker.ready,
           new Promise<ServiceWorkerRegistration | null>((resolve) =>
-            window.setTimeout(() => resolve(reg.active ? reg : null), 4000)
+            window.setTimeout(() => resolve(reg?.active ? reg : null), 4000)
           ),
         ]);
         return ready ?? reg;
@@ -138,6 +138,39 @@ export async function registerPeriodicReminderSync(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** Read by public/sw.js, which cannot see localStorage. Keep the two names in step. */
+const REMINDER_CACHE = 'reminder-status-v1';
+const REMINDER_STATUS_URL = '/__reminder-status.json';
+
+/** Tell the background worker what is left today, so it never nags about finished habits. */
+export async function shareReminderStatus(pendingCount: number, todayKey: string, roadOpen = false): Promise<void> {
+  if (typeof caches === 'undefined') return;
+  const prefs = loadReminderPrefs();
+  const status = JSON.stringify({
+    enabled: prefs.enabled && prefs.eveningEnabled,
+    time: prefs.eveningTime,
+    sentDate: prefs.lastEveningSentDate,
+    date: todayKey,
+    pending: pendingCount,
+    roadOpen,
+  });
+  if (status === lastSharedStatus) return;
+  try {
+    const cache = await caches.open(REMINDER_CACHE);
+    await cache.put(REMINDER_STATUS_URL, new Response(status));
+    lastSharedStatus = status;
+  } catch {
+    // Private mode or no storage left: background reminders just stay quiet
+  }
+}
+let lastSharedStatus = '';
+
+/** Ask the worker to keep a copy of every app file, so all screens open offline. */
+export async function cacheAppForOffline(): Promise<void> {
+  const reg = await ensureServiceWorker();
+  reg?.active?.postMessage({ type: 'cache-app' });
 }
 
 /** Update or clear the Home Screen app icon badge count (remaining habits today). */
@@ -222,7 +255,7 @@ export async function sendHabitNotification(
     vibrate: extra.urgent ? [180, 80, 180, 80, 180] : [120, 60, 120],
     actions: extra.actions ?? [
       { action: 'open-today', title: 'Open Today' },
-      { action: 'open-urge', title: 'Rewire' },
+      { action: 'open-urge', title: 'Urge help' },
     ],
   };
 
@@ -277,9 +310,11 @@ export async function checkAndFireSmartReminders(
   pendingCount: number,
   streakDays: number,
   todayKey: string,
-  now: Date = new Date()
+  now: Date = new Date(),
+  /** A quit plan is running and today has no answer yet */
+  roadOpen = false
 ): Promise<'morning' | 'evening' | null> {
-  if (pendingCount <= 0) return null;
+  if (pendingCount <= 0 && !roadOpen) return null;
   const prefs = loadReminderPrefs();
   if (!supportsNotifications() || Notification.permission !== 'granted') return null;
 
@@ -291,22 +326,33 @@ export async function checkAndFireSmartReminders(
     isTimeReached(prefs.eveningTime, now)
   ) {
     const streakText =
-      streakDays > 0 ? ` Protect your ${streakDays}-day streak before midnight!` : ' Finish before midnight!';
-    const res = await sendHabitNotification(
-      'Streak-Saver Warning',
-      pendingCount === 1
-        ? `1 habit left today.${streakText}`
-        : `${pendingCount} habits left today.${streakText}`,
-      {
-        url: '/today',
-        tag: 'elohabit-evening-streak',
-        urgent: true,
-        actions: [
-          { action: 'open-today', title: 'Finish Now' },
-          { action: 'open-focus', title: 'Start Focus' },
-        ],
-      }
-    );
+      streakDays > 0 ? ` Finish before midnight to keep your ${streakDays}-day streak.` : ' There is still time before midnight.';
+    // Never names what someone is quitting: other people can see a lock screen
+    const res =
+      pendingCount <= 0
+        ? await sendHabitNotification('How was today?', "One tap lights today's lamp.", {
+            url: '/roadmap',
+            tag: 'elohabit-evening-streak',
+            actions: [
+              { action: 'open-roadmap', title: 'Open roadmap' },
+              { action: 'open-urge', title: 'Urge help' },
+            ],
+          })
+        : await sendHabitNotification(
+            'Habits still open today',
+            pendingCount === 1
+              ? `1 habit left today.${streakText}`
+              : `${pendingCount} habits left today.${streakText}`,
+            {
+              url: '/today',
+              tag: 'elohabit-evening-streak',
+              urgent: true,
+              actions: [
+                { action: 'open-today', title: 'Finish Now' },
+                { action: 'open-focus', title: 'Start Focus' },
+              ],
+            }
+          );
     if (res.ok) {
       saveReminderPrefs({ ...prefs, lastEveningSentDate: todayKey });
       return 'evening';
@@ -314,12 +360,12 @@ export async function checkAndFireSmartReminders(
   }
 
   // 2. Morning Kickoff Reminder
-  if (prefs.enabled && prefs.lastSentDate !== todayKey && isTimeReached(prefs.time, now)) {
+  if (pendingCount > 0 && prefs.enabled && prefs.lastSentDate !== todayKey && isTimeReached(prefs.time, now)) {
     const res = await sendHabitNotification(
-      'EloHabit Morning Kickoff',
+      'Good morning',
       pendingCount === 1
-        ? 'You have 1 quick habit today. Knock it out early.'
-        : `You have ${pendingCount} habits today. Start with one small win.`,
+        ? 'You have 1 habit planned today.'
+        : `You have ${pendingCount} habits planned today.`,
       {
         url: '/today',
         tag: 'elohabit-morning-kickoff',
@@ -349,8 +395,8 @@ export async function sendFocusCompleteNotification(minutes: number): Promise<vo
   if (!prefs.focusAlertEnabled) return;
   if (!supportsNotifications() || Notification.permission !== 'granted') return;
   await sendHabitNotification(
-    'Focus Sprint Complete!',
-    `You locked in for ${minutes} minutes. Open EloHabit to log your win and claim XP.`,
+    'Focus session finished',
+    `${minutes} minutes done. Time for a break.`,
     {
       url: '/focus',
       tag: 'elohabit-focus-complete',

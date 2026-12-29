@@ -6,6 +6,8 @@ import {
   awardUrgeSurfedRewards,
   claimMissionReward,
   computeLevelFromXp,
+  getMissionProgress,
+  MISSIONS_CATALOG,
   getProgression,
   purchaseCoinShopItem,
 } from '../engine/missionsEngine';
@@ -131,4 +133,31 @@ test('awardUrgeSurfedRewards grants instant XP and Coins for beating an urge', (
   assert.equal(res.coinsEarned, 5);
   assert.equal(getProgression(res.state).xp, 10);
   assert.equal(getProgression(res.state).coins, 5);
+});
+
+test('Weekly focus missions count this week only, and a clean week means 7 days in a row', () => {
+  const base = createFreshState(SAMPLE_TEST_HABITS, '2026-12-24'); // a Thursday
+  const session = (completedAt: string, durationMinutes: number) => ({
+    id: completedAt,
+    intention: '',
+    startedAt: completedAt,
+    completedAt,
+    durationMinutes,
+    status: 'completed',
+    kind: 'focus',
+  });
+  const focus = MISSIONS_CATALOG.find((m) => m.id === 'milestone_focus_60')!;
+  const withFocus = {
+    ...base,
+    focusSessions: [session('2026-12-22T12:00:00', 25), session('2026-12-18T12:00:00', 90)],
+  } as unknown as typeof base;
+  assert.equal(getMissionProgress(withFocus, focus), 25);
+
+  const clean = MISSIONS_CATALOG.find((m) => m.id === 'milestone_clean_7')!;
+  const outcomes = ['consistent', 'consistent', 'missed', 'consistent', 'consistent'];
+  const withHistory = {
+    ...base,
+    history: outcomes.map((outcome, i) => ({ date: `2026-12-${19 + i}`, outcome })),
+  } as unknown as typeof base;
+  assert.equal(getMissionProgress(withHistory, clean), 2);
 });

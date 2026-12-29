@@ -368,3 +368,13 @@ test('storage v2 preserves fractional Elo/Honor, deduplicates habits, rejects in
   assert.equal(store.has('elohabit.urgeReminder.v2'), false);
   assert.equal(store.has('elohabit.haptics.v1'), false);
 });
+
+test('A plan with fewer than three habits is kept as it is', () => {
+  installMemoryLocalStorage();
+  const state = createFreshState([], '2026-12-23');
+  state.onboarded = true;
+  state.catalog = REAL_DEFAULT_CATALOG;
+  state.assignedHabitIds = REAL_DEFAULT_CATALOG.slice(0, 2).map((h) => h.id);
+  saveUserState(state);
+  assert.deepEqual(loadUserState('2026-12-23').assignedHabitIds, state.assignedHabitIds);
+});

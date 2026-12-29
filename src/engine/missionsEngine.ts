@@ -1,4 +1,4 @@
-import { formatDateKey, MAX_FREEZES } from './eloEngine';
+import { formatDateKey, MAX_CREDITED_URGES_PER_DAY, MAX_FREEZES } from './eloEngine';
 import type {
   CoinLedgerEntry,
   LeaderboardEntry,
@@ -22,7 +22,7 @@ export const DEFAULT_PROGRESSION_STATE: ProgressionState = {
   lastConsistencyCoinDate: null,
   unlockedItems: [],
   coinLedger: [],
-  leaderboardOptIn: true,
+  leaderboardOptIn: false,
 };
 
 export interface CoinShopItem {
@@ -44,21 +44,21 @@ export const COIN_SHOP_ITEMS: CoinShopItem[] = [
   {
     id: 'crest_architect',
     name: 'System Architect',
-    description: 'Minimalist obsidian profile crest for consistent builders.',
+    description: 'A crest for your profile.',
     cost: 120,
     category: 'crest',
   },
   {
     id: 'crest_monolith',
     name: 'Obsidian Monolith',
-    description: 'Unlocked crest honoring sustained daily discipline.',
+    description: 'A crest for your profile.',
     cost: 240,
     category: 'crest',
   },
   {
     id: 'crest_ascendant',
     name: 'Quiet Ascendant',
-    description: 'Rare crest for long-term streak and mission mastery.',
+    description: 'The rarest crest for your profile.',
     cost: 400,
     category: 'crest',
   },
@@ -68,8 +68,8 @@ export const MISSIONS_CATALOG: MissionDefinition[] = [
   // Easy (XP + Coins only)
   {
     id: 'daily_session_1',
-    title: 'Run 1 guided session',
-    description: 'Start and complete one full timed habit protocol today.',
+    title: 'Finish a timed habit',
+    description: 'Finish one habit with its timer today.',
     difficulty: 'easy',
     cadence: 'daily',
     metric: 'sessions_today',
@@ -80,8 +80,8 @@ export const MISSIONS_CATALOG: MissionDefinition[] = [
   },
   {
     id: 'daily_focus_15',
-    title: '15 minutes of deep focus',
-    description: 'Finish at least 15 focused minutes inside the Focus Chamber.',
+    title: '15 minutes of focus',
+    description: 'Use the Focus timer for 15 minutes today.',
     difficulty: 'easy',
     cadence: 'daily',
     metric: 'focus_minutes_today',
@@ -92,8 +92,8 @@ export const MISSIONS_CATALOG: MissionDefinition[] = [
   },
   {
     id: 'daily_urge_1',
-    title: 'Beat 1 urge today',
-    description: 'Use Rewire to break and log 1 bad habit loop today.',
+    title: 'Beat one urge',
+    description: 'Resist an urge and log it in Rewire.',
     difficulty: 'easy',
     cadence: 'daily',
     metric: 'urges_surfed_today',
@@ -105,8 +105,8 @@ export const MISSIONS_CATALOG: MissionDefinition[] = [
   // Moderate (+1 Freeze reward)
   {
     id: 'milestone_streak_3',
-    title: '3-day System streak',
-    description: 'Keep your System alive for 3 consecutive days to earn a Freeze Shield.',
+    title: '3-day streak',
+    description: 'Do a habit 3 days in a row.',
     difficulty: 'moderate',
     cadence: 'milestone',
     metric: 'streak_days',
@@ -117,11 +117,11 @@ export const MISSIONS_CATALOG: MissionDefinition[] = [
   },
   {
     id: 'milestone_focus_60',
-    title: '60m Focus Reserve',
-    description: 'Complete 60 total minutes of deep focus sprints.',
+    title: 'One hour of focus',
+    description: '60 minutes in the Focus timer this week.',
     difficulty: 'moderate',
     cadence: 'weekly',
-    metric: 'focus_minutes_total',
+    metric: 'focus_minutes_week',
     target: 60,
     xpReward: 140,
     coinReward: 60,
@@ -129,8 +129,8 @@ export const MISSIONS_CATALOG: MissionDefinition[] = [
   },
   {
     id: 'milestone_urges_3',
-    title: 'Surf 3 urges cleanly',
-    description: 'Break and log 3 bad habit loops in Rewire.',
+    title: 'Beat three urges',
+    description: 'Log 3 resisted urges in Rewire.',
     difficulty: 'moderate',
     cadence: 'milestone',
     metric: 'urges_surfed_total',
@@ -142,8 +142,8 @@ export const MISSIONS_CATALOG: MissionDefinition[] = [
   // Hard (+1 to +2 Freeze reward)
   {
     id: 'milestone_streak_7',
-    title: '7-day unbroken chain',
-    description: 'Hold a full 7-day System streak for 2 Streak Freezes.',
+    title: '7-day streak',
+    description: 'Do a habit 7 days in a row.',
     difficulty: 'hard',
     cadence: 'milestone',
     metric: 'streak_days',
@@ -154,11 +154,11 @@ export const MISSIONS_CATALOG: MissionDefinition[] = [
   },
   {
     id: 'milestone_focus_180',
-    title: '3 hours deep output',
-    description: 'Accumulate 180 minutes of completed deep focus work.',
+    title: 'Three hours of focus',
+    description: '180 minutes in the Focus timer this week.',
     difficulty: 'hard',
     cadence: 'weekly',
-    metric: 'focus_minutes_total',
+    metric: 'focus_minutes_week',
     target: 180,
     xpReward: 260,
     coinReward: 110,
@@ -166,8 +166,8 @@ export const MISSIONS_CATALOG: MissionDefinition[] = [
   },
   {
     id: 'milestone_clean_7',
-    title: 'Zero-bypass week',
-    description: 'Record 7 consistent days in history without lock bypasses.',
+    title: 'A clean week',
+    description: '7 steady days in a row without skipping a pause.',
     difficulty: 'hard',
     cadence: 'milestone',
     metric: 'clean_days_no_bypass',
@@ -213,7 +213,7 @@ export function getProgression(state: UserState): ProgressionState {
     lastConsistencyCoinDate: base.lastConsistencyCoinDate ?? null,
     unlockedItems: Array.isArray(base.unlockedItems) ? base.unlockedItems : [],
     coinLedger: Array.isArray(base.coinLedger) ? base.coinLedger.slice(0, 40) : [],
-    leaderboardOptIn: base.leaderboardOptIn !== false,
+    leaderboardOptIn: base.leaderboardOptIn === true,
   };
 }
 
@@ -247,10 +247,16 @@ export function getMissionProgress(state: UserState, mission: MissionDefinition)
       return state.focusSessions
         .filter((s) => s.status !== 'abandoned' && s.kind !== 'nsdr' && toLocalDateKey(s.completedAt) === today)
         .reduce((sum, s) => sum + s.durationMinutes, 0);
-    case 'focus_minutes_total':
+    case 'focus_minutes_week': {
+      const week = getIsoWeekKey(today);
       return state.focusSessions
-        .filter((s) => s.status !== 'abandoned' && s.kind !== 'nsdr')
+        .filter((s) => {
+          if (s.status === 'abandoned' || s.kind === 'nsdr') return false;
+          const day = toLocalDateKey(s.completedAt);
+          return day !== '' && getIsoWeekKey(day) === week;
+        })
         .reduce((sum, s) => sum + s.durationMinutes, 0);
+    }
     case 'ship_logs_today':
       return (state.dailyRhythms?.shipLogs ?? []).filter((s) => s.date === today).length;
     case 'morning_ritual_today':
@@ -262,9 +268,18 @@ export function getMissionProgress(state: UserState, mission: MissionDefinition)
     case 'urges_surfed_total':
       return state.urgeLogs.filter((u) => (u.eventOutcome ? u.eventOutcome === 'surfed' : u.outcome === 'surfed')).length;
     case 'clean_days_no_bypass': {
-      const bypassToday = (state.today.lockBypasses ?? 0) > 0;
-      const consistentDays = state.history.filter((h) => h.outcome === 'consistent').length;
-      return bypassToday ? Math.max(0, consistentDays - 1) : consistentDays;
+      if ((state.today.lockBypasses ?? 0) > 0) return 0;
+      const bypassDates = new Set(
+        (state.slipLogs ?? []).filter((l) => l.type === 'lockBypassCheat').map((l) => l.date)
+      );
+      // Count back from the latest closed day and stop at the first break
+      let run = 0;
+      for (let i = state.history.length - 1; i >= 0; i--) {
+        const day = state.history[i];
+        if (day.outcome !== 'consistent' || bypassDates.has(day.date)) break;
+        run += 1;
+      }
+      return run;
     }
   }
 }
@@ -387,11 +402,23 @@ export function claimMissionReward(
   };
 }
 
-/** Award instant XP and Coins when the user cleanly beats an urge in Urge SOS. */
+/** Missions that are finished and still waiting to be claimed. */
+export function countClaimableMissions(state: UserState): number {
+  const claimed = new Set(getProgression(state).claimedMissionIds);
+  return MISSIONS_CATALOG.filter(
+    (m) =>
+      !claimed.has(getMissionClaimKey(m, state.today.date)) && getMissionProgress(state, m) >= m.target
+  ).length;
+}
+
+/** Award XP and Coins for beating an urge (first 3 a day, matching the daily Elo cap). */
 export function awardUrgeSurfedRewards(
   state: UserState,
   nowIso: string = new Date().toISOString()
 ): { state: UserState; xpEarned: number; coinsEarned: number } {
+  if ((state.today.urgesSurfed ?? 0) > MAX_CREDITED_URGES_PER_DAY) {
+    return { state, xpEarned: 0, coinsEarned: 0 };
+  }
   const prog = getProgression(state);
   const nextXp = prog.xp + URGE_SURFED_XP;
   return {
@@ -413,6 +440,43 @@ export function awardUrgeSurfedRewards(
     },
     xpEarned: URGE_SURFED_XP,
     coinsEarned: URGE_SURFED_COINS,
+  };
+}
+
+export const QUIT_STEP_XP = 20;
+export const QUIT_CLEAN_DAY_XP = 15;
+export const QUIT_STEP_COINS = 6;
+export const QUIT_CLEAN_DAY_COINS = 4;
+
+/** XP and Coins for the quit roadmap. Elo is left alone, so nobody is ranked on their recovery. */
+export function awardQuitRewards(
+  state: UserState,
+  kind: 'step' | 'clean-day',
+  nowIso: string = new Date().toISOString()
+): { state: UserState; xpEarned: number; coinsEarned: number } {
+  const prog = getProgression(state);
+  const xpEarned = kind === 'step' ? QUIT_STEP_XP : QUIT_CLEAN_DAY_XP;
+  const coinsEarned = kind === 'step' ? QUIT_STEP_COINS : QUIT_CLEAN_DAY_COINS;
+  const xp = prog.xp + xpEarned;
+  return {
+    state: {
+      ...state,
+      progression: {
+        ...prog,
+        xp,
+        level: computeLevelFromXp(xp),
+        coins: prog.coins + coinsEarned,
+        coinLedger: appendLedger(
+          prog.coinLedger,
+          coinsEarned,
+          kind === 'step' ? 'Roadmap step' : 'Clean day',
+          'habit',
+          nowIso
+        ),
+      },
+    },
+    xpEarned,
+    coinsEarned,
   };
 }
 

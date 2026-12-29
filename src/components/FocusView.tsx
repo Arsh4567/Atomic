@@ -520,7 +520,7 @@ export const FocusView = memo(function FocusView({
                   <span className="mt-2.5 inline-flex items-center gap-1 text-[11.5px] font-medium text-[var(--ink-muted)]">
                     {justFinished ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-[var(--sage)]" strokeWidth={2.5} />
+                        <Check className="w-3.5 h-3.5 text-[var(--sage-strong)]" strokeWidth={2.5} />
                         <span className="text-[var(--sage-strong)]">Session complete</span>
                       </>
                     ) : running && endsAtLabel ? (
@@ -624,7 +624,7 @@ export const FocusView = memo(function FocusView({
             {soundPreset === 'none' ? (
               <VolumeX className="w-4 h-4 text-[var(--ink-muted)]" />
             ) : (
-              <Volume2 className="w-4 h-4 text-[var(--sage)]" />
+              <Volume2 className="w-4 h-4 text-[var(--sage-strong)]" />
             )}
             Focus Sound
           </h2>
@@ -686,7 +686,7 @@ export const FocusView = memo(function FocusView({
                 className="flex items-center justify-between gap-3 rounded-xl bg-[var(--inset-well)] px-3.5 py-2.5 border border-[var(--border-subtle)]"
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  <Check className="w-3.5 h-3.5 text-[var(--sage)] shrink-0" strokeWidth={2.5} />
+                  <Check className="w-3.5 h-3.5 text-[var(--sage-strong)] shrink-0" strokeWidth={2.5} />
                   <span className="text-[13px] text-[var(--ink)] truncate">{s.intention}</span>
                 </div>
                 <span className="num text-[12px] font-medium text-[var(--ink-muted)] shrink-0">

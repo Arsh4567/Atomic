@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 import {
   applyMatureAkrasiaChanges,
   createAkrasiaRule,
+  formatCurfew,
+  getLoosenedValue,
+  getRuleStatuses,
+  isRuleStrengthening,
+  parseCurfew,
   requestRuleChange,
 } from './akrasiaEngine';
 
@@ -57,4 +62,30 @@ test('applyMatureAkrasiaChanges only counts actually mutated/deleted rules and d
   assert.equal(mature.appliedCount, 1);
   assert.equal(mature.state.rules[0].value, 60);
   assert.equal(mature.state.pendingQueue.length, 0);
+});
+
+test('Curfew times: later is looser, also past midnight, and it lasts until wake-up', () => {
+  assert.equal(parseCurfew('22:30'), 22.5);
+  assert.equal(parseCurfew('00:30'), 24.5);
+  assert.equal(parseCurfew(''), null);
+  assert.equal(formatCurfew(24.5), '00:30');
+
+  const rule = createAkrasiaRule({ id: 'c', type: 'bedtime_curfew', label: 'Phone off', value: 22.5 });
+  assert.equal(isRuleStrengthening(rule, parseCurfew('00:30')!), false);
+  assert.equal(getLoosenedValue(rule), 23);
+
+  const at = (hour: number) =>
+    getRuleStatuses({ rules: [rule], pendingQueue: [] }, { hour, focusMinutesToday: 0, wakeHour: 7 })[0].status;
+  assert.equal(at(21), 'info');
+  assert.equal(at(23), 'breached');
+  assert.equal(at(1), 'breached');
+  assert.equal(at(8), 'info');
+});
+
+test('Focus rule is due until the minutes are reached', () => {
+  const rule = createAkrasiaRule({ id: 'f', type: 'min_focus_sprint', label: 'Focus', value: 50 });
+  const at = (m: number) =>
+    getRuleStatuses({ rules: [rule], pendingQueue: [] }, { hour: 12, focusMinutesToday: m })[0].status;
+  assert.equal(at(20), 'due');
+  assert.equal(at(50), 'met');
 });

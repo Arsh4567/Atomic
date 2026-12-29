@@ -1,4 +1,6 @@
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useDialog } from '../hooks/useDialog';
 import {
   ArrowDown,
   ArrowUp,
@@ -108,19 +110,8 @@ export const ProgressView = memo(function ProgressView({
   // Custom Habit Creator / Editor Modal state
   const [editorOpen, setEditorOpen] = useState(false);
 
-  useEffect(() => {
-    if (!editorOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setEditorOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [editorOpen]);
+  const editorRef = useRef<HTMLDivElement | null>(null);
+  useDialog(editorOpen, editorRef, () => setEditorOpen(false));
   const [editingHabitId, setEditingHabitId] = useState<string | null>(null);
   const [formName, setFormName] = useState('');
   const [formAction, setFormAction] = useState('');
@@ -280,11 +271,10 @@ export const ProgressView = memo(function ProgressView({
       <header className="pt-1 flex items-end justify-between gap-3">
         <div>
           <h1 className="dashboard-hero-title text-[24px] sm:text-[28px] font-extrabold text-[var(--ink)]">
-            Manage Habits
+            Your habits
           </h1>
           <p className="text-[13px] text-[var(--ink-secondary)] mt-0.5">
-            Customize schedules, counters, difficulty, and order ({state.assignedHabitIds.length} of{' '}
-            {maxHabits} active).
+            {state.assignedHabitIds.length} of {maxHabits} places used
           </p>
         </div>
 
@@ -296,7 +286,7 @@ export const ProgressView = memo(function ProgressView({
             className="min-h-[38px] px-3.5 rounded-xl calm-btn-primary text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 shrink-0"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
-            Custom habit
+            New habit
           </button>
         )}
       </header>
@@ -305,13 +295,92 @@ export const ProgressView = memo(function ProgressView({
         <FeatureGate permission="full_plan_edit" onSignIn={onSignIn} compact />
       )}
 
+      {/* Active Daily Habits (Reorder + Customize + Remove) */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between px-0.5">
+          <h2 className="text-[13px] font-semibold text-[var(--ink-secondary)]">
+            In your plan
+          </h2>
+          {activeHabits.length <= 1 && (
+            <span className="text-[11.5px] text-[var(--ink-muted)]">
+              Keep at least one
+            </span>
+          )}
+        </div>
+        <div className="space-y-2">
+          {activeHabits.map((h, idx) => (
+            <div
+              key={h.id}
+              className="calm-card rounded-2xl p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <HabitIcon habit={h} size="sm" />
+                <div className="min-w-0">
+                  <p className="text-[14px] font-semibold text-[var(--ink)] truncate">{h.name}</p>
+                  <p className="text-[11.5px] text-[var(--ink-muted)] truncate">
+                    {formatScheduleLabel(h.scheduleDays)} · {h.tierLabel}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-1 shrink-0">
+                {onReorderHabit && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => onReorderHabit(h.id, 'up')}
+                      aria-label={`Move ${h.name} up`}
+                      className="w-11 h-10 rounded-lg flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] disabled:opacity-30 cursor-pointer"
+                    >
+                      <ArrowUp className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === activeHabits.length - 1}
+                      onClick={() => onReorderHabit(h.id, 'down')}
+                      aria-label={`Move ${h.name} down`}
+                      className="w-11 h-10 rounded-lg flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] disabled:opacity-30 cursor-pointer"
+                    >
+                      <ArrowDown className="w-4 h-4" />
+                    </button>
+                  </>
+                )}
+
+                {onUpdateHabit && (
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(h)}
+                    aria-label={`Customize ${h.name}`}
+                    title="Customize schedule, mode, or difficulty"
+                    className="w-11 h-10 rounded-lg flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] cursor-pointer"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  disabled={activeHabits.length <= 1}
+                  onClick={() => onRemoveHabit(h.id)}
+                  aria-label={`Remove ${h.name}`}
+                  className="w-11 h-10 rounded-lg flex items-center justify-center text-[var(--terracotta)] hover:bg-[var(--terracotta-soft)] disabled:opacity-30 cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
       {/* 1-Tap Student Starter Packs */}
       {CURATED_HABIT_PACKS.length > 0 && onApplyHabitPack && (
         <section className="space-y-2.5">
           <div className="flex items-center gap-1.5 px-0.5">
             <Sparkles className="w-3.5 h-3.5 text-[var(--sage-strong)]" aria-hidden="true" />
             <h2 className="text-[13px] font-semibold text-[var(--ink-secondary)]">
-              1-Tap Starter Packs
+              Ready-made plans
             </h2>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -333,11 +402,11 @@ export const ProgressView = memo(function ProgressView({
                   <button
                     type="button"
                     onClick={() => handleApplyPack(pack.id, pack.habitIds)}
-                    className={`min-h-[32px] px-3 rounded-xl text-[12px] font-semibold shrink-0 cursor-pointer transition-ui ${
+                    className={`min-h-[40px] px-3 rounded-xl text-[12px] font-semibold shrink-0 cursor-pointer transition-ui ${
                       isJustApplied ? 'calm-btn-secondary text-[var(--sage-strong)]' : 'calm-btn-primary'
                     }`}
                   >
-                    {isJustApplied ? 'Loaded!' : 'Use pack'}
+                    {isJustApplied ? 'Done' : 'Use'}
                   </button>
                 </div>
               );
@@ -345,85 +414,6 @@ export const ProgressView = memo(function ProgressView({
           </div>
         </section>
       )}
-
-      {/* Active Daily Habits (Reorder + Customize + Remove) */}
-      <section className="space-y-2.5">
-        <div className="flex items-center justify-between px-0.5">
-          <h2 className="text-[13px] font-semibold text-[var(--ink-secondary)]">
-            Your active habits
-          </h2>
-          {activeHabits.length <= 3 && (
-            <span className="text-[11.5px] text-[var(--ink-muted)]">
-              Minimum 3 active habits
-            </span>
-          )}
-        </div>
-        <div className="space-y-2">
-          {activeHabits.map((h, idx) => (
-            <div
-              key={h.id}
-              className="calm-card rounded-2xl p-3.5 flex items-center justify-between gap-3"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <HabitIcon habit={h} size="sm" />
-                <div className="min-w-0">
-                  <p className="text-[14px] font-semibold text-[var(--ink)] truncate">{h.name}</p>
-                  <p className="text-[11.5px] text-[var(--ink-muted)] truncate">
-                    {h.pillar} · {h.tierLabel} ({h.habitElo} Elo) · {formatScheduleLabel(h.scheduleDays)}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1 shrink-0">
-                {onReorderHabit && (
-                  <>
-                    <button
-                      type="button"
-                      disabled={idx === 0}
-                      onClick={() => onReorderHabit(h.id, 'up')}
-                      aria-label={`Move ${h.name} up`}
-                      className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] disabled:opacity-30 cursor-pointer"
-                    >
-                      <ArrowUp className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={idx === activeHabits.length - 1}
-                      onClick={() => onReorderHabit(h.id, 'down')}
-                      aria-label={`Move ${h.name} down`}
-                      className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] disabled:opacity-30 cursor-pointer"
-                    >
-                      <ArrowDown className="w-3.5 h-3.5" />
-                    </button>
-                  </>
-                )}
-
-                {onUpdateHabit && (
-                  <button
-                    type="button"
-                    onClick={() => openEditModal(h)}
-                    aria-label={`Customize ${h.name}`}
-                    title="Customize schedule, mode, or difficulty"
-                    className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] cursor-pointer"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  disabled={activeHabits.length <= 3}
-                  onClick={() => onRemoveHabit(h.id)}
-                  aria-label={`Remove ${h.name}`}
-                  className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--terracotta)] hover:bg-[var(--terracotta-soft)] disabled:opacity-30 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
 
       {/* 100-Habit Library */}
       <section className="space-y-3">
@@ -441,8 +431,9 @@ export const ProgressView = memo(function ProgressView({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search 100 habits..."
-              className="calm-input w-full min-h-[36px] rounded-xl pl-8 pr-3 text-[12.5px]"
+              aria-label="Search habits"
+              placeholder="Search habits"
+              className="calm-input w-full min-h-[44px] rounded-xl pl-9 pr-3 text-[12.5px]"
             />
           </div>
         </div>
@@ -456,7 +447,7 @@ export const ProgressView = memo(function ProgressView({
                 key={pillar}
                 type="button"
                 onClick={() => setSelectedPillar(pillar)}
-                className={`min-h-[30px] px-3 rounded-full text-[12px] font-medium whitespace-nowrap border transition-ui cursor-pointer ${
+                className={`min-h-[36px] px-3 rounded-full text-[12px] font-medium whitespace-nowrap border transition-ui cursor-pointer ${
                   active
                     ? 'bg-[var(--sage-soft)] border-[var(--sage-border)] text-[var(--sage-strong)]'
                     : 'bg-[var(--surface)] border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
@@ -504,7 +495,7 @@ export const ProgressView = memo(function ProgressView({
                     onClick={() => onAddHabit(h.id)}
                     className="min-h-[34px] px-3 rounded-xl calm-btn-secondary text-[12px] font-semibold inline-flex items-center gap-1 shrink-0 disabled:opacity-40 cursor-pointer"
                   >
-                    <Plus className="w-3.5 h-3.5" />
+                    <Plus className="w-4 h-4" />
                     Add
                   </button>
                 )}
@@ -525,7 +516,7 @@ export const ProgressView = memo(function ProgressView({
       </section>
 
       {/* Custom Habit Creator & Editor Modal */}
-      {editorOpen && (
+      {editorOpen && createPortal(
         <div
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--backdrop-scrim)]"
           role="dialog"
@@ -535,16 +526,16 @@ export const ProgressView = memo(function ProgressView({
             if (e.target === e.currentTarget) setEditorOpen(false);
           }}
         >
-          <div className="animate-sheet-in w-full sm:max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain-sheet rounded-t-3xl sm:rounded-3xl bg-[var(--surface-solid)] border border-[var(--border-strong)] p-5 space-y-4 shadow-[var(--shadow-modal)]">
+          <div ref={editorRef} tabIndex={-1} className="outline-none animate-sheet-in w-full sm:max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain-sheet rounded-t-3xl sm:rounded-3xl bg-[var(--surface-solid)] border border-[var(--border-strong)] p-5 space-y-4 shadow-[var(--shadow-modal)]">
             <div className="flex items-center justify-between">
               <h2 id="habit-studio-title" className="text-[17px] font-bold text-[var(--ink)]">
-                {editingHabitId ? 'Customize habit' : 'Create custom habit'}
+                {editingHabitId ? 'Edit habit' : 'New habit'}
               </h2>
               <button
                 type="button"
                 onClick={() => setEditorOpen(false)}
                 aria-label="Close"
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--ink-muted)] hover:bg-[var(--elevated)] cursor-pointer"
+                className="w-11 h-10 rounded-lg flex items-center justify-center text-[var(--ink-muted)] hover:bg-[var(--elevated)] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -699,7 +690,7 @@ export const ProgressView = memo(function ProgressView({
                         onClick={() => toggleDay(w.day)}
                         className={`h-9 rounded-xl text-[12px] font-semibold border cursor-pointer transition-ui ${
                           active
-                            ? 'bg-[var(--sage)] border-[var(--sage-strong)] text-[var(--ink-on-accent)]'
+                            ? 'bg-[var(--sage-strong)] border-[var(--sage-strong)] text-[var(--ink-on-accent)]'
                             : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-muted)]'
                         }`}
                       >
@@ -727,7 +718,8 @@ export const ProgressView = memo(function ProgressView({
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

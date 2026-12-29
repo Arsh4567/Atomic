@@ -6,6 +6,7 @@ import {
   applyUnifiedDailyRollover,
   awardFocusEloV3,
   awardUrgeEloV3,
+  calculateHabitMissLoss,
   calculateUnifiedHabitGain,
   catchUpMissedDaysV3,
   completeHabitV3,
@@ -15,8 +16,10 @@ import {
   isHabitScheduledForDate,
   levelUpHabitV3,
   MAX_DAILY_FOCUS_ELO,
+  MAX_DAILY_MISS_LOSS,
   MAX_DAILY_URGE_ELO,
   removeAssignedHabitV3,
+  replaceAssignedHabits,
   reorderAssignedHabit,
   swapAssignedHabitV3,
   undoHabitV3,
@@ -60,10 +63,18 @@ test('Unified Elo v3: zero double-counting between intraday completion and midni
   assert.equal(repeat.eloGain, 0);
   assert.equal(repeat.state.elo, eloAfterCompletion);
 
-  // Midnight rollover MUST NOT erase or re-add the intraday Elo
+  // Midnight keeps what was earned today and only takes off the habits that were missed
   const nextDay = applyUnifiedDailyRollover(completed.state, '2026-12-28');
   assert.equal(nextDay.today.date, '2026-12-28');
-  assert.equal(nextDay.elo, eloAfterCompletion);
+  const missed = nextDay.eloLedger?.[0];
+  assert.equal(missed?.type, 'rollover');
+  assert.ok(missed!.delta < 0);
+  assert.equal(nextDay.elo, Math.round((eloAfterCompletion + missed!.delta) * 100) / 100);
+
+  // With every habit done there is nothing to take off
+  let full = state;
+  for (const id of state.assignedHabitIds) full = completeHabitV3(full, id).state;
+  assert.equal(applyUnifiedDailyRollover(full, '2026-12-28').elo, full.elo);
   assert.equal(nextDay.streak, 4);
   assert.deepEqual(nextDay.today.completedDeltas, {});
 });
@@ -217,17 +228,17 @@ test('Unified Elo v3: level-up, reorder, edit definition, and rank tiers', () =>
   assert.equal(editedHabit.tier, 2);
 
   // Mastery ready check & level-up
-  const ready = isHabitReadyToLevelUp(editedHabit, {
+  const stat = {
     currentStreak: 12,
     bestStreak: 12,
     totalCompletions: 12,
     lastCompletedDate: '2026-12-27',
     recent14: Array(14).fill(1),
     masteryPct: 100,
-  });
-  assert.equal(ready, true);
+  };
+  assert.equal(isHabitReadyToLevelUp(editedHabit, stat), true);
 
-  const promoted = levelUpHabitV3(edited, firstId);
+  const promoted = levelUpHabitV3({ ...edited, habitStats: { [firstId]: stat } }, firstId);
   const promotedHabit = promoted.catalog.find((h) => h.id === firstId)!;
   assert.equal(promotedHabit.tier, 3);
   assert.equal(promotedHabit.habitElo, 1400);
@@ -284,4 +295,73 @@ test('Unified Elo v3: removeAssignedHabitV3 and swapAssignedHabitV3 clean up Elo
   assert.equal(removed.elo, 1000);
   assert.equal((removed.eloLedger ?? []).length, 0);
   assert.equal(removed.assignedHabitIds.includes(unusedHabit.id), false);
+});
+
+test('Missing the same habit costs a stronger player more, and one day never costs more than the cap', () => {
+  assert.ok(calculateHabitMissLoss(1500, 1000, 75, 10, 4) > calculateHabitMissLoss(900, 1000, 75, 10, 4));
+  const state = { ...makeTestState(), elo: 1700, freezes: 0 };
+  const next = applyUnifiedDailyRollover(state, '2026-12-28');
+  assert.ok(next.elo < state.elo);
+  assert.ok(state.elo - next.elo <= MAX_DAILY_MISS_LOSS);
+  assert.equal(next.streak, 0);
+});
+
+test('Doing one easy habit a day does not climb the ratings', () => {
+  let state = makeTestState('2026-01-01');
+  const easiest = [...state.assignedHabitIds].sort(
+    (a, b) =>
+      (state.catalog.find((h) => h.id === a)?.habitElo ?? 0) -
+      (state.catalog.find((h) => h.id === b)?.habitElo ?? 0)
+  )[0];
+  for (let i = 0; i < 120; i++) {
+    state = applyUnifiedDailyRollover(completeHabitV3(state, easiest, 0).state);
+  }
+  assert.ok(state.elo < 1000, `ended at ${state.elo}`);
+});
+
+test('Loading a new plan cannot be used to collect Elo twice', () => {
+  const state = makeTestState();
+  const done = completeHabitV3(state, state.assignedHabitIds[1]).state;
+  const others = state.catalog.map((h) => h.id).filter((id) => !state.assignedHabitIds.includes(id)).slice(0, 3);
+  const swapped = replaceAssignedHabits(done, others);
+  assert.deepEqual(swapped.assignedHabitIds, others);
+  assert.equal(swapped.elo, state.elo);
+  assert.deepEqual(swapped.today.completedDeltas, {});
+  // Habits that stay in the plan keep their completion
+  const kept = replaceAssignedHabits(done, [state.assignedHabitIds[1], ...others]);
+  assert.equal(kept.elo, done.elo);
+  // An empty or unknown plan is ignored
+  assert.equal(replaceAssignedHabits(done, ['nope']), done);
+});
+
+test('A habit levels up only once it is mastered, and has to be earned again for the next level', () => {
+  const state = makeTestState();
+  const habit = state.catalog.find((h) => state.assignedHabitIds.includes(h.id) && h.tier === 1)!;
+  assert.equal(levelUpHabitV3(state, habit.id), state);
+  const mastered: UserState = {
+    ...state,
+    habitStats: {
+      [habit.id]: {
+        currentStreak: 14,
+        bestStreak: 14,
+        totalCompletions: 40,
+        lastCompletedDate: '2026-12-26',
+        recent14: Array(14).fill(1),
+        masteryPct: 100,
+      },
+    },
+  };
+  const up = levelUpHabitV3(mastered, habit.id);
+  assert.equal(up.catalog.find((h) => h.id === habit.id)?.tier, 2);
+  assert.equal(levelUpHabitV3(up, habit.id), up);
+});
+
+test('A wrong device clock does not freeze the app on a future date', () => {
+  const ahead = makeTestState('2027-06-01');
+  const fixed = catchUpMissedDaysV3(ahead, '2026-12-27');
+  assert.equal(fixed.today.date, '2026-12-27');
+  assert.equal(fixed.elo, ahead.elo);
+  // One day back is normal after a westward flight
+  const flight = makeTestState('2026-12-28');
+  assert.equal(catchUpMissedDaysV3(flight, '2026-12-27'), flight);
 });

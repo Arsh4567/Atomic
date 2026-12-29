@@ -1,6 +1,7 @@
-import { memo, useEffect, useRef, type ReactNode } from 'react';
+import { memo, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { useDialog } from '../../hooks/useDialog';
 
 interface ModalProps {
   open: boolean;
@@ -13,9 +14,6 @@ interface ModalProps {
   testId?: string;
   children: ReactNode;
 }
-
-const FOCUSABLE_SELECTOR =
-  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
  * Shared accessible modal / mobile bottom-sheet with:
@@ -36,53 +34,7 @@ export const Modal = memo(function Modal({
   children,
 }: ModalProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const lastFocusedRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    lastFocusedRef.current = document.activeElement as HTMLElement | null;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    const focusTimer = window.setTimeout(() => {
-      const panel = panelRef.current;
-      if (!panel) return;
-      const first = panel.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
-      (first ?? panel).focus();
-    }, 10);
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-        return;
-      }
-      if (e.key !== 'Tab' || !panelRef.current) return;
-      const focusables = Array.from(
-        panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
-      ).filter((el) => el.offsetParent !== null);
-      if (focusables.length === 0) return;
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.clearTimeout(focusTimer);
-      document.body.style.overflow = prevOverflow;
-      document.removeEventListener('keydown', onKeyDown);
-      if (lastFocusedRef.current && typeof lastFocusedRef.current.focus === 'function') {
-        lastFocusedRef.current.focus();
-      }
-    };
-  }, [open, onClose]);
+  useDialog(open, panelRef, onClose);
 
   if (!open) return null;
 
@@ -104,7 +56,7 @@ export const Modal = memo(function Modal({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             {eyebrow && (
-              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--sage)]">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--sage-strong)]">
                 {eyebrow}
               </p>
             )}
@@ -121,7 +73,7 @@ export const Modal = memo(function Modal({
             type="button"
             onClick={onClose}
             aria-label={`Close ${title}`}
-            className="min-w-[40px] min-h-[40px] rounded-xl border border-[var(--border)] bg-[var(--inset-well)] hover:bg-[var(--surface-hover)] flex items-center justify-center text-[var(--ink-secondary)] cursor-pointer shrink-0 transition-ui"
+            className="min-w-[44px] min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--inset-well)] hover:bg-[var(--surface-hover)] flex items-center justify-center text-[var(--ink-secondary)] cursor-pointer shrink-0 transition-ui"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>

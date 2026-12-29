@@ -3,14 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>EloHabit: Simple Daily Habits, Study Focus &amp; Quit Bad Habits</title>
+    <title>EloHabit: quit a bad habit, one clean day at a time</title>
     <meta
       name="description"
-      content="A clear, distraction-free self-improvement app for students. Build daily habits, beat scrolling urges in 60 seconds, stay focused while studying, and track your streak."
-    />
-    <meta
-      name="keywords"
-      content="student habit tracker, quit bad habits app, stop scrolling, study focus timer, daily discipline, streak tracker, self improvement app"
+      content="A free roadmap for students who want to quit reels, gaming, vaping, junk food or any other habit. 24 small steps, help in the moment an urge hits, and a slip never resets you to zero."
     />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="author" content="EloHabit" />
@@ -22,9 +18,6 @@
     <meta name="theme-color" content="#F8F9FA" />
     <meta name="color-scheme" content="light dark" />
     <link rel="canonical" href="https://elohabit.vercel.app/" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/png" href="/icons/app-icon-512.png" />
     <link rel="apple-touch-icon" href="/icons/app-icon-512.png" />
@@ -34,19 +27,24 @@
     <meta property="og:locale" content="en_US" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://elohabit.vercel.app/" />
-    <meta property="og:title" content="EloHabit: Simple Daily Habits, Study Focus &amp; Quit Bad Habits" />
+    <meta property="og:title" content="EloHabit: quit a bad habit, one clean day at a time" />
     <meta
       property="og:description"
-      content="Build daily habits, beat phone urges in 60 seconds, and stay focused while studying with a clear, calm path."
+      content="24 small steps for students, from the urge you feel tonight to your 90th clean day. Free, no account needed."
     />
+    <meta property="og:image" content="https://elohabit.vercel.app/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A road at sunrise, lit by one lamp for every clean day" />
 
     <!-- Twitter / X -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="EloHabit: Simple Daily Habits, Study Focus &amp; Quit Bad Habits" />
+    <meta name="twitter:title" content="EloHabit: quit a bad habit, one clean day at a time" />
     <meta
       name="twitter:description"
-      content="Build daily habits, beat phone urges in 60 seconds, and stay focused while studying."
+      content="24 small steps for students, from the urge you feel tonight to your 90th clean day."
     />
+    <meta name="twitter:image" content="https://elohabit.vercel.app/og-image.jpg" />
 
     <!-- Structured Data -->
     <script type="application/ld+json">
@@ -55,21 +53,21 @@
         "@type": "WebApplication",
         "name": "EloHabit",
         "url": "https://elohabit.vercel.app/",
-        "applicationCategory": "ProductivityApplication",
+        "applicationCategory": "HealthApplication",
         "operatingSystem": "Web",
-        "description": "A simple, distraction-free self-improvement web app for students to build daily habits, break bad habits with the interactive 3D Rewire lab, and study with a focus timer.",
+        "description": "A free web app that helps students quit a habit with a 24-step roadmap, a guided exercise for urges, daily habits and a study timer. Self-help, not medical care.",
         "offers": {
           "@type": "Offer",
           "price": "0",
           "priceCurrency": "USD"
         },
         "featureList": [
-          "Clear daily habit path with guided timers",
-          "Interactive 3D Rewire experience based on Atomic Habits and neuroscience",
-          "Study focus timer with calming background noise",
-          "Compact Elo rating and daily streak tracking",
-          "Optional side Missions and XP rewards",
-          "Smooth Light and Dark modes"
+          "24-step roadmap for 13 habits, or your own",
+          "Three-minute guided wave for the moment an urge hits",
+          "Clean days are counted, and a slip never resets them",
+          "Daily habits with timers and streaks",
+          "Study focus timer with background sound",
+          "Works offline and installs on the home screen"
         ]
       }
     </script>
@@ -77,9 +75,10 @@
   <body class="antialiased selection:bg-[var(--sage-soft)] selection:text-[var(--ink)]">
     <div id="root"></div>
     <noscript>
-      <main style="max-width:640px;margin:48px auto;padding:24px;font-family:system-ui,sans-serif;color:#111827;background:#F8F9FA;">
-        <h1>EloHabit: Simple Daily Habits &amp; Study Focus</h1>
-        <p>Build daily consistency, beat phone scrolling urges, and stay focused. Please enable JavaScript to run the app.</p>
+      <main style="max-width:640px;margin:48px auto;padding:24px;font-family:system-ui,sans-serif;">
+        <h1>EloHabit: quit a bad habit, one clean day at a time</h1>
+        <p>24 small steps, from the urge you feel tonight to your 90th clean day. Please turn on JavaScript to use the app.</p>
+        <p>If you need a person right now, <a href="https://findahelpline.com">findahelpline.com</a> lists free helplines in every country.</p>
       </main>
     </noscript>
     <script type="module" src="/src/main.tsx"></script>

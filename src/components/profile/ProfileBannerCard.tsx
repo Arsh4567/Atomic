@@ -1,6 +1,7 @@
 import { memo, useMemo, useState } from 'react';
 import { Award, Check, Copy, Flame, Trophy } from 'lucide-react';
 import { getBannerById, getEffectById, getFrameById } from '../../data/profileCosmetics';
+import { getRankTier } from '../../engine/eloEngineV3';
 import type { ProfileEffectId } from '../../types';
 
 export interface FramedAvatarProps {
@@ -243,13 +244,6 @@ export const ProfileEffectOverlay = memo(function ProfileEffectOverlay({
   return null;
 });
 
-function getRankTitle(elo: number): string {
-  if (elo >= 1600) return 'Master';
-  if (elo >= 1300) return 'Sharp';
-  if (elo >= 1050) return 'Steady';
-  return 'Rising';
-}
-
 export interface ProfileBannerCardProps {
   displayName: string;
   username?: string | null;
@@ -285,7 +279,7 @@ export const ProfileBannerCard = memo(function ProfileBannerCard({
   const banner = useMemo(() => getBannerById(bannerId), [bannerId]);
   const [copiedUser, setCopiedUser] = useState(false);
   const roundedElo = Math.round(elo);
-  const rankTitle = getRankTitle(roundedElo);
+  const rankTitle = getRankTier(roundedElo).title;
 
   const handleCopyUsername = async () => {
     if (!username) return;
@@ -375,7 +369,7 @@ export const ProfileBannerCard = memo(function ProfileBannerCard({
               >
                 <span>@{username}</span>
                 {copiedUser ? (
-                  <Check className="w-3 h-3 text-[var(--sage)]" />
+                  <Check className="w-3 h-3 text-[var(--sage-strong)]" />
                 ) : (
                   <Copy className="w-3 h-3 opacity-60" />
                 )}

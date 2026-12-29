@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { DEFAULT_HABITS_CATALOG as REAL_CATALOG } from '../data/habitsCatalog';
 import { SAMPLE_TEST_HABITS as DEFAULT_HABITS_CATALOG } from '../test/fixtures/sampleHabits';
-import { buildBlueprint6Pack, validateAiOnboardingPayload } from './aiOnboarding';
+import { buildBlueprint6Pack, fillPlan, runLocalFallbackOnboarding, validateAiOnboardingPayload } from './aiOnboarding';
 
 test('validateAiOnboardingPayload validates and preserves catalog IDs cleanly', () => {
   const payload = {
@@ -30,4 +31,27 @@ test('buildBlueprint6Pack returns 6 valid unique habit ids from catalog', () => 
   for (const id of pack) {
     assert.ok(ids.has(id));
   }
+});
+
+test('The chosen number of habits is what the plan gets', () => {
+  const start = DEFAULT_HABITS_CATALOG.slice(0, 2).map((h) => h.id);
+  for (const count of [3, 4, 5]) {
+    const plan = fillPlan(start, DEFAULT_HABITS_CATALOG, count);
+    assert.equal(plan.length, count);
+    assert.equal(new Set(plan).size, count);
+    assert.deepEqual(plan.slice(0, 2), start);
+  }
+});
+
+test('The goal picked during setup changes the plan', () => {
+  const plan = (hobbiesOrSkills: string, selfDescription: string) =>
+    runLocalFallbackOnboarding(
+      { selfDescription, maxPushups: 5, hobbiesOrSkills, strengths: '', weaknesses: '' },
+      REAL_CATALOG,
+      undefined,
+      9
+    ).selectedHabitIds;
+  const fitness = plan('Fitness & energy, Daily routine', 'Boost energy & fitness');
+  const study = plan('Focus & deep work, Reading & learning', 'Focus better while studying');
+  assert.notDeepEqual(fitness, study);
 });

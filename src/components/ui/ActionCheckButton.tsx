@@ -64,7 +64,7 @@ export function ActionCheckButton({
   };
 
   const baseClass = isDone
-    ? 'bg-[var(--sage-soft)] border border-[var(--sage-border)] text-[var(--sage)]'
+    ? 'bg-[var(--sage-soft)] border border-[var(--sage-border)] text-[var(--sage-strong)]'
     : variant === 'primary'
     ? 'btn-shimmer calm-btn-primary border border-transparent'
     : 'calm-btn-secondary';

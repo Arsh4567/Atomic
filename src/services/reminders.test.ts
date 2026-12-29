@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_REMINDER_PREFS, isTimeReached } from './reminders';
+import { checkAndFireSmartReminders, DEFAULT_REMINDER_PREFS, isTimeReached } from './reminders';
 
 test('DEFAULT_REMINDER_PREFS configures morning kickoff, evening streak-saver, badge, and focus alerts', () => {
   assert.equal(DEFAULT_REMINDER_PREFS.time, '07:30');
@@ -19,4 +19,43 @@ test('isTimeReached evaluates HH:MM boundaries accurately', () => {
   assert.equal(isTimeReached('21:30', evening), true);
   assert.equal(isTimeReached('22:00', evening), false);
   assert.equal(isTimeReached('invalid', evening), false);
+});
+
+test('the evening check-in asks about the day once and never names the habit', async () => {
+  const sent: Array<{ title: string; body: string; url: string }> = [];
+  class FakeNotification {
+    static permission = 'granted';
+    constructor(title: string, options: { body: string; data: { url: string } }) {
+      sent.push({ title, body: options.body, url: options.data.url });
+    }
+  }
+  const store = new Map<string, string>([
+    ['elohabit_daily_reminder_v1', JSON.stringify({ ...DEFAULT_REMINDER_PREFS, enabled: true, lastSentDate: '2026-12-27' })],
+  ]);
+  const g = globalThis as unknown as Record<string, unknown>;
+  const saved = { window: g.window, Notification: g.Notification, localStorage: Object.getOwnPropertyDescriptor(globalThis, 'localStorage') };
+  g.window = { Notification: FakeNotification };
+  g.Notification = FakeNotification;
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) },
+  });
+  try {
+    const evening = new Date(2026, 11, 27, 21, 45, 0);
+    // Nothing open at all
+    assert.equal(await checkAndFireSmartReminders(0, 3, '2026-12-27', evening, false), null);
+    // Too early
+    assert.equal(await checkAndFireSmartReminders(0, 3, '2026-12-27', new Date(2026, 11, 27, 12, 0, 0), true), null);
+    // Habits are done, the day has no answer yet
+    assert.equal(await checkAndFireSmartReminders(0, 3, '2026-12-27', evening, true), 'evening');
+    assert.deepEqual(sent, [{ title: 'How was today?', body: "One tap lights today's lamp.", url: '/roadmap' }]);
+    // Only once a day
+    assert.equal(await checkAndFireSmartReminders(0, 3, '2026-12-27', evening, true), null);
+    assert.equal(sent.length, 1);
+  } finally {
+    g.window = saved.window;
+    g.Notification = saved.Notification;
+    if (saved.localStorage) Object.defineProperty(globalThis, 'localStorage', saved.localStorage);
+    else delete g.localStorage;
+  }
 });

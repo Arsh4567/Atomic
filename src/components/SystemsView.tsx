@@ -17,7 +17,6 @@ import {
   computeWellBeingScore,
   CRUCIBLE_PLANS,
   formatOffsetClock,
-  formatRelativeOffset,
   PROGRESSIVE_SYSTEMS,
   SAFETY_SCREENING_ITEMS,
   scoreCapacityIndex,
@@ -36,6 +35,8 @@ interface ActiveCrucibleState {
   startedDate: string;
   currentDay: number;
   completedDays: number[];
+  /** Only one day can be logged per calendar day */
+  lastLoggedDate?: string;
 }
 
 const CRUCIBLE_STORAGE_KEY = 'elohabit_crucible_v1';
@@ -96,7 +97,7 @@ export const SystemsView = memo(function SystemsView({
   >(null);
   const [safetyChecks, setSafetyChecks] = useState<Record<string, boolean>>({});
 
-  // 60-Second Capacity Index
+  // 60-Second Find my level
   const [capacityAnswers, setCapacityAnswers] = useState<
     Partial<Record<CapacityQuestion['id'], number>>
   >({});
@@ -166,7 +167,7 @@ export const SystemsView = memo(function SystemsView({
 
   const handleCompleteCrucibleDay = (plan: CruciblePlan) => {
     setActiveCrucible((prev) => {
-      if (!prev || prev.planId !== plan.id) return prev;
+      if (!prev || prev.planId !== plan.id || prev.lastLoggedDate === state.today.date) return prev;
       const doneSet = new Set(prev.completedDays);
       doneSet.add(prev.currentDay);
       const nextDay = Math.min(plan.days, prev.currentDay + 1);
@@ -174,6 +175,7 @@ export const SystemsView = memo(function SystemsView({
         ...prev,
         completedDays: Array.from(doneSet).sort((a, b) => a - b),
         currentDay: nextDay,
+        lastLoggedDate: state.today.date,
       };
     });
     onNotify?.(`Logged Day ${activeCrucible?.currentDay ?? 1}`);
@@ -183,10 +185,10 @@ export const SystemsView = memo(function SystemsView({
     <div className="space-y-5 animate-panel-in" data-testid="systems-view">
       <PageHeader
         emoji="system"
-        title="Blueprints"
+        title="Habit systems"
         action={
           <span className="num text-[11.5px] font-medium px-2.5 py-1 rounded-full bg-[var(--elevated)] border border-[var(--border)] text-[var(--ink-secondary)]">
-            {activeTierNum ? `Tier ${activeTierNum} active` : '10 tiers · 3 plans'}
+            {activeTierNum ? `Level ${activeTierNum} active` : '10 levels'}
           </span>
         }
       />
@@ -194,14 +196,14 @@ export const SystemsView = memo(function SystemsView({
       {/* Unified Segmented Navigation */}
       <div
         role="tablist"
-        aria-label="Blueprint sections"
+        aria-label="Kinds of plan"
         className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--inset-well)] p-1 gap-0.5"
       >
         {(
           [
-            { id: 'systems', label: 'Systems (10)', icon: Zap },
-            { id: 'crucibles', label: 'Crucibles (3)', icon: Flame },
-            { id: 'diagnose', label: 'Diagnose', icon: Sparkles },
+            { id: 'systems', label: 'Levels', icon: Zap },
+            { id: 'crucibles', label: 'Challenges', icon: Flame },
+            { id: 'diagnose', label: 'Find my level', icon: Sparkles },
           ] as const
         ).map(({ id, label, icon: Icon }) => {
           const active = tab === id;
@@ -213,7 +215,7 @@ export const SystemsView = memo(function SystemsView({
               aria-selected={active}
               data-testid={`blueprints-tab-${id}`}
               onClick={() => setTab(id)}
-              className={`min-h-[34px] px-3.5 rounded-lg text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-ui cursor-pointer border whitespace-nowrap ${
+              className={`min-h-[40px] px-3.5 rounded-lg text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-ui cursor-pointer border whitespace-nowrap ${
                 active
                   ? 'segment-active'
                   : 'border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink)]'
@@ -231,14 +233,14 @@ export const SystemsView = memo(function SystemsView({
         <div className="space-y-3" data-testid="progressive-systems-list">
           <div className="obsidian-card rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[12px]">
             <span className="text-[var(--ink-secondary)]">
-              Wake-anchored to <strong className="num text-[var(--ink)]">{wakeTime}</strong> · 7.5h sleep floor · 240m deep cap
+              Times follow your wake-up time, <strong className="num text-[var(--ink)]">{wakeTime}</strong>.
             </span>
             <button
               type="button"
               onClick={() => setTab('diagnose')}
-              className="text-[var(--sage)] font-medium hover:underline cursor-pointer"
+              className="text-[var(--sage-strong)] font-medium hover:underline cursor-pointer"
             >
-              60s Capacity check →
+              Find my level
             </button>
           </div>
 
@@ -265,7 +267,7 @@ export const SystemsView = memo(function SystemsView({
                     <span
                       className={`num w-8 h-8 rounded-lg border flex items-center justify-center text-[12.5px] font-semibold shrink-0 ${
                         isActive
-                          ? 'bg-[var(--sage-soft)] border-[var(--sage-border)] text-[var(--sage)]'
+                          ? 'bg-[var(--sage-soft)] border-[var(--sage-border)] text-[var(--sage-strong)]'
                           : locked
                           ? 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-muted)]'
                           : 'bg-[var(--elevated)] border-[var(--border)] text-[var(--ink)]'
@@ -282,23 +284,22 @@ export const SystemsView = memo(function SystemsView({
                           {sys.archetype}
                         </span>
                         {isActive && (
-                          <span className="px-2 py-0.5 rounded-full bg-[var(--sage-soft)] border border-[var(--sage-border)] text-[10px] font-semibold text-[var(--sage)]">
+                          <span className="px-2 py-0.5 rounded-full bg-[var(--sage-soft)] border border-[var(--sage-border)] text-[12px] font-semibold text-[var(--sage-strong)]">
                             Active
                           </span>
                         )}
                         {locked && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--inset-well)] border border-[var(--border)] text-[10px] font-medium text-[var(--ink-muted)]">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--inset-well)] border border-[var(--border)] text-[12px] font-medium text-[var(--ink-muted)]">
                             <Lock className="w-2.5 h-2.5" aria-hidden="true" />
-                            Earned unlock
+                            Locked
                           </span>
                         )}
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] num text-[var(--ink-secondary)]">
-                        <span>±{sys.wakeDriftMin}m</span>
-                        <span>Deep {sys.deepWorkSplit}</span>
-                        <span>Train {sys.trainingMinutesPerWeek}m/wk</span>
-                        <span>Cold {sys.coldExposureMinPerWeek}m/wk</span>
-                        <span>Rest {sys.plannedRestDaysPerWeek}d/wk</span>
+                        <span>
+                          Focus {sys.deepWorkSplit}, exercise {sys.trainingMinutesPerWeek} min a week,{' '}
+                          {sys.plannedRestDaysPerWeek} rest {sys.plannedRestDaysPerWeek === 1 ? 'day' : 'days'}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -318,27 +319,27 @@ export const SystemsView = memo(function SystemsView({
                     {/* Compact Guardrail Metrics */}
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11.5px]">
                       <div className="rounded-xl bg-[var(--inset-well)] border border-[var(--border-subtle)] px-3 py-2">
-                        <span className="text-[var(--ink-muted)] block">Screen-free</span>
+                        <span className="text-[var(--ink-muted)] block">No screens, morning and night</span>
                         <span className="num font-semibold text-[var(--ink)]">
-                          {sys.screenFreeAmMin}m / {sys.screenFreePmMin}m
+                          {sys.screenFreeAmMin} and {sys.screenFreePmMin} min
                         </span>
                       </div>
                       <div className="rounded-xl bg-[var(--inset-well)] border border-[var(--border-subtle)] px-3 py-2">
-                        <span className="text-[var(--ink-muted)] block">Discomfort</span>
+                        <span className="text-[var(--ink-muted)] block">Do something hard</span>
                         <span className="num font-semibold text-[var(--ink)]">
-                          {sys.discomfortRepsPerWeek} reps/wk
+                          {sys.discomfortRepsPerWeek} times a week
                         </span>
                       </div>
                       <div className="rounded-xl bg-[var(--inset-well)] border border-[var(--border-subtle)] px-3 py-2">
-                        <span className="text-[var(--ink-muted)] block">Sleep floor</span>
+                        <span className="text-[var(--ink-muted)] block">Sleep at least</span>
                         <span className="num font-semibold text-[var(--ink)]">
                           {sys.sleepFloorHours}h
                         </span>
                       </div>
                       <div className="rounded-xl bg-[var(--inset-well)] border border-[var(--border-subtle)] px-3 py-2">
-                        <span className="text-[var(--ink-muted)] block">Load jump</span>
+                        <span className="text-[var(--ink-muted)] block">Harder than last level</span>
                         <span className="num font-semibold text-[var(--ink)]">
-                          {sys.trainJumpRatio ? `${sys.trainJumpRatio.toFixed(2)}x` : 'Base'}
+                          {sys.trainJumpRatio ? `${Math.round((sys.trainJumpRatio - 1) * 100)}% more training` : 'Starting point'}
                         </span>
                       </div>
                     </div>
@@ -353,7 +354,6 @@ export const SystemsView = memo(function SystemsView({
                           <div className="flex items-center justify-between gap-2 text-[12px]">
                             <span className="font-semibold text-[var(--ink)]">{block.label}</span>
                             <span className="num text-[11px] text-[var(--ink-muted)]">
-                              {formatRelativeOffset(block.offsetStartMin)} ·{' '}
                               {formatOffsetClock(wakeTime, block.offsetStartMin)}–
                               {formatOffsetClock(wakeTime, block.offsetEndMin)}
                             </span>
@@ -375,7 +375,7 @@ export const SystemsView = memo(function SystemsView({
                         disabled={locked}
                         data-testid={`activate-tier-${sys.tier}`}
                         onClick={() => openSafetyOrRun({ kind: 'system', system: sys })}
-                        className={`min-h-[38px] px-4 rounded-xl text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-ui whitespace-nowrap ${
+                        className={`min-h-[44px] px-4 rounded-xl text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-ui whitespace-nowrap ${
                           locked
                             ? 'bg-[var(--inset-well)] border border-[var(--border)] text-[var(--ink-muted)] cursor-not-allowed'
                             : isActive
@@ -390,13 +390,13 @@ export const SystemsView = memo(function SystemsView({
                           </>
                         ) : isActive ? (
                           <>
-                            <Check className="w-3.5 h-3.5 text-[var(--sage)]" aria-hidden="true" />
-                            Reload Tier {sys.tier}
+                            <Check className="w-3.5 h-3.5 text-[var(--sage-strong)]" aria-hidden="true" />
+                            Restart level {sys.tier}
                           </>
                         ) : (
                           <>
                             <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                            Activate Tier {sys.tier}
+                            Start level {sys.tier}
                           </>
                         )}
                       </button>
@@ -435,12 +435,12 @@ export const SystemsView = memo(function SystemsView({
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="num px-2 py-0.5 rounded-md bg-[var(--elevated)] border border-[var(--border)] text-[10.5px] font-semibold text-[var(--ink-secondary)]">
-                        {plan.days}D
+                      <span className="num px-2 py-0.5 rounded-md bg-[var(--elevated)] border border-[var(--border)] text-[12px] font-semibold text-[var(--ink-secondary)]">
+                        {plan.days} days
                       </span>
                       <h2 className="text-[15px] font-semibold text-[var(--ink)]">{plan.name}</h2>
                       {isRunning && (
-                        <span className="num px-2 py-0.5 rounded-full bg-[var(--terracotta-soft)] border border-[var(--terracotta-border)] text-[10.5px] font-semibold text-[var(--terracotta)]">
+                        <span className="num px-2 py-0.5 rounded-full bg-[var(--terracotta-soft)] border border-[var(--terracotta-border)] text-[12px] font-semibold text-[var(--terracotta)]">
                           Day {activeCrucible.currentDay}/{plan.days}
                         </span>
                       )}
@@ -471,21 +471,25 @@ export const SystemsView = memo(function SystemsView({
                           />
                         </div>
                         <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                          <ActionCheckButton
+                          {activeCrucible.lastLoggedDate === state.today.date ? (
+                            <span className="text-[13px] text-[var(--ink-secondary)]">Today is logged</span>
+                          ) : (
+                            <ActionCheckButton
                             label={`Log Day ${activeCrucible.currentDay}`}
                             successLabel="Logged"
                             icon={<Check className="w-3.5 h-3.5" aria-hidden="true" />}
                             onClick={() => handleCompleteCrucibleDay(plan)}
                             resetMs={1200}
-                            className="min-h-[34px] px-3.5 rounded-lg text-[12px]"
+                            className="min-h-[40px] px-3.5 rounded-lg text-[12px]"
                           />
+                          )}
                           <button
                             type="button"
                             onClick={() => {
                               setActiveCrucible(null);
-                              onNotify?.('Crucible ended');
+                              onNotify?.('Challenge ended');
                             }}
-                            className="min-h-[34px] px-3 rounded-lg calm-btn-secondary text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                            className="min-h-[40px] px-3 rounded-lg calm-btn-secondary text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
                           >
                             <RotateCcw className="w-3 h-3" aria-hidden="true" />
                             Reset
@@ -506,8 +510,8 @@ export const SystemsView = memo(function SystemsView({
                     </div>
 
                     <div className="space-y-1.5">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-                        Non-negotiable rules
+                      <p className="text-[11px] font-semibold text-[var(--ink-muted)]">
+                        Rules
                       </p>
                       <ol className="space-y-1.5">
                         {plan.rules.map((rule, idx) => (
@@ -530,7 +534,7 @@ export const SystemsView = memo(function SystemsView({
                           key={ph.name}
                           className="rounded-xl bg-[var(--inset-well)] border border-[var(--border-subtle)] p-3 space-y-1"
                         >
-                          <p className="num text-[10.5px] font-semibold text-[var(--sage)]">
+                          <p className="num text-[12px] font-semibold text-[var(--sage-strong)]">
                             {ph.window}
                           </p>
                           <p className="text-[12.5px] font-semibold text-[var(--ink)]">{ph.name}</p>
@@ -544,13 +548,13 @@ export const SystemsView = memo(function SystemsView({
                     {!isRunning && (
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                         <span className="text-[11px] text-[var(--ink-muted)]">
-                          Entry: {plan.entryGate}
+                          {plan.entryGate}
                         </span>
                         <button
                           type="button"
                           data-testid={`start-crucible-${plan.id}`}
                           onClick={() => openSafetyOrRun({ kind: 'crucible', plan })}
-                          className="btn-shimmer min-h-[38px] px-4 rounded-xl calm-btn-primary text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                          className="btn-shimmer min-h-[44px] px-4 rounded-xl calm-btn-primary text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <Flame className="w-3.5 h-3.5" aria-hidden="true" />
                           Start {plan.days}-day plan
@@ -572,10 +576,10 @@ export const SystemsView = memo(function SystemsView({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-[15px] font-semibold text-[var(--ink)]">
-                  Capacity Index
+                  Find my level
                 </h2>
                 <p className="text-[12px] text-[var(--ink-secondary)]">
-                  5 checks → safe starting tier (capped at Tier 7).
+                  Answer 5 questions to get a safe starting level.
                 </p>
               </div>
               <span className="num px-3 py-1 rounded-full bg-[var(--elevated)] border border-[var(--border)] text-[12px] font-semibold text-[var(--ink)]">
@@ -602,9 +606,9 @@ export const SystemsView = memo(function SystemsView({
                           onClick={() =>
                             setCapacityAnswers((prev) => ({ ...prev, [q.id]: opt.score }))
                           }
-                          className={`min-h-[38px] px-3 py-2 rounded-xl border text-[11.5px] text-left font-medium transition-ui cursor-pointer ${
+                          className={`min-h-[44px] px-3 py-2 rounded-xl border text-[11.5px] text-left font-medium transition-ui cursor-pointer ${
                             active
-                              ? 'segment-active text-[var(--sage)]'
+                              ? 'segment-active text-[var(--sage-strong)]'
                               : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
                           }`}
                         >
@@ -620,11 +624,11 @@ export const SystemsView = memo(function SystemsView({
             {answeredCount === CAPACITY_QUESTIONS.length && (
               <div className="rounded-xl border border-[var(--sage-border)] bg-[var(--sage-soft)] p-4 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <p className="num text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--sage)]">
-                    Recommended placement
+                  <p className="num text-[11px] font-semibold text-[var(--sage-strong)]">
+                    Your level
                   </p>
                   <p className="text-[16px] font-semibold text-[var(--ink)] mt-0.5">
-                    Tier {capacityResult.recommendedTier} · {capacityResult.system.name}
+                    Level {capacityResult.recommendedTier} · {capacityResult.system.name}
                   </p>
                   <p className="text-[12px] text-[var(--ink-secondary)]">
                     {capacityResult.system.archetype} · {capacityResult.system.deepWorkSplit} deep ·{' '}
@@ -640,7 +644,7 @@ export const SystemsView = memo(function SystemsView({
                   className="btn-shimmer min-h-[40px] px-4 rounded-xl calm-btn-primary text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                  Activate Tier {capacityResult.recommendedTier}
+                  Start level {capacityResult.recommendedTier}
                 </button>
               </div>
             )}
@@ -650,9 +654,9 @@ export const SystemsView = memo(function SystemsView({
           <section className="obsidian-card rounded-2xl p-4 sm:p-5 space-y-3.5">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 className="text-[14px] font-semibold text-[var(--ink)]">Readiness check</h2>
+                <h2 className="text-[14px] font-semibold text-[var(--ink)]">Am I rested enough today?</h2>
                 <p className="text-[12px] text-[var(--ink-secondary)]">
-                  Sleep − Fatigue − Soreness − Stress (1–7)
+                  Rate each from 1 (low) to 7 (high)
                 </p>
               </div>
               <span
@@ -662,8 +666,7 @@ export const SystemsView = memo(function SystemsView({
                     : 'border-[var(--border)] bg-[var(--elevated)] text-[var(--ink)]'
                 }`}
               >
-                {wellBeingResult.score} ·{' '}
-                {wellBeingResult.deloadRecommended ? 'Deload' : 'Green'}
+                {wellBeingResult.deloadRecommended ? 'Take it easy' : 'Good to go'}
               </span>
             </div>
 
@@ -703,7 +706,7 @@ export const SystemsView = memo(function SystemsView({
 
             {wellBeingResult.deloadRecommended && (
               <p className="text-[12px] text-[var(--terracotta)]">
-                Switch today’s hard session to Active Recovery: 30m easy walk + 20m NSDR + mobility.
+                Swap today’s hard session for an easy 30-minute walk, 20 minutes of quiet rest and some stretching.
               </p>
             )}
           </section>
@@ -716,7 +719,7 @@ export const SystemsView = memo(function SystemsView({
         onClose={() => setSafetyModal(null)}
         titleId="safety-gate-title"
         title="Safety check"
-        subtitle="Acknowledge before starting Tier 7+ or a Crucible plan."
+        subtitle="Confirm each point before starting something this demanding."
       >
         <div className="space-y-3">
           {SAFETY_SCREENING_ITEMS.map((item) => {
@@ -738,9 +741,9 @@ export const SystemsView = memo(function SystemsView({
               >
                 <span
                   aria-hidden="true"
-                  className={`mt-0.5 w-4.5 h-4.5 rounded border flex items-center justify-center shrink-0 transition-ui ${
+                  className={`mt-0.5 w-5 h-5 rounded border flex items-center justify-center shrink-0 transition-ui ${
                     checked
-                      ? 'bg-[var(--sage)] border-[var(--sage)] text-[var(--ink-on-accent)] micro-check-pop'
+                      ? 'bg-[var(--sage-strong)] border-[var(--sage)] text-[var(--ink-on-accent)] micro-check-pop'
                       : 'border-[var(--border-strong)]'
                   }`}
                 >
@@ -774,7 +777,7 @@ export const SystemsView = memo(function SystemsView({
             <button
               type="button"
               onClick={() => setSafetyModal(null)}
-              className="min-h-[38px] px-3.5 rounded-xl calm-btn-secondary text-[12.5px] font-medium cursor-pointer"
+              className="min-h-[44px] px-3.5 rounded-xl calm-btn-secondary text-[12.5px] font-medium cursor-pointer"
             >
               Cancel
             </button>
@@ -783,9 +786,9 @@ export const SystemsView = memo(function SystemsView({
               disabled={!allSafetyAcked}
               data-testid="safety-confirm-btn"
               onClick={confirmSafetyAndProceed}
-              className="min-h-[38px] px-4 rounded-xl calm-btn-primary disabled:opacity-40 disabled:cursor-not-allowed text-[12.5px] font-semibold cursor-pointer"
+              className="min-h-[44px] px-4 rounded-xl calm-btn-primary disabled:opacity-40 disabled:cursor-not-allowed text-[12.5px] font-semibold cursor-pointer"
             >
-              Confirm &amp; proceed
+              Start
             </button>
           </div>
         </div>

@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useMemo, useState, useRef } from 'react';
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { getKFactor } from '../engine/eloEngine';
 import { getRankTier, MAX_DAILY_FOCUS_ELO, MAX_DAILY_URGE_ELO } from '../engine/eloEngineV3';
+import { useDialog } from '../hooks/useDialog';
 import type { EloLedgerEntry, UserState } from '../types';
 
 interface EloLedgerModalProps {
@@ -44,19 +45,8 @@ export const EloLedgerModal = memo(function EloLedgerModal({
 }: EloLedgerModalProps) {
   const [filter, setFilter] = useState<'all' | 'habit' | 'focus' | 'rewire'>('all');
 
-  useEffect(() => {
-    if (!open) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open, onClose]);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useDialog(open, panelRef, onClose);
 
   const roundedElo = Math.round(state.elo);
   const tier = useMemo(() => getRankTier(state.elo), [state.elo]);
@@ -114,7 +104,7 @@ export const EloLedgerModal = memo(function EloLedgerModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="animate-sheet-in w-full sm:max-w-lg max-h-[88dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-[var(--surface-solid)] border border-[var(--border-strong)] shadow-[var(--shadow-modal)] overflow-hidden">
+      <div ref={panelRef} tabIndex={-1} className="outline-none animate-sheet-in w-full sm:max-w-lg max-h-[88dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-[var(--surface-solid)] border border-[var(--border-strong)] shadow-[var(--shadow-modal)] overflow-hidden">
         {/* Header */}
         <div className="px-5 pt-5 pb-4 border-b border-[var(--border)] flex items-center justify-between gap-3">
           <div>
@@ -122,17 +112,17 @@ export const EloLedgerModal = memo(function EloLedgerModal({
               id="elo-ledger-title"
               className="dashboard-hero-title text-[20px] font-bold text-[var(--ink)]"
             >
-              Elo Rating &amp; Ledger
+              Your Elo rating
             </h2>
             <p className="text-[12px] text-[var(--ink-muted)] mt-0.5">
-              Unified Elo v3: every point earned stays locked in.
+              Habits you do add points. Habits you miss take some away.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close Elo Ledger"
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] cursor-pointer transition-ui"
+            aria-label="Close"
+            className="w-11 h-11 rounded-xl flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] cursor-pointer transition-ui"
           >
             <X className="w-4 h-4" />
           </button>
@@ -232,17 +222,17 @@ export const EloLedgerModal = memo(function EloLedgerModal({
             {/* Fair System Telemetry Strip */}
             <div className="grid grid-cols-3 gap-2 pt-1">
               <div className="rounded-xl bg-[var(--surface)] border border-[var(--border-subtle)] px-2.5 py-2 text-center">
-                <p className="text-[10.5px] text-[var(--ink-muted)] font-medium">K-Factor</p>
-                <p className="num text-[14px] font-semibold text-[var(--ink)]">K={activeK}</p>
+                <p className="text-[12px] text-[var(--ink-muted)] font-medium">Speed</p>
+                <p className="num text-[14px] font-semibold text-[var(--ink)]">{activeK}</p>
               </div>
               <div className="rounded-xl bg-[var(--surface)] border border-[var(--border-subtle)] px-2.5 py-2 text-center">
-                <p className="text-[10.5px] text-[var(--ink-muted)] font-medium">Consistency</p>
+                <p className="text-[12px] text-[var(--ink-muted)] font-medium">Consistency</p>
                 <p className="num text-[14px] font-semibold text-[var(--ink)]">
                   {Math.round(state.honor)}%
                 </p>
               </div>
               <div className="rounded-xl bg-[var(--surface)] border border-[var(--border-subtle)] px-2.5 py-2 text-center">
-                <p className="text-[10.5px] text-[var(--ink-muted)] font-medium">Shields</p>
+                <p className="text-[12px] text-[var(--ink-muted)] font-medium">Shields</p>
                 <p className="num text-[14px] font-semibold text-[var(--ink)]">{state.freezes}</p>
               </div>
             </div>
@@ -268,7 +258,7 @@ export const EloLedgerModal = memo(function EloLedgerModal({
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2 px-0.5">
               <h3 className="text-[12.5px] font-semibold text-[var(--ink-secondary)]">
-                Recent Elo Activity
+                Recent changes
               </h3>
               <div className="flex items-center gap-1 p-0.5 rounded-lg bg-[var(--inset-well)] border border-[var(--border)]">
                 {(
@@ -284,7 +274,7 @@ export const EloLedgerModal = memo(function EloLedgerModal({
                     type="button"
                     aria-pressed={filter === tab.id}
                     onClick={() => setFilter(tab.id)}
-                    className={`px-2 py-0.5 rounded-md text-[11px] font-medium cursor-pointer transition-ui ${
+                    className={`min-h-[32px] px-2.5 rounded-md text-[12px] font-medium cursor-pointer transition-ui ${
                       filter === tab.id
                         ? 'segment-active'
                         : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
@@ -300,8 +290,8 @@ export const EloLedgerModal = memo(function EloLedgerModal({
               <div className="rounded-2xl p-5 text-center bg-[var(--inset-well)] border border-[var(--border-subtle)]">
                 <p className="text-[13px] text-[var(--ink-secondary)]">
                   {ledger.length === 0
-                    ? 'Complete a habit, focus block, or Rewire session to see your live Elo ledger here.'
-                    : `No ${filter} Elo entries recorded yet.`}
+                    ? 'Finish a habit to see your first points here.'
+                    : 'Nothing here yet.'}
                 </p>
               </div>
             ) : (
@@ -338,7 +328,7 @@ export const EloLedgerModal = memo(function EloLedgerModal({
                         >
                           {positive ? `+${entry.delta}` : entry.delta}
                         </p>
-                        <p className="num text-[10.5px] text-[var(--ink-muted)]">
+                        <p className="num text-[12px] text-[var(--ink-muted)]">
                           {Math.round(entry.eloAfter)}
                         </p>
                       </div>

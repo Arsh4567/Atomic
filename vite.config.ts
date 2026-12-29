@@ -9,6 +9,17 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
+      // Lists the built files so the service worker can store them for offline use.
+      {
+        name: 'asset-list',
+        apply: 'build',
+        generateBundle(_options, bundle): void {
+          const files = Object.keys(bundle)
+            .filter((f) => /\.(js|css|woff2)$/.test(f))
+            .map((f) => `/${f}`);
+          this.emitFile({type: 'asset', fileName: 'asset-list.json', source: JSON.stringify(files)});
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

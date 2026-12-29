@@ -13,6 +13,9 @@
  *    timestamp, label, delta, and resulting Elo.
  * 5. Per-Habit Mastery & Auto-Leveling: Tracks individual habit streaks, 14-day
  *    mastery %, and unlocks difficulty tier promotions at >= 85% mastery.
+ * 6. Misses count: every scheduled habit is a match. Doing it wins points, missing it
+ *    loses some at midnight (softened by MISS_WEIGHT). So the rating settles where your
+ *    real completion rate puts it, instead of only ever going up.
  */
 
 import type {
@@ -38,6 +41,7 @@ import {
   HONOR_EMA_NEW,
   isDateInInnMode,
   isHabitLockedForToday,
+  MAX_ACTIVE_HABITS,
   MAX_FREEZES,
   MAX_HONOR_V2,
   MIN_HONOR_V2,
@@ -52,6 +56,12 @@ export const URGE_SURFED_ELO = 3;
 export const MAX_LEDGER_ENTRIES = 120;
 export const HABIT_MASTERY_LEVELUP_PCT = 85;
 export const HABIT_MASTERY_MIN_COMPLETIONS = 10;
+/** A miss costs half of what pure Elo would take: strict enough to matter, gentle enough to recover. */
+export const MISS_WEIGHT = 0.5;
+/** The most one day can cost, however many habits were missed. */
+export const MAX_DAILY_MISS_LOSS = 16;
+/** Focus and Rewire wins are self-reported, so they fade out above this rating. */
+const SELF_REPORT_PAR_ELO = 1000;
 
 export interface RankTierInfo {
   title: 'Rising' | 'Steady' | 'Sharp' | 'Master' | 'Grandmaster';
@@ -148,6 +158,23 @@ export function calculateUnifiedHabitGain(
   return habitElo >= userElo - 280 ? 1 : 0;
 }
 
+/** Elo lost for missing one scheduled habit (unrounded, positive). Easy habits cost more to miss. */
+export function calculateHabitMissLoss(
+  userElo: number,
+  habitElo: number,
+  honor: number,
+  daysElapsed: number,
+  scheduledCount: number
+): number {
+  const perHabitK = (getKFactor(honor, daysElapsed) * 1.45) / clamp(scheduledCount, 2, 6);
+  return perHabitK * calculateExpectedScore(userElo, habitElo) * MISS_WEIGHT;
+}
+
+/** 1 up to par rating, then fading toward 0 so logged wins alone cannot carry someone to the top. */
+function selfReportFactor(userElo: number): number {
+  return clamp(2 * (1 - calculateExpectedScore(userElo, SELF_REPORT_PAR_ELO)), 0, 1);
+}
+
 function makeLedgerId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
@@ -167,8 +194,10 @@ function computeMasteryPct(recent14: Array<0 | 1>): number {
 
 export function isHabitReadyToLevelUp(habit: Habit, stat?: HabitStat): boolean {
   if (!stat || habit.tier >= 4) return false;
+  // recent14 is cleared on level-up, so each tier has to be earned with new completions
   return (
     stat.totalCompletions >= HABIT_MASTERY_MIN_COMPLETIONS &&
+    stat.recent14.length >= HABIT_MASTERY_MIN_COMPLETIONS &&
     stat.masteryPct >= HABIT_MASTERY_LEVELUP_PCT
   );
 }
@@ -421,7 +450,8 @@ export function awardFocusEloV3(
   if (remainingCap <= 0) return { state, eloGain: 0 };
 
   const rawGain = durationMinutes >= 60 ? 6 : durationMinutes >= 30 ? 4 : 2;
-  const gain = Math.min(rawGain, remainingCap);
+  const gain = Math.min(Math.round(rawGain * selfReportFactor(state.elo)), remainingCap);
+  if (gain <= 0) return { state, eloGain: 0 };
   const nextElo = round2(Math.max(ELO_FLOOR_V2, state.elo + gain));
 
   const label = intention.trim()
@@ -462,7 +492,8 @@ export function awardUrgeEloV3(
   const remainingCap = Math.max(0, MAX_DAILY_URGE_ELO - already);
   if (remainingCap <= 0) return { state, eloGain: 0 };
 
-  const gain = Math.min(URGE_SURFED_ELO, remainingCap);
+  const gain = Math.min(Math.round(URGE_SURFED_ELO * selfReportFactor(state.elo)), remainingCap);
+  if (gain <= 0) return { state, eloGain: 0 };
   const nextElo = round2(Math.max(ELO_FLOOR_V2, state.elo + gain));
   const label = triggerLabel?.trim()
     ? `Rewire win: ${triggerLabel.trim().slice(0, 28)}`
@@ -497,7 +528,7 @@ export function levelUpHabitV3(state: UserState, habitId: string): UserState {
   const idx = state.catalog.findIndex((h) => h.id === habitId);
   if (idx < 0) return state;
   const habit = state.catalog[idx];
-  if (habit.tier >= 4) return state;
+  if (!isHabitReadyToLevelUp(habit, state.habitStats?.[habitId])) return state;
 
   const nextTier = (habit.tier + 1) as HabitTier;
   const tierLabels: Record<HabitTier, HabitTierLabel> = {
@@ -522,7 +553,14 @@ export function levelUpHabitV3(state: UserState, habitId: string): UserState {
 
   const nextCatalog = [...state.catalog];
   nextCatalog[idx] = upgraded;
-  return { ...state, catalog: nextCatalog };
+  const stat = state.habitStats?.[habitId];
+  return {
+    ...state,
+    catalog: nextCatalog,
+    ...(stat
+      ? { habitStats: { ...state.habitStats, [habitId]: { ...stat, recent14: [], masteryPct: 0 } } }
+      : {}),
+  };
 }
 
 /** Remove an assigned habit cleanly, reversing today's Elo + ledger if completed today. */
@@ -563,6 +601,22 @@ export function swapAssignedHabitV3(
       ...(nextProgress ? { habitProgress: nextProgress } : {}),
     },
   };
+}
+
+/**
+ * Replace the whole active plan. Habits that stay keep today's completion; habits that leave
+ * have today's Elo, ledger entry and stats reversed, so re-loading a plan can never farm Elo.
+ */
+export function replaceAssignedHabits(state: UserState, nextIds: string[]): UserState {
+  const valid = new Set(state.catalog.map((h) => h.id));
+  const ids = Array.from(new Set(nextIds.filter((id) => valid.has(id)))).slice(0, MAX_ACTIVE_HABITS);
+  if (ids.length === 0) return state;
+  const keep = new Set(ids);
+  let next = state;
+  for (const id of Object.keys(state.today.completedDeltas)) {
+    if (!keep.has(id)) next = undoHabitV3(next, id).state;
+  }
+  return { ...next, assignedHabitIds: ids };
 }
 
 /** Safely reorder an active assigned habit up or down. */
@@ -615,12 +669,12 @@ export function updateHabitDefinition(
  * Unified Midnight Rollover (Elo Engine v3):
  * - NEVER erases or double-counts intraday Elo gains!
  * - Updates per-habit streaks & 14-day mastery for missed scheduled habits.
- * - On Consistent Day (>= 1 scheduled habit done): keeps 100% of earned Elo,
- *   increments streak, awards +1 Freeze every 7-day streak (up to 5), raises Honor EMA.
+ * - Every scheduled habit left undone costs a little Elo (max -16 a day, never below 400).
+ * - On Consistent Day (>= 1 scheduled habit done): increments streak, awards +1 Freeze every
+ *   7-day streak (up to 5), raises Honor EMA.
  * - On Missed Day (0 scheduled habits done & not Warmup & not Inn Mode):
- *   * With Freeze Shield: consumes 1 Freeze, keeps streak alive, applies capped -5 Elo.
- *   * Without Shield: resets streak to 0, drops Honor smoothly via EMA, applies fair
- *     missed-day Elo decay (-8 to -16 based on K-factor, never below 400).
+ *   * With Freeze Shield: consumes 1 Freeze, keeps streak alive, caps the loss at -5 Elo.
+ *   * Without Shield: resets streak to 0 and drops Honor smoothly via EMA.
  */
 export function applyUnifiedDailyRollover(
   state: UserState,
@@ -671,6 +725,27 @@ export function applyUnifiedDailyRollover(
     }
   }
 
+  const missedHabits =
+    state.isWarmupDay || innActive ? [] : scheduledHabits.filter((h) => !completedSet.has(h.id));
+  const missLoss = Math.round(
+    clamp(
+      missedHabits.reduce(
+        (sum, h) =>
+          sum +
+          calculateHabitMissLoss(
+            state.elo,
+            h.habitElo,
+            state.honor,
+            state.daysElapsed,
+            scheduledHabits.length
+          ),
+        0
+      ),
+      0,
+      MAX_DAILY_MISS_LOSS
+    )
+  );
+
   const kUsed = getKFactor(state.honor, state.daysElapsed);
   let outcome: DayHistoryEntry['outcome'];
   let rolloverEloDelta = 0;
@@ -710,12 +785,25 @@ export function applyUnifiedDailyRollover(
       nextHonor = round2(
         clamp(state.honor * HONOR_EMA_KEEP + dayScore100 * HONOR_EMA_NEW, MIN_HONOR_V2, MAX_HONOR_V2)
       );
+      if (missLoss > 0) {
+        rolloverEloDelta = -missLoss;
+        const afterMisses = round2(Math.max(ELO_FLOOR_V2, state.elo + rolloverEloDelta));
+        nextLedger = appendLedger(nextLedger, {
+          id: makeLedgerId('mis'),
+          date: closedDate,
+          timestamp: new Date().toISOString(),
+          type: 'rollover',
+          label: `Missed ${missedHabits.length} of ${scheduledHabits.length} habits`,
+          delta: round2(afterMisses - state.elo),
+          eloAfter: afterMisses,
+        });
+      }
     }
   } else if (state.freezes > 0) {
     // Missed day protected by Streak Freeze Shield
     outcome = 'freeze';
     nextFreezes = state.freezes - 1;
-    rolloverEloDelta = SHIELD_MISSED_DAY_LOSS_CAP;
+    rolloverEloDelta = Math.max(-missLoss, SHIELD_MISSED_DAY_LOSS_CAP);
     const afterShieldElo = round2(Math.max(ELO_FLOOR_V2, state.elo + rolloverEloDelta));
     nextLedger = appendLedger(nextLedger, {
       id: makeLedgerId('shd'),
@@ -730,8 +818,7 @@ export function applyUnifiedDailyRollover(
     // Unprotected missed day
     outcome = 'missed';
     nextStreak = 0;
-    const rawLoss = -Math.round(clamp(kUsed * 0.55, 8, 16));
-    rolloverEloDelta = rawLoss;
+    rolloverEloDelta = -missLoss;
     nextHonor = round2(clamp(state.honor * HONOR_EMA_KEEP + 0 * HONOR_EMA_NEW, MIN_HONOR_V2, MAX_HONOR_V2));
     const afterMissElo = round2(Math.max(ELO_FLOOR_V2, state.elo + rolloverEloDelta));
     nextLedger = appendLedger(nextLedger, {
@@ -812,6 +899,17 @@ export function catchUpMissedDaysV3(
     };
   }
   const gap = diffCalendarDays(state.today.date, currentDate);
+  // Saved date is well in the future: the device clock was wrong earlier. Re-anchor to the real day
+  // so the app does not stay frozen. (-1 is normal after flying west.)
+  if (gap < -1) {
+    return {
+      ...state,
+      today: { ...state.today, date: currentDate },
+      lastActiveDate: currentDate,
+      history: state.history.filter((h) => h.date < currentDate),
+      eloSeries: state.eloSeries.filter((p) => p.date <= currentDate),
+    };
+  }
   if (gap <= 0) return state;
   const safeGap = Math.min(gap, 365);
   let nextState = state;

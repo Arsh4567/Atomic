@@ -292,7 +292,7 @@ export function AuthPanel({
       {authMessage && !visibleError && (
         <div
           role="status"
-          className="rounded-xl border border-[var(--sage-border)] bg-[var(--sage-soft)] px-3.5 py-2.5 text-[12px] text-[var(--sage)] flex items-start gap-2"
+          className="rounded-xl border border-[var(--sage-border)] bg-[var(--sage-soft)] px-3.5 py-2.5 text-[12px] text-[var(--sage-strong)] flex items-start gap-2"
         >
           <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
           <span className="leading-snug">{authMessage}</span>
@@ -367,7 +367,7 @@ export function AuthPanel({
                   }}
                   className={`px-2.5 py-1 rounded-full border cursor-pointer transition-ui whitespace-nowrap ${
                     emailMode === m.id
-                      ? 'border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage)] font-medium'
+                      ? 'border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage-strong)] font-medium'
                       : 'border-[var(--border)] bg-transparent text-[var(--ink-muted)] hover:text-[var(--ink)]'
                   }`}
                 >
@@ -446,7 +446,7 @@ export function AuthPanel({
                   setEmailMode('forgot');
                   clearFeedback();
                 }}
-                className="text-[11.5px] text-[var(--ink-secondary)] hover:text-[var(--sage)] cursor-pointer transition-colors"
+                className="text-[11.5px] text-[var(--ink-secondary)] hover:text-[var(--sage-strong)] cursor-pointer transition-colors"
               >
                 Forgot password?
               </button>
@@ -481,7 +481,7 @@ export function AuthPanel({
                   type="button"
                   disabled={resendCooldown > 0 || busy}
                   onClick={() => void onRequestEmailOtp(email.trim()).then((r) => !r.error && setResendCooldown(30))}
-                  className="hover:text-[var(--sage)] disabled:opacity-50 cursor-pointer"
+                  className="hover:text-[var(--sage-strong)] disabled:opacity-50 cursor-pointer"
                 >
                   {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend code'}
                 </button>
@@ -577,7 +577,7 @@ export function AuthPanel({
                   onClick={() =>
                     void onRequestPhoneOtp(fullPhoneE164()).then((r) => !r.error && setResendCooldown(30))
                   }
-                  className="hover:text-[var(--sage)] disabled:opacity-50 cursor-pointer"
+                  className="hover:text-[var(--sage-strong)] disabled:opacity-50 cursor-pointer"
                 >
                   {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend SMS'}
                 </button>

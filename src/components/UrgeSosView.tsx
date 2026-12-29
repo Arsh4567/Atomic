@@ -1,10 +1,11 @@
 import { memo, useMemo, useState } from 'react';
-import { ArrowRight, Check, Play, Sparkles } from 'lucide-react';
+import { ArrowRight, Check, Play, Sparkles, Waves } from 'lucide-react';
 import { formatDateKey } from '../engine/eloEngine';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 import { REWIRE_LOOPS } from '../data/rewireContent';
 import type { UrgeLogEntry } from '../types';
 import { RewireCinemaFilm } from './rewire/RewireCinemaFilm';
+import { SkyScene } from './sky/SkyScene';
 
 interface UrgeSosViewProps {
   logs: UrgeLogEntry[];
@@ -14,6 +15,7 @@ interface UrgeSosViewProps {
   onGoToFocus: () => void;
   onExit?: () => void;
   onOpenInterceptor?: () => void;
+  onStartWave: () => void;
 }
 
 const SIMPLE_RULES = [
@@ -34,12 +36,16 @@ const SIMPLE_RULES = [
   },
 ] as const;
 
+/** High on the right, clear of the text on a narrow phone */
+const MOON = [0.87, 0.98] as const;
+
 export const UrgeSosView = memo(function UrgeSosView({
   logs,
   todayDate,
   initialTrigger = '',
   onLogUrge,
   onGoToFocus,
+  onStartWave,
 }: UrgeSosViewProps) {
   const [filmOpen, setFilmOpen] = useState(false);
   const [selectedLoop, setSelectedLoop] = useState<string>(initialTrigger || REWIRE_LOOPS[0]);
@@ -72,23 +78,33 @@ export const UrgeSosView = memo(function UrgeSosView({
 
   return (
     <div className="space-y-5 animate-panel-in">
-      {/* Header */}
-      <header className="flex items-center justify-between gap-3 pt-1">
-        <div className="min-w-0">
-          <h1 className="text-[24px] sm:text-[26px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
-            Rewire
-          </h1>
-          <p className="text-[13px] text-[var(--ink-secondary)] mt-0.5">
-            Understand the trap. Break any bad habit.
-          </p>
-        </div>
-
+      <header className="flex items-end justify-between gap-3">
+        <h1 className="text-[28px] sm:text-[32px] font-bold leading-tight text-[var(--ink)]">Urge help</h1>
         {wonToday > 0 && (
-          <span className="px-2.5 py-1 rounded-full bg-[var(--sage-soft)] border border-[var(--sage-border)] text-[var(--sage-strong)] text-[11.5px] font-semibold num shrink-0">
-            {wonToday} broken today
-          </span>
+          <p className="text-[14px] font-semibold text-[var(--sage-strong)] num shrink-0">
+            {wonToday} beaten today
+          </p>
         )}
       </header>
+
+      <section className="quit-sky" aria-labelledby="wave-start">
+        <SkyScene light={0.2} horizon={0.2} moon={MOON} />
+        <div aria-hidden="true" className="quit-sky-shade" />
+        <div className="relative z-10 p-6 sm:p-9 min-h-[340px] flex flex-col justify-between gap-8">
+          <div>
+            <h2 id="wave-start" className="sky-title text-[36px] sm:text-[52px]">
+              It will pass. Ride it out.
+            </h2>
+            <p className="text-[16.5px] leading-relaxed mt-3 max-w-sm">
+              Three minutes, slow breathing, nothing to win. Start as soon as you feel the pull.
+            </p>
+          </div>
+          <button type="button" onClick={onStartWave} data-testid="start-wave" className="sky-btn w-full sm:w-auto sm:self-start sm:px-10">
+            <Waves className="w-5 h-5" aria-hidden="true" />
+            Start the wave
+          </button>
+        </div>
+      </section>
 
       {/* Optional 26-Second Full-Screen Cinema Experience Card */}
       <section className="relative overflow-hidden rounded-2xl bg-[#07070b] text-white p-5 sm:p-6 border border-white/12 shadow-xl">
@@ -104,10 +120,10 @@ export const UrgeSosView = memo(function UrgeSosView({
         <div className="relative z-10 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <span className="rewire-kicker text-[10px] text-amber-300">
-              OPTIONAL · 26 SEC FULL SCREEN
+              26-SECOND FILM
             </span>
             <span className="px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[10.5px] font-semibold text-white/80">
-              Sound On
+              With sound
             </span>
           </div>
 
@@ -164,7 +180,7 @@ export const UrgeSosView = memo(function UrgeSosView({
       {loggedWin ? (
         <section className="calm-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 border-[var(--sage-border)]">
           <div className="flex items-start gap-2.5">
-            <Sparkles className="w-5 h-5 text-[var(--sage)] shrink-0 mt-0.5" />
+            <Sparkles className="w-5 h-5 text-[var(--sage-strong)] shrink-0 mt-0.5" />
             <div>
               <p className="text-[14.5px] font-semibold text-[var(--ink)]">
                 Loop broken. Instant XP &amp; Coins added.
@@ -207,7 +223,7 @@ export const UrgeSosView = memo(function UrgeSosView({
                   onClick={() => setSelectedLoop(loop)}
                   className={`min-h-[34px] px-3 rounded-full text-[12.5px] font-medium border transition-ui cursor-pointer ${
                     active
-                      ? 'bg-[var(--terracotta-soft)] border-[var(--terracotta-border)] text-[var(--terracotta-strong)]'
+                      ? 'bg-[var(--terracotta-soft)] border-[var(--terracotta-border)] text-[var(--terracotta)]'
                       : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
                   }`}
                 >
@@ -219,7 +235,7 @@ export const UrgeSosView = memo(function UrgeSosView({
           <button
             type="button"
             onClick={handleLogWin}
-            className="w-full min-h-[46px] px-4 rounded-xl bg-[var(--sage)] hover:bg-[var(--sage-strong)] text-[var(--ink-on-accent)] text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-ui cursor-pointer"
+            className="w-full min-h-[46px] px-4 rounded-xl bg-[var(--sage-strong)] hover:bg-[var(--sage-strong)] text-[var(--ink-on-accent)] text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-ui cursor-pointer"
           >
             <Check className="w-4 h-4" strokeWidth={2.5} />
             I Broke The Loop

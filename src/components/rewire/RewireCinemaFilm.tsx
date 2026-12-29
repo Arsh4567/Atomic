@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import '@fontsource-variable/syne';
 import { Pause, Play, RotateCcw, Volume2, VolumeX, X } from 'lucide-react';
 import { rewireAudio, type RewireSfx } from '../../services/rewireAudio';
 import { ObsidianFluidShader } from './ObsidianFluidShader';

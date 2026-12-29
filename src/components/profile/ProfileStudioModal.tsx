@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Camera,
   Check,
@@ -24,6 +25,7 @@ import {
 } from '../../data/profileCosmetics';
 import { getProgression } from '../../engine/missionsEngine';
 import { checkUsernameAvailability } from '../../services/socialService';
+import { useDialog } from '../../hooks/useDialog';
 import type { ProfileCustomization, ProfileEffectId, UserState } from '../../types';
 import { FramedAvatar, ProfileBannerCard, ProfileEffectOverlay } from './ProfileBannerCard';
 
@@ -103,15 +105,8 @@ export const ProfileStudioModal = memo(function ProfileStudioModal({
   const [usernameStatus, setUsernameStatus] = useState<UsernameStatus>('idle');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Close on Escape key
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useDialog(open, panelRef, onClose);
 
   // Live debounced @username availability check
   useEffect(() => {
@@ -262,7 +257,8 @@ export const ProfileStudioModal = memo(function ProfileStudioModal({
     }
   };
 
-  return (
+  // In <body>, so it covers the navigation bar
+  return createPortal(
     <div
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
@@ -272,7 +268,7 @@ export const ProfileStudioModal = memo(function ProfileStudioModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="animate-sheet-in w-full sm:max-w-xl max-h-[92dvh] bg-[var(--surface-solid)] border border-[var(--border-strong)] rounded-t-3xl sm:rounded-3xl shadow-[var(--shadow-modal)] flex flex-col overflow-hidden">
+      <div ref={panelRef} tabIndex={-1} className="outline-none animate-sheet-in w-full sm:max-w-xl max-h-[92dvh] bg-[var(--surface-solid)] border border-[var(--border-strong)] rounded-t-3xl sm:rounded-3xl shadow-[var(--shadow-modal)] flex flex-col overflow-hidden">
         {/* Top Bar */}
         <div className="px-4 sm:px-5 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-3 shrink-0">
           <div>
@@ -685,6 +681,7 @@ export const ProfileStudioModal = memo(function ProfileStudioModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 });

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
-import { runLocalFallbackOnboarding } from '../services/aiOnboarding';
-import type { AuthRole } from '../services/permissions';
+import { calibrateWithAiOnboarding, fillPlan, runLocalFallbackOnboarding } from '../services/aiOnboarding';
+import { canAccess, GUEST_MAX_ACTIVE_HABITS, type AuthRole } from '../services/permissions';
 import type { Habit, OnboardingAnswers, OnboardingResult } from '../types';
 import { BrandMark } from './habitVisuals';
 
@@ -57,18 +57,18 @@ const DISTRACTION_OPTIONS = [
 const PACE_OPTIONS = [
   {
     count: 3,
-    title: 'Easy Start (3 habits/day)',
-    subtitle: 'Best if you want quick wins and zero overwhelm.',
+    title: '3 habits a day',
+    subtitle: 'The best place to start.',
   },
   {
     count: 4,
-    title: 'Steady Path (4 habits/day)',
-    subtitle: 'Balanced mix of focus, health, and discipline.',
+    title: '4 habits a day',
+    subtitle: 'If you already have a routine.',
   },
   {
     count: 5,
-    title: 'Challenge Mode (5 habits/day)',
-    subtitle: 'For when you are ready to push harder.',
+    title: '5 habits a day',
+    subtitle: 'For a real push.',
   },
 ] as const;
 
@@ -76,6 +76,7 @@ export function OnboardingView({
   catalog,
   simulatedHour = null,
   canCancel = false,
+  role = 'guest',
   onCancel,
   onComplete,
 }: OnboardingViewProps) {
@@ -83,6 +84,8 @@ export function OnboardingView({
   const [selectedGoal, setSelectedGoal] = useState<string>(GOAL_OPTIONS[0].id);
   const [distractions, setDistractions] = useState<string[]>(['Instagram Reels']);
   const [dailyPace, setDailyPace] = useState<number>(3);
+  const [building, setBuilding] = useState(false);
+  const maxPace = canAccess(role, 'full_plan_edit') ? 6 : GUEST_MAX_ACTIVE_HABITS;
 
   const toggleDistraction = (item: string) => {
     setDistractions((prev) =>
@@ -90,7 +93,8 @@ export function OnboardingView({
     );
   };
 
-  const handleFinish = () => {
+  const handleFinish = async () => {
+    if (building) return;
     const goalObj = GOAL_OPTIONS.find((g) => g.id === selectedGoal) ?? GOAL_OPTIONS[0];
     const answers: OnboardingAnswers = {
       selfDescription: goalObj.title,
@@ -105,12 +109,19 @@ export function OnboardingView({
         ? Math.floor(simulatedHour)
         : new Date().getHours();
 
-    const baseResult = runLocalFallbackOnboarding(answers, catalog, undefined, localHour);
-    const trimmedIds = baseResult.selectedHabitIds.slice(0, dailyPace);
+    // Members get a plan from the AI. It falls back to the built-in planner if the AI is slow or off.
+    let baseResult: OnboardingResult;
+    if (canAccess(role, 'ai_calibration')) {
+      setBuilding(true);
+      baseResult = await calibrateWithAiOnboarding(answers, catalog, localHour, { culprits: distractions });
+      setBuilding(false);
+    } else {
+      baseResult = runLocalFallbackOnboarding(answers, catalog, undefined, localHour);
+    }
 
     const finalResult: OnboardingResult = {
       ...baseResult,
-      selectedHabitIds: trimmedIds.length >= 3 ? trimmedIds : baseResult.selectedHabitIds.slice(0, 3),
+      selectedHabitIds: fillPlan(baseResult.selectedHabitIds, catalog, Math.min(dailyPace, maxPace)),
       primaryBottleneck: goalObj.subtitle,
       culprits: distractions,
     };
@@ -172,8 +183,9 @@ export function OnboardingView({
                     <button
                       key={goal.id}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => setSelectedGoal(goal.id)}
-                      className={`w-full text-left rounded-2xl p-4 border transition-ui cursor-pointer flex items-center justify-between gap-3 ${
+                      className={`w-full text-left rounded-2xl p-4 border transition-ui cursor-pointer disabled:cursor-not-allowed disabled:bg-[var(--inset-well)] flex items-center justify-between gap-3 ${
                         active
                           ? 'bg-[var(--surface)] border-[var(--sage)] ring-1 ring-[var(--sage)]'
                           : 'calm-card hover:border-[var(--border-strong)]'
@@ -188,7 +200,7 @@ export function OnboardingView({
                       <div
                         className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 border ${
                           active
-                            ? 'bg-[var(--sage)] border-[var(--sage)] text-[var(--ink-on-accent)]'
+                            ? 'bg-[var(--sage-strong)] border-[var(--sage)] text-[var(--ink-on-accent)]'
                             : 'border-[var(--border-strong)]'
                         }`}
                       >
@@ -208,7 +220,7 @@ export function OnboardingView({
                   What distracts you the most?
                 </h1>
                 <p className="text-[13.5px] text-[var(--ink-secondary)] mt-1">
-                  Pick up to 3. We will help you break these loops with Rewire.
+                  Pick up to 3. We will help you break these loops.
                 </p>
               </div>
 
@@ -219,10 +231,11 @@ export function OnboardingView({
                     <button
                       key={item}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => toggleDistraction(item)}
                       className={`min-h-[48px] px-3.5 py-2.5 rounded-xl border text-[13.5px] font-medium text-left flex items-center justify-between gap-2 transition-ui cursor-pointer ${
                         active
-                          ? 'bg-[var(--terracotta-soft)] border-[var(--terracotta-border)] text-[var(--terracotta-strong)]'
+                          ? 'bg-[var(--terracotta-soft)] border-[var(--terracotta-border)] text-[var(--terracotta)]'
                           : 'calm-card text-[var(--ink)] hover:border-[var(--border-strong)]'
                       }`}
                     >
@@ -249,12 +262,15 @@ export function OnboardingView({
               <div className="space-y-2.5">
                 {PACE_OPTIONS.map((opt) => {
                   const active = dailyPace === opt.count;
+                  const locked = opt.count > maxPace;
                   return (
                     <button
                       key={opt.count}
                       type="button"
+                      disabled={locked}
+                      aria-pressed={active}
                       onClick={() => setDailyPace(opt.count)}
-                      className={`w-full text-left rounded-2xl p-4 border transition-ui cursor-pointer flex items-center justify-between gap-3 ${
+                      className={`w-full text-left rounded-2xl p-4 border transition-ui cursor-pointer disabled:cursor-not-allowed disabled:bg-[var(--inset-well)] flex items-center justify-between gap-3 ${
                         active
                           ? 'bg-[var(--surface)] border-[var(--sage)] ring-1 ring-[var(--sage)]'
                           : 'calm-card hover:border-[var(--border-strong)]'
@@ -263,13 +279,13 @@ export function OnboardingView({
                       <div>
                         <p className="text-[14.5px] font-semibold text-[var(--ink)]">{opt.title}</p>
                         <p className="text-[12.5px] text-[var(--ink-secondary)] mt-0.5">
-                          {opt.subtitle}
+                          {locked ? 'Needs a free account. You can sign in later.' : opt.subtitle}
                         </p>
                       </div>
                       <div
                         className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 border ${
                           active
-                            ? 'bg-[var(--sage)] border-[var(--sage)] text-[var(--ink-on-accent)]'
+                            ? 'bg-[var(--sage-strong)] border-[var(--sage)] text-[var(--ink-on-accent)]'
                             : 'border-[var(--border-strong)]'
                         }`}
                       >
@@ -301,7 +317,7 @@ export function OnboardingView({
               <button
                 type="button"
                 onClick={() => setStep((s) => (s === 1 ? 2 : 3))}
-                className="min-h-[44px] px-6 rounded-xl calm-btn-primary text-[14px] font-semibold inline-flex items-center gap-2 cursor-pointer"
+                className="min-h-[48px] px-6 rounded-xl calm-btn-primary text-[14px] font-semibold inline-flex items-center gap-2 cursor-pointer"
               >
                 Next
                 <ArrowRight className="w-4 h-4" />
@@ -309,10 +325,11 @@ export function OnboardingView({
             ) : (
               <button
                 type="button"
-                onClick={handleFinish}
-                className="min-h-[44px] px-6 rounded-xl calm-btn-primary text-[14px] font-semibold inline-flex items-center gap-2 cursor-pointer"
+                onClick={() => void handleFinish()}
+                disabled={building}
+                className="min-h-[48px] px-6 rounded-xl calm-btn-primary text-[14px] font-semibold inline-flex items-center gap-2 cursor-pointer"
               >
-                Build my path
+                {building ? 'Building your plan…' : 'Build my plan'}
                 <ArrowRight className="w-4 h-4" />
               </button>
             )}
