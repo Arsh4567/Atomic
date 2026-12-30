@@ -7,9 +7,15 @@ import {
   EyeOff,
   Loader2,
   Mail,
+  MailCheck,
   Phone,
+  RefreshCw,
 } from 'lucide-react';
-import type { AuthActionResult, AuthProviderStatus } from '../../lib/supabase';
+import {
+  resendSignupConfirmationEmail,
+  type AuthActionResult,
+  type AuthProviderStatus,
+} from '../../lib/supabase';
 import { GoogleGlyph } from '../ui/FeatureGate';
 
 export interface AuthPanelHandlers {
@@ -77,6 +83,8 @@ export function AuthPanel({
 
   const [emailOtpSent, setEmailOtpSent] = useState(false);
   const [emailOtpCode, setEmailOtpCode] = useState('');
+  const [emailConfirmPending, setEmailConfirmPending] = useState(false);
+  const [resendFeedback, setResendFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   const [countryCode, setCountryCode] = useState<string>('+91');
   const [phoneNumber, setPhoneNumber] = useState('');
@@ -153,8 +161,14 @@ export function AuthPanel({
           return;
         }
         const res = await onSignUpEmail(cleanEmail, password, displayName);
-        if (!res.error && !res.needsEmailConfirmation) {
-          onAuthenticated?.();
+        if (!res.error) {
+          if (res.needsEmailConfirmation) {
+            setEmailConfirmPending(true);
+            setResendCooldown(30);
+            setResendFeedback(null);
+          } else {
+            onAuthenticated?.();
+          }
         }
       } else if (emailMode === 'forgot') {
         await onRequestPasswordReset(cleanEmail);
@@ -264,6 +278,90 @@ export function AuthPanel({
           Save new password
         </button>
       </form>
+    );
+  }
+
+  const handleResendConfirmation = async () => {
+    const cleanEmail = email.trim();
+    if (!cleanEmail || resendCooldown > 0 || busy) return;
+    setBusy(true);
+    setResendFeedback(null);
+    const res = await resendSignupConfirmationEmail(cleanEmail);
+    setBusy(false);
+    if (res.error) {
+      setResendFeedback({ ok: false, text: res.error });
+    } else {
+      setResendCooldown(30);
+      setResendFeedback({ ok: true, text: res.message || 'Sent! Check your inbox and spam folder.' });
+    }
+  };
+
+  if (emailConfirmPending) {
+    return (
+      <div className="space-y-4 text-center py-2" data-testid="auth-confirm-email-card">
+        <div className="mx-auto w-14 h-14 rounded-2xl border border-[var(--sage-border)] bg-[var(--sage-soft)] flex items-center justify-center text-[var(--sage-strong)]">
+          <MailCheck className="w-7 h-7" aria-hidden="true" />
+        </div>
+
+        <div className="space-y-1.5">
+          <h3 className="text-[18px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
+            Check your inbox
+          </h3>
+          <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
+            We sent a confirmation link to{' '}
+            <span className="font-semibold text-[var(--ink)] break-all">{email.trim()}</span>.
+            Tap it to finish creating your account.
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--inset-well)] px-3.5 py-2.5 text-[12px] text-[var(--ink-secondary)] text-left leading-relaxed">
+          <p>• Open the link in the <strong>same browser</strong> you signed up with.</p>
+          <p className="mt-1">• Don&apos;t see it? Check your <strong>Spam / Promotions</strong> folder.</p>
+        </div>
+
+        {resendFeedback && (
+          <p
+            role={resendFeedback.ok ? 'status' : 'alert'}
+            className={`rounded-xl border px-3.5 py-2 text-[12px] leading-snug ${
+              resendFeedback.ok
+                ? 'border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage-strong)]'
+                : 'border-[var(--terracotta-border)] bg-[var(--terracotta-soft)] text-[var(--terracotta)]'
+            }`}
+          >
+            {resendFeedback.text}
+          </p>
+        )}
+
+        <div className="grid gap-2 pt-1">
+          <button
+            type="button"
+            disabled={resendCooldown > 0 || busy}
+            onClick={() => void handleResendConfirmation()}
+            className="w-full min-h-[44px] px-4 rounded-xl calm-btn-secondary text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+          >
+            {busy ? (
+              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+            {resendCooldown > 0 ? `Resend email in ${resendCooldown}s` : 'Resend confirmation email'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setEmailConfirmPending(false);
+              setEmailMode('signin');
+              setResendFeedback(null);
+              clearFeedback();
+            }}
+            className="min-h-[40px] text-[12.5px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+            Back to sign in
+          </button>
+        </div>
+      </div>
     );
   }
 

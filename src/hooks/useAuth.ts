@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import {
   fetchAuthProviderStatus,
+  friendlyAuthError,
   getSupabaseClient,
   isSupabaseConfigured,
   sendEmailOtp,
@@ -133,14 +134,24 @@ export function useAuth(): AuthState {
         urlParams.get('error') ||
         hashParams.get('error');
       if (urlErr) {
-        setAuthError(urlErr); // URLSearchParams already decoded it
+        setAuthError(friendlyAuthError(urlErr)); // URLSearchParams already decoded it
+        try {
+          urlParams.delete('error');
+          urlParams.delete('error_code');
+          urlParams.delete('error_description');
+          const nextSearch = urlParams.toString();
+          const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}`;
+          window.history.replaceState({}, document.title, cleanUrl);
+        } catch {
+          // Ignore history replace errors
+        }
       }
     }
 
     void sb.auth.getSession().then(({ data, error }) => {
       if (!mounted) return;
       if (error) {
-        setAuthError(error.message);
+        setAuthError(friendlyAuthError(error.message));
       }
       updateUser(mapSessionUser(data.session));
       setLoading(false);

@@ -61,22 +61,36 @@ function getSafeRedirectUrl(): string | undefined {
   return `${window.location.origin}/`;
 }
 
-function friendlyAuthError(message: string): string {
+export function friendlyAuthError(message: string): string {
   const lower = message.toLowerCase();
-  if (lower.includes('provider is not enabled')) {
-    return 'This sign-in method is currently disabled in Supabase Auth settings. Enable it in Supabase Dashboard → Authentication → Providers, or sign in with Email & Password.';
+  if (lower.includes('code verifier') || lower.includes('pkce')) {
+    return 'This confirmation link was opened in a different browser or app. Sign in on the same browser you signed up with, or resend the email below.';
+  }
+  if (lower.includes('provider is not enabled') || lower.includes('unsupported provider')) {
+    return 'This sign-in method is disabled in Supabase. Turn it on under Supabase Dashboard → Authentication → Providers.';
+  }
+  if (lower.includes('redirect') && (lower.includes('not allowed') || lower.includes('invalid'))) {
+    return 'This website URL is not allowed in Supabase yet. Add it under Supabase → Authentication → URL Configuration → Redirect URLs.';
   }
   if (lower.includes('invalid login credentials')) {
     return 'Incorrect email or password. Try again or use "Forgot password?".';
   }
   if (lower.includes('email not confirmed')) {
-    return 'Please confirm your email address from the inbox link before signing in.';
+    return 'Please confirm your email address from the inbox link before signing in. You can resend it below.';
+  }
+  if (lower.includes('user already registered')) {
+    return 'An account with this email already exists. Switch to "Sign in" or use "Forgot password?".';
   }
   if (lower.includes('sms') && (lower.includes('provider') || lower.includes('unsupported') || lower.includes('disabled'))) {
     return 'SMS provider is not configured in Supabase yet. Enable Twilio/MessageBird/Vonage under Supabase → Auth → Providers → Phone.';
   }
-  if (lower.includes('rate limit') || lower.includes('too many requests')) {
-    return 'Too many attempts. Please wait a minute before trying again.';
+  if (lower.includes('rate limit') || lower.includes('too many requests') || lower.includes('email rate limit')) {
+    return 'Email limit reached (Supabase free SMTP allows only a few emails/hour). Wait a bit, or add custom SMTP (e.g. Resend) in Supabase settings.';
+  }
+  if (lower.includes('otp_expired') || lower.includes('token has expired') || lower.includes('invalid')) {
+    return message.includes('expired')
+      ? 'That link or code expired. Request a fresh one and try again.'
+      : message;
   }
   return message;
 }
@@ -158,10 +172,24 @@ export async function signUpWithEmailPassword(
     return {
       error: null,
       needsEmailConfirmation: true,
-      message: 'Account created. Check your email inbox to confirm your address, then sign in.',
+      message: 'We sent a confirmation link to your email.',
     };
   }
   return { error: null, message: 'Account created and signed in.' };
+}
+
+export async function resendSignupConfirmationEmail(email: string): Promise<AuthActionResult> {
+  const sb = getSupabaseClient();
+  if (!sb) return { error: 'Supabase is not configured.' };
+  const { error } = await sb.auth.resend({
+    type: 'signup',
+    email: email.trim(),
+    options: {
+      emailRedirectTo: getSafeRedirectUrl(),
+    },
+  });
+  if (error) return { error: friendlyAuthError(error.message) };
+  return { error: null, message: 'Confirmation email sent again. Check your inbox and spam folder.' };
 }
 
 export async function sendPasswordResetEmail(email: string): Promise<AuthActionResult> {
