@@ -764,4 +764,6 @@ export interface UserState {
   habitStats?: Record<string, HabitStat>;
   /** Quit roadmaps, newest first. Private: never sent to the AI coach or shown to friends */
   quitPlans?: QuitPlan[];
+  /** One-time Outstand mascot tutorial completed or skipped (synced so it never repeats) */
+  outstandTourDone?: boolean;
 }

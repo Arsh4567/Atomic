@@ -902,6 +902,7 @@ export function migrateV1ToV2(
         }
       : {}),
     ...(Array.isArray(obj.quitPlans) ? { quitPlans: normalizeQuitPlans(obj.quitPlans) } : {}),
+    ...(obj.outstandTourDone === true ? { outstandTourDone: true } : {}),
     ...(Array.isArray(obj.eloLedger)
       ? {
           eloLedger: (obj.eloLedger as unknown[])

@@ -413,6 +413,8 @@ export function mergeUserStates(base: UserState, local: UserState, remote: UserS
     profileCustomization: pick(base.profileCustomization, local.profileCustomization, remote.profileCustomization),
     akrasia: pick(base.akrasia, local.akrasia, remote.akrasia),
     quitPlans: mergeQuitPlans(base.quitPlans, local.quitPlans, remote.quitPlans),
+    outstandTourDone:
+      Boolean(base.outstandTourDone || local.outstandTourDone || remote.outstandTourDone) || undefined,
     focusSessions: unionBy(local.focusSessions, remote.focusSessions, (s) => s.id, base.focusSessions)
       .sort(newestFirst((s) => s.completedAt))
       .slice(0, 200),

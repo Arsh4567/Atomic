@@ -85,7 +85,13 @@ function friendlySyncError(message: string): string {
 /** The JSON column also carries things that live elsewhere in the state. Keep only the progression itself. */
 function progressionOnly(raw: unknown): Partial<ProgressionState> {
   if (!raw || typeof raw !== 'object') return {};
-  const { v3State: _v3, profileCustomization: _pc, quitPlans: _qp, ...rest } = raw as Record<string, unknown>;
+  const {
+    v3State: _v3,
+    profileCustomization: _pc,
+    quitPlans: _qp,
+    outstandTourDone: _otd,
+    ...rest
+  } = raw as Record<string, unknown>;
   return rest as Partial<ProgressionState>;
 }
 
@@ -422,6 +428,9 @@ export async function loadStateFromSupabase(
       ...(Array.isArray((p.progression_state as Record<string, unknown> | null)?.quitPlans)
         ? { quitPlans: normalizeQuitPlans((p.progression_state as Record<string, unknown>).quitPlans) }
         : {}),
+      ...((p.progression_state as Record<string, unknown> | null)?.outstandTourDone === true
+        ? { outstandTourDone: true }
+        : {}),
       ...(((p.progression_state as Record<string, unknown> | null)?.profileCustomization &&
         typeof (p.progression_state as Record<string, unknown>).profileCustomization === 'object')
         ? {
@@ -632,6 +641,7 @@ export function buildPushPayload(
       ...prog,
       ...(state.profileCustomization ? { profileCustomization: state.profileCustomization } : {}),
       ...(state.quitPlans ? { quitPlans: state.quitPlans } : {}),
+      ...(state.outstandTourDone ? { outstandTourDone: true } : {}),
       v3State: {
       eloLedger: (state.eloLedger ?? []).slice(0, 120),
       habitStats: state.habitStats ?? {},

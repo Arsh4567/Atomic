@@ -234,6 +234,7 @@ export const AppSidebar = memo(function AppSidebar({
                   <button
                     key={item.key}
                     type="button"
+                    data-tour={item.tab ? `sidebar-${item.tab}` : undefined}
                     onClick={item.onClick}
                     aria-current={active ? 'page' : undefined}
                     style={{ '--sb-i': Math.min(staggerCounter, 10) } as CSSProperties}

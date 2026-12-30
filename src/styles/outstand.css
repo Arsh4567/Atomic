@@ -1,0 +1,659 @@
+/* ============================================================================
+   Outstand — Mascot Tour Animations & Glowing Ember AI Assistant Room
+   All motion runs on compositor-friendly properties (transform, opacity).
+   Only the AI Assistant room receives the glowing orange theme; the rest of
+   EloHabit keeps its existing light/dark theme untouched.
+   ============================================================================ */
+
+/* -------------------------------------------------------------------------- */
+/* 1. Outstand Mascot Character & Speech Widget                               */
+/* -------------------------------------------------------------------------- */
+
+.outstand-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 46;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.outstand-spotlight {
+  position: fixed;
+  pointer-events: none;
+  border-radius: 14px;
+  border: 2px solid #fb923c;
+  box-shadow:
+    0 0 0 4px rgba(251, 146, 60, 0.22),
+    0 0 24px rgba(249, 115, 22, 0.48),
+    inset 0 0 12px rgba(251, 191, 36, 0.22);
+  transform-origin: center;
+  transition:
+    transform 260ms ease-out,
+    width 240ms ease-out,
+    height 240ms ease-out,
+    opacity 200ms ease-out;
+  z-index: 46;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .outstand-spotlight {
+    animation: outstand-ring-pulse 2.4s ease-in-out infinite;
+  }
+}
+
+@keyframes outstand-ring-pulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 4px rgba(251, 146, 60, 0.24),
+      0 0 22px rgba(249, 115, 22, 0.42),
+      inset 0 0 10px rgba(251, 191, 36, 0.16);
+  }
+  50% {
+    box-shadow:
+      0 0 0 8px rgba(251, 146, 60, 0.14),
+      0 0 34px rgba(251, 146, 60, 0.65),
+      inset 0 0 16px rgba(251, 191, 36, 0.28);
+  }
+}
+
+.outstand-pointer-arrow {
+  position: fixed;
+  pointer-events: none;
+  z-index: 47;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff7ed;
+  filter: drop-shadow(0 4px 10px rgba(234, 88, 12, 0.65));
+  transition: transform 240ms ease-out, opacity 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .outstand-pointer-arrow-inner[data-dir='up'] {
+    animation: outstand-arrow-bob-up 1.2s ease-in-out infinite;
+  }
+  .outstand-pointer-arrow-inner[data-dir='down'] {
+    animation: outstand-arrow-bob-down 1.2s ease-in-out infinite;
+  }
+}
+
+@keyframes outstand-arrow-bob-up {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes outstand-arrow-bob-down {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(6px); }
+}
+
+/* Main movable rig anchored near bottom-left or bottom-right (or upper half on mobile dock steps) */
+.outstand-rig {
+  position: fixed;
+  pointer-events: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  z-index: 48;
+  will-change: transform, opacity;
+  max-width: min(420px, calc(100vw - 24px));
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease-out;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .outstand-rig {
+    transition-timing-function: linear(
+      0, 0.015 1.8%, 0.06 4%, 0.24 9%, 0.56 17%, 0.85 27%, 1.03 38%,
+      1.07 45%, 1.05 53%, 1.01 66%, 0.99 80%, 1
+    );
+  }
+}
+
+.outstand-rig[data-side='right'] {
+  flex-direction: row-reverse;
+}
+
+.outstand-rig[data-entering='true'] {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .outstand-rig[data-swoop='true'] {
+    animation: outstand-swoop-in 760ms ease-out both;
+    animation-timing-function: linear(
+      0, 0.06 4%, 0.26 11%, 0.64 21%, 0.96 34%, 1.09 45%,
+      1.04 58%, 0.98 73%, 1.01 87%, 1
+    );
+  }
+}
+
+@keyframes outstand-swoop-in {
+  0% {
+    opacity: 0;
+    translate: -115vw -28px;
+    rotate: -14deg;
+    scale: 0.84;
+  }
+  58% {
+    opacity: 1;
+    translate: 12px -18px;
+    rotate: 6deg;
+    scale: 1.04;
+  }
+  80% {
+    translate: -4px 4px;
+    rotate: -2deg;
+    scale: 0.97 1.03;
+  }
+  100% {
+    opacity: 1;
+    translate: 0 0;
+    rotate: 0deg;
+    scale: 1;
+  }
+}
+
+/* Character button wrapper */
+.outstand-actor-btn {
+  position: relative;
+  pointer-events: auto;
+  flex-shrink: 0;
+  width: 112px;
+  height: 112px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transform-origin: bottom center;
+  touch-action: manipulation;
+  border-radius: 9999px;
+}
+
+@media (min-width: 640px) {
+  .outstand-actor-btn {
+    width: 132px;
+    height: 132px;
+  }
+}
+
+.outstand-actor-btn:focus-visible {
+  outline: 2px solid #fb923c;
+  outline-offset: 4px;
+}
+
+.outstand-aura {
+  position: absolute;
+  inset: 14% 10% 8%;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    rgba(251, 146, 60, 0.44) 0%,
+    rgba(249, 115, 22, 0.18) 48%,
+    transparent 74%
+  );
+  pointer-events: none;
+  filter: blur(8px);
+}
+
+.outstand-ground-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 58%;
+  height: 12px;
+  translate: -50% 0;
+  border-radius: 9999px;
+  background: radial-gradient(ellipse at center, rgba(15, 7, 2, 0.42) 0%, transparent 72%);
+  pointer-events: none;
+}
+
+.outstand-sprite-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-origin: bottom center;
+  will-change: transform;
+}
+
+.outstand-sprite-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+  filter: drop-shadow(0 10px 18px rgba(24, 10, 2, 0.34));
+  transition: transform 200ms ease-out, opacity 160ms ease-out;
+}
+
+.outstand-sprite-img[data-flip='true'] {
+  transform: scaleX(-1);
+}
+
+/* Always-alive idle float (opted in for motion) */
+@media (prefers-reduced-motion: no-preference) {
+  .outstand-sprite-shell[data-state='idle'] {
+    animation: outstand-idle-float 3.2s ease-in-out infinite;
+  }
+  .outstand-sprite-shell[data-state='idle-sad'] {
+    animation: outstand-droop 3.6s ease-in-out infinite;
+  }
+  .outstand-sprite-shell[data-state='flying-right'] {
+    animation: outstand-fly-arc-right 560ms ease-out both;
+  }
+  .outstand-sprite-shell[data-state='flying-left'] {
+    animation: outstand-fly-arc-left 560ms ease-out both;
+  }
+  .outstand-sprite-shell[data-state='hop'] {
+    animation: outstand-hop 460ms ease-out both;
+    animation-timing-function: linear(
+      0, 0.25 14%, 0.72 30%, 1.06 48%, 0.96 68%, 1.01 85%, 1
+    );
+  }
+  .outstand-sprite-shell[data-state='grumpy'] {
+    animation: outstand-shake 420ms ease-in-out both;
+  }
+  .outstand-sprite-shell[data-state='celebrate'] {
+    animation: outstand-celebrate 700ms ease-out both;
+  }
+  .outstand-aura {
+    animation: outstand-aura-breathe 3.2s ease-in-out infinite;
+  }
+  .outstand-actor-btn:hover .outstand-sprite-img {
+    scale: 1.045;
+  }
+  .outstand-actor-btn:active .outstand-sprite-shell {
+    scale: 1.06 0.90;
+  }
+}
+
+@keyframes outstand-idle-float {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1, 1); }
+  50% { transform: translate3d(0, -6px, 0) scale(0.99, 1.025); }
+}
+
+@keyframes outstand-droop {
+  0%, 100% { transform: translate3d(0, 2px, 0) scale(1.01, 0.98) rotate(-1.5deg); }
+  50% { transform: translate3d(0, 5px, 0) scale(1.02, 0.96) rotate(1.5deg); }
+}
+
+@keyframes outstand-aura-breathe {
+  0%, 100% { opacity: 0.72; transform: scale(0.94); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
+
+@keyframes outstand-fly-arc-right {
+  0% { transform: translate3d(0, 0, 0) scale(1.08, 0.86) rotate(0deg); }
+  22% { transform: translate3d(0, -28px, 0) scale(0.95, 1.07) rotate(11deg); }
+  55% { transform: translate3d(0, -40px, 0) scale(1, 1) rotate(14deg); }
+  82% { transform: translate3d(0, 4px, 0) scale(1.08, 0.90) rotate(-3deg); }
+  100% { transform: translate3d(0, 0, 0) scale(1, 1) rotate(0deg); }
+}
+
+@keyframes outstand-fly-arc-left {
+  0% { transform: translate3d(0, 0, 0) scale(1.08, 0.86) rotate(0deg); }
+  22% { transform: translate3d(0, -28px, 0) scale(0.95, 1.07) rotate(-11deg); }
+  55% { transform: translate3d(0, -40px, 0) scale(1, 1) rotate(-14deg); }
+  82% { transform: translate3d(0, 4px, 0) scale(1.08, 0.90) rotate(3deg); }
+  100% { transform: translate3d(0, 0, 0) scale(1, 1) rotate(0deg); }
+}
+
+@keyframes outstand-hop {
+  0% { transform: translate3d(0, 0, 0) scale(1.10, 0.86); }
+  36% { transform: translate3d(0, -22px, 0) scale(0.94, 1.08); }
+  72% { transform: translate3d(0, 2px, 0) scale(1.04, 0.95); }
+  100% { transform: translate3d(0, 0, 0) scale(1, 1); }
+}
+
+@keyframes outstand-shake {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  18% { transform: translate3d(-6px, -4px, 0) rotate(-6deg); }
+  38% { transform: translate3d(6px, -2px, 0) rotate(6deg); }
+  58% { transform: translate3d(-5px, -3px, 0) rotate(-5deg); }
+  78% { transform: translate3d(4px, 0, 0) rotate(4deg); }
+}
+
+@keyframes outstand-celebrate {
+  0% { transform: translate3d(0, 0, 0) scale(1.12, 0.84); }
+  28% { transform: translate3d(0, -28px, 0) scale(0.95, 1.09) rotate(-5deg); }
+  54% { transform: translate3d(0, -14px, 0) scale(1.03, 0.98) rotate(5deg); }
+  76% { transform: translate3d(0, 3px, 0) scale(1.05, 0.94) rotate(-2deg); }
+  100% { transform: translate3d(0, 0, 0) scale(1, 1) rotate(0deg); }
+}
+
+/* Ember spark burst on tap / celebrate / flight trail */
+.outstand-spark-dot {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, #fef3c7 0%, #fb923c 55%, #ea580c 100%);
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: 0 0 10px rgba(251, 146, 60, 0.9);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .outstand-spark-dot {
+    animation: outstand-spark-fly 640ms ease-out forwards;
+  }
+}
+
+@keyframes outstand-spark-fly {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate3d(var(--sx, 0px), var(--sy, -36px), 0) scale(0.2);
+  }
+}
+
+/* Floating speech widget beside Outstand */
+.outstand-widget {
+  pointer-events: auto;
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 210px;
+  max-width: 280px;
+  border-radius: 20px;
+  padding: 13px 14px 12px;
+  color: #fff7ed;
+  background:
+    radial-gradient(120% 110% at 15% 0%, rgba(251, 146, 60, 0.22) 0%, transparent 58%),
+    linear-gradient(160deg, #241208 0%, #140a05 100%);
+  border: 1px solid rgba(251, 146, 60, 0.52);
+  box-shadow:
+    0 18px 44px -10px rgba(8, 3, 0, 0.80),
+    0 0 0 1px rgba(255, 237, 213, 0.08) inset,
+    0 0 28px -8px rgba(249, 115, 22, 0.45);
+  transform-origin: bottom left;
+}
+
+.outstand-rig[data-side='right'] .outstand-widget {
+  transform-origin: bottom right;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .outstand-widget {
+    animation: outstand-widget-pop 280ms ease-out both;
+    animation-timing-function: linear(
+      0, 0.45 15%, 1.07 38%, 0.97 62%, 1.01 80%, 1
+    );
+  }
+}
+
+@keyframes outstand-widget-pop {
+  from { opacity: 0.4; scale: 0.92; }
+  to { opacity: 1; scale: 1; }
+}
+
+.outstand-caret {
+  display: inline-block;
+  width: 2px;
+  height: 0.95em;
+  margin-left: 2px;
+  vertical-align: -0.14em;
+  background: #fb923c;
+  border-radius: 1px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .outstand-caret {
+    animation: outstand-caret-blink 0.8s steps(2, start) infinite;
+  }
+}
+
+@keyframes outstand-caret-blink {
+  to { opacity: 0; }
+}
+
+.outstand-skip-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  border: 1px solid rgba(254, 215, 170, 0.16);
+  background: rgba(255, 247, 237, 0.06);
+  color: #fed7aa;
+  font-size: 13px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+
+.outstand-skip-btn:hover {
+  background: rgba(251, 146, 60, 0.22);
+  border-color: rgba(251, 146, 60, 0.50);
+  transform: scale(1.06);
+}
+
+.outstand-skip-btn:focus-visible {
+  outline: 2px solid #fb923c;
+  outline-offset: 2px;
+}
+
+.outstand-next-btn {
+  background: linear-gradient(135deg, #fb923c 0%, #ea580c 100%);
+  color: #fff7ed;
+  border: 1px solid rgba(255, 237, 213, 0.26);
+  box-shadow: 0 6px 18px -6px rgba(234, 88, 12, 0.78);
+  transition: filter 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+}
+
+.outstand-next-btn:hover {
+  filter: brightness(1.08);
+  box-shadow: 0 8px 22px -6px rgba(251, 146, 60, 0.85);
+}
+
+.outstand-next-btn:active {
+  transform: scale(0.96);
+}
+
+.outstand-next-btn:focus-visible {
+  outline: 2px solid #fed7aa;
+  outline-offset: 2px;
+}
+
+.outstand-ghost-btn {
+  color: #fed7aa;
+  border: 1px solid rgba(253, 186, 116, 0.24);
+  background: rgba(255, 247, 237, 0.05);
+  transition: background-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+
+.outstand-ghost-btn:hover {
+  background: rgba(251, 146, 60, 0.16);
+  color: #fff7ed;
+}
+
+.outstand-ghost-btn:focus-visible {
+  outline: 2px solid #fb923c;
+  outline-offset: 2px;
+}
+
+/* Mobile-first compact layout for the rig */
+@media (max-width: 639px) {
+  .outstand-rig {
+    max-width: calc(100vw - 16px);
+    gap: 10px;
+  }
+  .outstand-actor-btn {
+    width: 86px;
+    height: 86px;
+  }
+  .outstand-widget {
+    min-width: 180px;
+    max-width: calc(100vw - 118px);
+    padding: 11px 12px 10px;
+    border-radius: 17px;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 2. Glowing Orange AI Assistant Room (ONLY AiAssistantDrawer uses these)    */
+/* -------------------------------------------------------------------------- */
+
+.outstand-ai-drawer {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(165deg, #160903 0%, #0d0603 48%, #1a0a03 100%);
+  border-left: 1px solid rgba(251, 146, 60, 0.34);
+  box-shadow:
+    -24px 0 68px -18px rgba(234, 88, 12, 0.34),
+    -4px 0 18px -6px rgba(251, 146, 60, 0.25),
+    inset 1px 0 0 rgba(255, 237, 213, 0.08);
+  color: #fff7ed;
+}
+
+.outstand-ai-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+/* Layered volumetric amber depth orbs */
+.outstand-ai-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(56px);
+  will-change: transform, opacity;
+}
+
+.outstand-ai-orb-1 {
+  width: 340px;
+  height: 340px;
+  top: -110px;
+  right: -80px;
+  background: radial-gradient(circle, rgba(249, 115, 22, 0.42) 0%, rgba(234, 88, 12, 0.14) 55%, transparent 74%);
+}
+
+.outstand-ai-orb-2 {
+  width: 300px;
+  height: 300px;
+  bottom: -90px;
+  left: -100px;
+  background: radial-gradient(circle, rgba(245, 158, 11, 0.34) 0%, rgba(217, 119, 6, 0.10) 56%, transparent 74%);
+}
+
+.outstand-ai-orb-3 {
+  width: 220px;
+  height: 220px;
+  top: 42%;
+  left: 38%;
+  background: radial-gradient(circle, rgba(251, 146, 60, 0.18) 0%, transparent 72%);
+}
+
+/* Subtle architectural grid for depth perspective */
+.outstand-ai-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(253, 186, 116, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(253, 186, 116, 0.045) 1px, transparent 1px);
+  background-size: 36px 36px;
+  mask-image: radial-gradient(ellipse 85% 75% at 50% 45%, #000 10%, transparent 82%);
+  -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 45%, #000 10%, transparent 82%);
+}
+
+/* Gentle floating ember motes inside the AI room */
+.outstand-ai-mote {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 9999px;
+  background: #fde68a;
+  box-shadow: 0 0 8px rgba(251, 146, 60, 0.85);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .outstand-ai-orb-1 {
+    animation: outstand-orb-drift-a 22s ease-in-out infinite;
+  }
+  .outstand-ai-orb-2 {
+    animation: outstand-orb-drift-b 26s ease-in-out infinite;
+  }
+  .outstand-ai-orb-3 {
+    animation: outstand-orb-drift-c 18s ease-in-out infinite;
+  }
+  .outstand-ai-mote {
+    animation: outstand-mote-rise var(--mote-dur, 12s) linear var(--mote-delay, 0s) infinite;
+  }
+}
+
+@keyframes outstand-orb-drift-a {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-44px, 52px, 0) scale(1.12); }
+}
+
+@keyframes outstand-orb-drift-b {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(54px, -42px, 0) scale(1.08); }
+}
+
+@keyframes outstand-orb-drift-c {
+  0%, 100% { transform: translate3d(-18px, 12px, 0) scale(0.92); opacity: 0.55; }
+  50% { transform: translate3d(26px, -24px, 0) scale(1.16); opacity: 0.92; }
+}
+
+@keyframes outstand-mote-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0) scale(0.6);
+  }
+  18% { opacity: 0.72; }
+  80% { opacity: 0.45; }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--mote-drift, 14px), -260px, 0) scale(0.25);
+  }
+}
+
+.outstand-ai-bubble-assistant {
+  background: linear-gradient(145deg, rgba(46, 22, 10, 0.78) 0%, rgba(28, 14, 7, 0.84) 100%);
+  border: 1px solid rgba(251, 146, 60, 0.26);
+  box-shadow:
+    0 10px 26px -14px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 237, 213, 0.08);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #fff7ed;
+}
+
+.outstand-ai-bubble-user {
+  background: linear-gradient(135deg, rgba(234, 88, 12, 0.88) 0%, rgba(194, 65, 12, 0.92) 100%);
+  border: 1px solid rgba(253, 186, 116, 0.36);
+  box-shadow: 0 10px 22px -10px rgba(234, 88, 12, 0.65);
+  color: #fff7ed;
+}
+
+.outstand-ai-input {
+  background: rgba(24, 12, 6, 0.84);
+  border: 1px solid rgba(251, 146, 60, 0.30);
+  color: #fff7ed;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.42);
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.outstand-ai-input::placeholder {
+  color: rgba(253, 186, 116, 0.58);
+}
+
+.outstand-ai-input:focus-visible {
+  outline: none;
+  border-color: #fb923c;
+  box-shadow:
+    0 0 0 3px rgba(251, 146, 60, 0.22),
+    inset 0 1px 2px rgba(0, 0, 0, 0.42);
+  background: rgba(34, 16, 7, 0.94);
+}

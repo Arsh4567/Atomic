@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Check, Eye, RotateCcw, Send, Sparkles, Undo2, X } from 'lucide-react';
+import { OUTSTAND_SPRITES } from '../data/outstandSprites';
+import type { OutstandPose } from '../data/outstandTour';
 import { getProgression } from '../engine/missionsEngine';
 import { useDialog } from '../hooks/useDialog';
 import type { CircadianPhaseInfo } from '../hooks/useCircadianTheme';
@@ -14,7 +16,6 @@ import {
 import { getAccessToken } from '../lib/supabase';
 import type { AuthRole } from '../services/permissions';
 import type { AssistantMessage, UserState } from '../types';
-import { AppEmoji } from './ui/AppEmoji';
 
 interface AiAssistantDrawerProps {
   open: boolean;
@@ -36,6 +37,17 @@ const QUICK_PROMPTS = [
   'Check my streak & Elo',
 ];
 
+const EMBER_MOTES: Array<{ left: string; bottom: string; dur: string; delay: string; drift: string }> = [
+  { left: '12%', bottom: '18%', dur: '11s', delay: '0s', drift: '18px' },
+  { left: '26%', bottom: '8%', dur: '14s', delay: '2.1s', drift: '-14px' },
+  { left: '44%', bottom: '22%', dur: '12s', delay: '4.4s', drift: '20px' },
+  { left: '62%', bottom: '10%', dur: '15s', delay: '1.2s', drift: '-18px' },
+  { left: '78%', bottom: '26%', dur: '10s', delay: '3.6s', drift: '12px' },
+  { left: '88%', bottom: '14%', dur: '13s', delay: '5.5s', drift: '-16px' },
+  { left: '36%', bottom: '4%', dur: '16s', delay: '6.8s', drift: '14px' },
+  { left: '70%', bottom: '6%', dur: '12.5s', delay: '0.8s', drift: '-12px' },
+];
+
 interface StoredChat {
   messages: AssistantMessage[];
   interactionId: string | null;
@@ -47,7 +59,7 @@ function createWelcomeMessage(displayName?: string): AssistantMessage {
     id: 'welcome',
     role: 'assistant',
     content:
-      `• Hey${who}! I am your EloHabit coach.\n` +
+      `• Hey${who}! I'm Outstand, your EloHabit coach.\n` +
       '• I can view, add, edit, swap, or remove your habits anytime you ask.\n' +
       '• Try saying "Show my habits" or "Add a 10 min walk".',
     createdAt: new Date().toISOString(),
@@ -155,7 +167,26 @@ export function AiAssistantDrawer({
   const stateRef = useRef(state);
   stateRef.current = state;
   const [notice, setNotice] = useState<string | null>(null);
+  const [mascotPose, setMascotPose] = useState<OutstandPose>('explaining');
+  const [mascotHop, setMascotHop] = useState(false);
+  const mascotTimerRef = useRef<number | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (mascotTimerRef.current) window.clearTimeout(mascotTimerRef.current);
+    };
+  }, []);
+
+  const pulseMascot = (pose: OutstandPose, durationMs = 2000) => {
+    setMascotPose(pose);
+    setMascotHop(true);
+    if (mascotTimerRef.current) window.clearTimeout(mascotTimerRef.current);
+    mascotTimerRef.current = window.setTimeout(() => {
+      setMascotHop(false);
+      setMascotPose('welcome');
+    }, durationMs);
+  };
 
   const habitNames = useMemo(() => {
     const map = new Map(state.catalog.map((h) => [h.id, h.name]));
@@ -239,6 +270,22 @@ export function AiAssistantDrawer({
     );
 
     setNotice(null);
+    if (role === 'guest') {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a_${Date.now()}`,
+          role: 'assistant',
+          content: buildLocalReply(text, stateRef.current, habitNames.pending),
+          createdAt: new Date().toISOString(),
+          source: 'local',
+        },
+      ]);
+      pulseMascot('explaining', 1500);
+      setLoading(false);
+      return;
+    }
+
     try {
       const token = await getAccessToken();
       const res = await fetch('/api/assistant', {
@@ -315,9 +362,12 @@ export function AiAssistantDrawer({
                 (b) => b.kind !== 'viewed' && b.kind !== 'skipped'
               )?.label;
               onUpdateUserState(result.nextState, firstLabel || 'Updated habits');
+              pulseMascot('celebrating', 2400);
               if (result.undoSnapshot) {
                 setUndoMap((prev) => ({ ...prev, [msgId]: result.undoSnapshot! }));
               }
+            } else {
+              pulseMascot('explaining', 1600);
             }
           }
 
@@ -341,6 +391,7 @@ export function AiAssistantDrawer({
           setKeyMissing(true);
         } else if (errBody.error) {
           setNotice(errBody.error);
+          pulseMascot('listening', 2000);
         }
       }
     } catch {
@@ -357,31 +408,87 @@ export function AiAssistantDrawer({
         source: 'local',
       },
     ]);
+    pulseMascot('explaining', 1500);
     setLoading(false);
   };
+
+  const activePose: OutstandPose = loading ? 'thinking' : mascotPose;
 
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end"
       role="dialog"
       aria-modal="true"
-      aria-label="Personal AI Coach"
+      aria-label="Outstand AI Coach"
     >
       <div
-        className="absolute inset-0 bg-[var(--backdrop-scrim)] backdrop-blur-xs"
+        className="absolute inset-0 bg-[rgba(12,5,2,0.58)] backdrop-blur-xs"
         onClick={onClose}
         aria-hidden="true"
       />
-      <aside ref={panelRef} tabIndex={-1} className="outline-none relative z-10 w-full max-w-md h-full bg-[var(--surface-solid)]/95 backdrop-blur-xl border-l border-[var(--border)] shadow-[var(--shadow-modal)] flex flex-col animate-subpage-in">
-        <header className="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <AppEmoji name="ai" size={32} active={loading} />
+      <aside
+        ref={panelRef}
+        tabIndex={-1}
+        className="outline-none relative z-10 w-full max-w-md h-full outstand-ai-drawer flex flex-col animate-subpage-in"
+      >
+        {/* Dynamic Glowing Ember Background (scoped strictly to AI Assistant room) */}
+        <div className="outstand-ai-bg" aria-hidden="true">
+          <div className="outstand-ai-orb outstand-ai-orb-1" />
+          <div className="outstand-ai-orb outstand-ai-orb-2" />
+          <div className="outstand-ai-orb outstand-ai-orb-3" />
+          <div className="outstand-ai-grid" />
+          {EMBER_MOTES.map((m, idx) => (
+            <span
+              key={idx}
+              className="outstand-ai-mote"
+              style={
+                {
+                  left: m.left,
+                  bottom: m.bottom,
+                  '--mote-dur': m.dur,
+                  '--mote-delay': m.delay,
+                  '--mote-drift': m.drift,
+                } as CSSProperties
+              }
+            />
+          ))}
+        </div>
+
+        <header className="relative z-10 px-5 py-3.5 border-b border-orange-300/18 bg-[rgba(22,10,4,0.62)] backdrop-blur-md flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => pulseMascot('surprised', 1100)}
+              aria-label="Say hi to Outstand"
+              title="Tap Outstand!"
+              className="relative w-12 h-12 shrink-0 rounded-2xl border border-orange-300/32 bg-[radial-gradient(circle_at_50%_60%,rgba(251,146,60,0.34),rgba(24,10,4,0.85))] shadow-[0_0_22px_-6px_rgba(249,115,22,0.72)] flex items-end justify-center overflow-visible cursor-pointer transition-transform active:scale-95"
+            >
+              <div
+                className="outstand-sprite-shell w-12 h-12 flex items-end justify-center"
+                data-state={mascotHop ? 'hop' : loading ? 'idle' : 'idle'}
+              >
+                <img
+                  src={OUTSTAND_SPRITES[activePose]}
+                  alt="Outstand"
+                  draggable={false}
+                  className="w-12 h-12 object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]"
+                />
+              </div>
+            </button>
             <div className="min-w-0">
-              <h2 className="text-[15px] font-semibold text-[var(--ink)] leading-tight truncate">
-                AI Coach
-              </h2>
-              <p className="text-[11px] text-[var(--ink-muted)] truncate">
-                {role === 'guest' ? 'Basic answers · sign in for AI' : 'Ask anything, or edit your habits by chat'}
+              <div className="flex items-center gap-1.5">
+                <h2 className="text-[15.5px] font-semibold text-orange-50 leading-tight truncate">
+                  Outstand Coach
+                </h2>
+                <span
+                  aria-hidden="true"
+                  className="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)]"
+                />
+              </div>
+              <p className="text-[11.5px] text-orange-200/80 truncate mt-0.5">
+                {role === 'guest'
+                  ? 'Built-in answers · sign in for live AI'
+                  : 'Ask anything, or edit your habits by chat'}
               </p>
             </div>
           </div>
@@ -392,15 +499,15 @@ export function AiAssistantDrawer({
               onClick={handleResetChat}
               title="Start new conversation"
               aria-label="Start new conversation"
-              className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] cursor-pointer transition-ui"
+              className="w-8 h-8 rounded-full flex items-center justify-center text-orange-200/80 hover:text-orange-50 hover:bg-orange-400/18 cursor-pointer transition-ui"
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close AI Assistant"
-              className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] cursor-pointer transition-ui"
+              aria-label="Close Outstand Coach"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-orange-200/80 hover:text-orange-50 hover:bg-orange-400/18 cursor-pointer transition-ui"
             >
               <X className="w-4 h-4" />
             </button>
@@ -410,13 +517,13 @@ export function AiAssistantDrawer({
         {(keyMissing || notice) && (
           <p
             role="status"
-            className="mx-4 mt-3 rounded-xl border border-[var(--amber-border)] bg-[var(--amber-soft)] px-3 py-2 text-[12px] leading-snug text-[var(--ink)]"
+            className="relative z-10 mx-4 mt-3 rounded-xl border border-amber-300/35 bg-[rgba(120,53,15,0.42)] backdrop-blur-md px-3.5 py-2 text-[12px] leading-snug text-amber-50"
           >
-            {keyMissing ? 'AI replies are off right now. You are getting simple built-in answers.' : notice}
+            {keyMissing ? 'Live AI replies are off right now. You are getting simple built-in answers.' : notice}
           </p>
         )}
 
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
+        <div className="relative z-10 flex-1 overflow-y-auto px-4 py-4 space-y-3.5">
           {messages.map((m) => (
             <div
               key={m.id}
@@ -424,9 +531,7 @@ export function AiAssistantDrawer({
             >
               <div
                 className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed ${
-                  m.role === 'user'
-                    ? 'bg-[var(--sage-soft)] border border-[var(--sage-border)] text-[var(--ink)]'
-                    : 'bg-[var(--elevated)] border border-[var(--border)] text-[var(--ink)]'
+                  m.role === 'user' ? 'outstand-ai-bubble-user' : 'outstand-ai-bubble-assistant'
                 }`}
               >
                 {renderLines(m.content)}
@@ -439,10 +544,10 @@ export function AiAssistantDrawer({
                       key={i}
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium border ${
                         act.kind === 'deleted' || act.kind === 'skipped'
-                          ? 'bg-[var(--terracotta-soft)] border-[var(--terracotta-border)] text-[var(--terracotta)]'
+                          ? 'bg-red-950/60 border-red-400/35 text-red-200'
                           : act.kind === 'viewed'
-                          ? 'bg-[var(--elevated)] border-[var(--border)] text-[var(--ink-secondary)]'
-                          : 'bg-[var(--sage-soft)] border-[var(--sage-border)] text-[var(--sage-strong)]'
+                          ? 'bg-orange-950/60 border-orange-300/25 text-orange-100'
+                          : 'bg-amber-500/18 border-amber-300/40 text-amber-100'
                       }`}
                     >
                       {act.kind === 'viewed' ? (
@@ -457,7 +562,7 @@ export function AiAssistantDrawer({
                     <button
                       type="button"
                       onClick={() => handleUndo(m.id)}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold border border-[var(--border)] bg-[var(--surface-solid)] text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] cursor-pointer transition-ui"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold border border-orange-300/30 bg-[rgba(40,18,8,0.85)] text-orange-100 hover:bg-orange-500/25 cursor-pointer transition-ui"
                     >
                       <Undo2 className="w-2.5 h-2.5" aria-hidden="true" />
                       Undo
@@ -467,30 +572,30 @@ export function AiAssistantDrawer({
               )}
 
               {m.role === 'assistant' && m.source && (
-                <span className="mt-1 px-1 text-[10.5px] text-[var(--ink-muted)] inline-flex items-center gap-1">
-                  <Sparkles className="w-2.5 h-2.5" aria-hidden="true" />
-                  {m.source === 'gemini' ? 'AI reply' : 'Built-in reply'}
+                <span className="mt-1 px-1 text-[10.5px] text-orange-200/65 inline-flex items-center gap-1">
+                  <Sparkles className="w-2.5 h-2.5 text-amber-400" aria-hidden="true" />
+                  {m.source === 'gemini' ? 'Outstand AI' : 'Built-in reply'}
                 </span>
               )}
             </div>
           ))}
           {loading && (
-            <div className="text-[12px] text-[var(--ink-muted)] px-1 inline-flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-[var(--sage)] animate-pulse" />
-              Thinking…
+            <div className="flex items-center gap-2 text-[12px] text-orange-200/90 px-1">
+              <span className="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)] animate-pulse" />
+              Outstand is thinking…
             </div>
           )}
           <div ref={bottomRef} />
         </div>
 
-        <div className="px-4 pt-2 pb-4 border-t border-[var(--border)] space-y-2.5">
-          <div className="flex gap-1.5 overflow-x-auto sidebar-scroll pb-0.5">
+        <div className="relative z-10 px-4 pt-2.5 pb-4 border-t border-orange-300/18 bg-[rgba(18,8,3,0.72)] backdrop-blur-md space-y-2.5">
+          <div className="flex flex-wrap gap-1.5">
             {QUICK_PROMPTS.map((q) => (
               <button
                 key={q}
                 type="button"
                 onClick={() => void sendMessage(q)}
-                className="shrink-0 px-3 py-1.5 rounded-full border border-[var(--border)] bg-[var(--inset-well)] hover:bg-[var(--elevated)] text-[11px] text-[var(--ink-secondary)] hover:text-[var(--ink)] cursor-pointer transition-ui whitespace-nowrap active:scale-[0.96]"
+                className="px-3 py-1.5 rounded-full border border-orange-300/24 bg-[rgba(48,22,9,0.68)] hover:bg-[rgba(234,88,12,0.28)] hover:border-orange-300/48 text-[11px] text-orange-100/90 hover:text-orange-50 cursor-pointer transition-ui whitespace-nowrap active:scale-[0.96]"
               >
                 {q}
               </button>
@@ -508,15 +613,15 @@ export function AiAssistantDrawer({
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask or tell me to edit habits…"
-              aria-label="Message AI Assistant"
-              className="calm-input flex-1 min-h-[42px] rounded-xl px-3.5 text-[13px]"
+              placeholder="Ask Outstand or edit habits…"
+              aria-label="Message Outstand AI Coach"
+              className="outstand-ai-input flex-1 min-h-[42px] rounded-xl px-3.5 text-[13px]"
             />
             <button
               type="submit"
               disabled={!input.trim() || loading}
               aria-label="Send message"
-              className="w-[42px] h-[42px] rounded-xl calm-btn-primary flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-40 active:scale-[0.93] transition-ui"
+              className="outstand-next-btn w-[42px] h-[42px] rounded-xl flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-40"
             >
               <Send className="w-4 h-4" />
             </button>

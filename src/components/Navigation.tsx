@@ -109,6 +109,7 @@ export const Navigation = memo(function Navigation({
             <button
               type="button"
               onClick={onToggleSidebar}
+              data-tour="menu"
               aria-expanded={sidebarOpen}
               aria-label={sidebarOpen ? 'Close menu' : 'Open menu'}
               title="Menu (Ctrl+B)"
@@ -153,6 +154,7 @@ export const Navigation = memo(function Navigation({
               <button
                 key={item.id}
                 type="button"
+                data-tour={item.id}
                 onClick={() => onSelectTab(item.id)}
                 aria-current={activeTab === item.id ? 'page' : undefined}
                 className={desktopTab(activeTab === item.id)}
@@ -161,7 +163,7 @@ export const Navigation = memo(function Navigation({
                 {item.label}
               </button>
             ))}
-            <button type="button" onClick={onOpenAssistant} className={desktopTab(false)}>
+            <button type="button" data-tour="coach" onClick={onOpenAssistant} className={desktopTab(false)}>
               <Sparkles className="w-4 h-4" strokeWidth={1.8} aria-hidden="true" />
               Coach
             </button>
@@ -173,6 +175,7 @@ export const Navigation = memo(function Navigation({
             )}
             <button
               type="button"
+              data-tour="elo"
               onClick={onOpenEloLedger}
               aria-label={`Rating ${elo} Elo, ${streak}-day streak. Open history`}
               className={`min-h-[36px] px-3 rounded-full bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] inline-flex items-center gap-2 text-[13px] text-[var(--ink)] transition-ui cursor-pointer whitespace-nowrap ${
@@ -255,6 +258,7 @@ export const Navigation = memo(function Navigation({
               <button
                 key={item.id}
                 type="button"
+                data-tour={item.id}
                 onClick={() => onSelectTab(item.id)}
                 aria-current={active ? 'page' : undefined}
                 className={mobileTab(active)}

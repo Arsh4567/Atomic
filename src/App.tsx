@@ -23,6 +23,9 @@ const FirstRun = lazy(() => import('./components/quit/FirstRun').then((m) => ({ 
 const AiAssistantDrawer = lazy(() =>
   import('./components/AiAssistantDrawer').then((m) => ({ default: m.AiAssistantDrawer }))
 );
+const OutstandTour = lazy(() =>
+  import('./components/OutstandTour').then((m) => ({ default: m.OutstandTour }))
+);
 const FocusView = lazy(() =>
   loadScreen.focus().then((m) => ({ default: m.FocusView }))
 );
@@ -130,6 +133,11 @@ import { useFocusTimer } from './hooks/useFocusTimer';
 import { useQuitPlan } from './hooks/useQuitPlan';
 import { applyFocusSessionToState, updateFocusResumeNote } from './services/focusService';
 import { canAccess, GUEST_MAX_ACTIVE_HABITS, GUEST_MAX_WRITTEN_NOTES } from './services/permissions';
+import {
+  markOutstandTourDoneLocal,
+  markOutstandTourDoneOnState,
+  shouldAutoShowOutstandTour,
+} from './services/outstandTourState';
 import { checkAndFireSmartReminders, ensureServiceWorker, shareReminderStatus, updateAppIconBadge } from './services/reminders';
 import { addFailureResumeEntry } from './services/ritualService';
 import { loadUserState, saveUserState } from './services/storage';
@@ -282,6 +290,12 @@ export default function App() {
   const toggleSidebar = useCallback(() => setSidebarOpen((o) => !o), []);
   const closeSidebar = useCallback(() => setSidebarOpen(false), []);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [outstandTourDismissed, setOutstandTourDismissed] = useState(false);
+  const handleFinishOutstandTour = useCallback(() => {
+    markOutstandTourDoneLocal();
+    setOutstandTourDismissed(true);
+    setState((prev) => markOutstandTourDoneOnState(prev));
+  }, []);
 
   // Ctrl/Cmd+B toggles the sidebar like ChatGPT / VS Code
   useEffect(() => {
@@ -1818,6 +1832,33 @@ export default function App() {
           </button>
         </div>
       </Modal>
+
+      {!outstandTourDismissed &&
+        shouldAutoShowOutstandTour(state, {
+          skippedSetup: false,
+          isRecalibrating,
+          isAutostart,
+        }) && (
+          <ViewErrorBoundary resetKey="outstand-tour">
+            <Suspense fallback={null}>
+              <OutstandTour
+                active
+                activeTab={route.tab}
+                sidebarOpen={sidebarOpen}
+                suspended={
+                  assistantOpen ||
+                  authModalOpen ||
+                  auth.passwordRecovery ||
+                  eloLedgerOpen ||
+                  deepCalOpen ||
+                  cloud.guestConflict !== null
+                }
+                onComplete={handleFinishOutstandTour}
+                onSkip={handleFinishOutstandTour}
+              />
+            </Suspense>
+          </ViewErrorBoundary>
+        )}
 
       {assistantOpen && (
         <ViewErrorBoundary resetKey="ai-coach">
