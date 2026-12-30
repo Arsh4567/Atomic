@@ -1,10 +1,21 @@
 import {
   addAssignedHabit,
+  formatDateKey,
   MAX_ACTIVE_HABITS,
 } from '../engine/eloEngine';
 import { removeAssignedHabitV3, replaceAssignedHabits, swapAssignedHabitV3 } from '../engine/eloEngineV3';
+import { createQuitPlan, quitPlanName, startQuitPlan } from '../engine/quitEngine';
+import { getQuitTarget, isQuitTargetId } from '../data/quitTargets';
 import { canAccess, GUEST_MAX_ACTIVE_HABITS, type AuthRole } from './permissions';
-import type { Habit, HabitPillar, HabitTimeWindow, UserState } from '../types';
+import type {
+  AiRoadmapPreview,
+  Habit,
+  HabitPillar,
+  HabitTimeWindow,
+  QuitPlan,
+  QuitTargetId,
+  UserState,
+} from '../types';
 
 export type AiHabitActionType =
   | 'add'
@@ -12,7 +23,8 @@ export type AiHabitActionType =
   | 'edit'
   | 'swap'
   | 'delete'
-  | 'view';
+  | 'view'
+  | 'generate_roadmap';
 
 export interface AiHabitAction {
   type: AiHabitActionType;
@@ -24,17 +36,28 @@ export interface AiHabitAction {
   actionSpec?: string;
   timeWindow?: HabitTimeWindow;
   pillar?: HabitPillar;
+  // generate_roadmap fields (executed by Comeback)
+  targetId?: string;
+  customName?: string;
+  rule?: string;
+  why?: string;
+  triggers?: string[];
+  swap?: string;
+  minutesPerDay?: number;
+  moneyPerDay?: number;
+  currency?: string;
 }
 
 export interface AppliedHabitActionBadge {
-  kind: 'added' | 'edited' | 'deleted' | 'swapped' | 'viewed' | 'skipped';
+  kind: 'added' | 'edited' | 'deleted' | 'swapped' | 'viewed' | 'roadmap' | 'skipped';
   label: string;
 }
 
-/** What the plan looked like before and after the AI's change. */
+/** What the plan looked like before and after the AI's change (habits + optional quit roadmap). */
 export interface HabitUndoSnapshot {
-  before: { assignedHabitIds: string[]; catalog: Habit[] };
-  after: { assignedHabitIds: string[]; catalog: Habit[] };
+  before: { assignedHabitIds: string[]; catalog: Habit[]; quitPlans?: QuitPlan[] };
+  after: { assignedHabitIds: string[]; catalog: Habit[]; quitPlans?: QuitPlan[] };
+  roadmapChanged?: boolean;
 }
 
 export interface ApplyHabitActionsResult {
@@ -42,8 +65,24 @@ export interface ApplyHabitActionsResult {
   badges: AppliedHabitActionBadge[];
   skippedReasons: string[];
   mutated: boolean;
+  roadmapPreview: AiRoadmapPreview | null;
   undoSnapshot: HabitUndoSnapshot | null;
 }
+
+/** Registry describing Comeback's current and future extensible app actions. */
+export const AI_ACTION_CAPABILITIES: Array<{
+  type: AiHabitActionType;
+  label: string;
+  status: 'active';
+}> = [
+  { type: 'generate_roadmap', label: 'Generate 90-day quit roadmaps', status: 'active' },
+  { type: 'add', label: 'Create custom daily habits', status: 'active' },
+  { type: 'add_from_library', label: 'Add habits from the library', status: 'active' },
+  { type: 'edit', label: 'Edit habit details & timers', status: 'active' },
+  { type: 'swap', label: 'Swap habits for better fits', status: 'active' },
+  { type: 'delete', label: 'Remove habits safely (min 3)', status: 'active' },
+  { type: 'view', label: 'Inspect active habit plan', status: 'active' },
+];
 
 const VALID_PILLARS: readonly HabitPillar[] = [
   'Body & Energy',
@@ -56,7 +95,7 @@ const VALID_PILLARS: readonly HabitPillar[] = [
 const VALID_WINDOWS: readonly HabitTimeWindow[] = ['morning', 'evening', 'anytime'];
 
 const LIBRARY_HINT_RE =
-  /\b(add|new|create|library|browse|suggest|recommend|swap|replace|switch|change|more|habit|study|read|sleep|walk|run|gym|pushup|squat|focus|phone|reel|scroll|screen|water|meditat|breath|journal|plan|desk|clean|morning|night|evening)\b/i;
+  /\b(add|new|create|library|browse|suggest|recommend|swap|replace|switch|change|more|habit|study|read|sleep|walk|run|gym|pushup|squat|focus|phone|reel|scroll|screen|water|meditat|breath|journal|plan|desk|clean|morning|night|evening|roadmap|quit)\b/i;
 
 function normalizePillar(raw?: string): HabitPillar {
   if (raw && VALID_PILLARS.includes(raw as HabitPillar)) return raw as HabitPillar;
@@ -116,6 +155,23 @@ function findMatchingHabit(
   return bestScore > 0 ? best : undefined;
 }
 
+function buildRoadmapPreview(plan: QuitPlan): AiRoadmapPreview {
+  const target = getQuitTarget(plan.targetId);
+  return {
+    planId: plan.id,
+    targetId: plan.targetId,
+    title: quitPlanName(plan),
+    rule: plan.rule,
+    why: plan.why,
+    triggers: plan.triggers,
+    swap: plan.swap,
+    minutesPerDay: plan.minutesPerDay,
+    moneyPerDay: plan.moneyPerDay,
+    currency: plan.currency,
+    ...(target.care ? { careNote: target.care } : {}),
+  };
+}
+
 /**
  * Picks up to `max` unassigned library habits relevant to the user's prompt.
  * Returns an empty array for unrelated chat so zero extra tokens are wasted.
@@ -173,8 +229,8 @@ export function buildCompactAssignedHabits(state: UserState) {
 }
 
 /**
- * Undo the AI's change to the plan, and nothing else. Habits completed, Elo earned and edits made
- * since then stay. If a habit the AI added was already completed today, that completion is reversed.
+ * Undo the AI's change to the plan (habits and/or generated roadmap), and nothing else.
+ * Habits completed, Elo earned and edits made since then stay.
  */
 export function restoreHabitUndoSnapshot(state: UserState, snapshot: HabitUndoSnapshot): UserState {
   const { before, after } = snapshot;
@@ -196,13 +252,17 @@ export function restoreHabitUndoSnapshot(state: UserState, snapshot: HabitUndoSn
   for (const id of removed) {
     if (!ids.includes(id)) ids.splice(Math.min(before.assignedHabitIds.indexOf(id), ids.length), 0, id);
   }
-  // Undo completions against the catalog that still holds the AI's habits
   const planned = replaceAssignedHabits(state, ids);
-  return { ...planned, catalog };
+  const next: UserState = { ...planned, catalog };
+
+  if (snapshot.roadmapChanged) {
+    next.quitPlans = before.quitPlans ? [...before.quitPlans] : [];
+  }
+  return next;
 }
 
 /**
- * Safely applies validated AI habit actions to UserState.
+ * Safely applies validated AI actions (habit changes & Comeback quit roadmap generation) to UserState.
  * Respects role caps (6 max for members, 3 max for guests) and min-3 Elo safety floor.
  */
 export function applyHabitActions(
@@ -218,14 +278,62 @@ export function applyHabitActions(
   const badges: AppliedHabitActionBadge[] = [];
   const skippedReasons: string[] = [];
   let mutated = false;
+  let roadmapChanged = false;
+  let roadmapPreview: AiRoadmapPreview | null = null;
 
-  for (const action of rawActions.slice(0, 4)) {
+  for (const action of rawActions.slice(0, 6)) {
     if (!action || typeof action !== 'object') continue;
 
     if (action.type === 'view') {
       badges.push({
         kind: 'viewed',
         label: `Showing ${current.assignedHabitIds.length} habits`,
+      });
+      continue;
+    }
+
+    if (action.type === 'generate_roadmap') {
+      const targetId: QuitTargetId = isQuitTargetId(action.targetId) ? action.targetId : 'custom';
+      const target = getQuitTarget(targetId);
+      const customName =
+        targetId === 'custom'
+          ? (action.customName || action.name || 'My habit').trim().slice(0, 40)
+          : undefined;
+      const triggers =
+        Array.isArray(action.triggers) && action.triggers.length > 0
+          ? action.triggers
+              .map((t) => (typeof t === 'string' ? t.trim().slice(0, 40) : ''))
+              .filter(Boolean)
+              .slice(0, 6)
+          : target.triggers.slice(0, 4);
+      const newPlan = createQuitPlan({
+        targetId,
+        customName,
+        startDate: current.today.date || formatDateKey(),
+        rule: (action.rule ?? '').trim().slice(0, 200) || target.rule,
+        why: (action.why ?? '').trim().slice(0, 280) || 'Take back my focus, energy, and time one clean day at a time.',
+        triggers,
+        swap: (action.swap ?? '').trim().slice(0, 80) || target.swaps[0] || 'Take a 5-minute walk',
+        minutesPerDay:
+          typeof action.minutesPerDay === 'number' && Number.isFinite(action.minutesPerDay)
+            ? action.minutesPerDay
+            : target.minutes,
+        moneyPerDay:
+          typeof action.moneyPerDay === 'number' && Number.isFinite(action.moneyPerDay)
+            ? action.moneyPerDay
+            : target.money,
+        currency: (action.currency ?? '$').trim().slice(0, 4) || '$',
+      });
+      current = {
+        ...current,
+        quitPlans: startQuitPlan(current.quitPlans, newPlan),
+      };
+      mutated = true;
+      roadmapChanged = true;
+      roadmapPreview = buildRoadmapPreview(newPlan);
+      badges.push({
+        kind: 'roadmap',
+        label: `Roadmap created: ${roadmapPreview.title}`,
       });
       continue;
     }
@@ -404,10 +512,20 @@ export function applyHabitActions(
     badges,
     skippedReasons,
     mutated,
+    roadmapPreview,
     undoSnapshot: mutated
       ? {
-          before: { assignedHabitIds: state.assignedHabitIds, catalog: state.catalog },
-          after: { assignedHabitIds: current.assignedHabitIds, catalog: current.catalog },
+          before: {
+            assignedHabitIds: state.assignedHabitIds,
+            catalog: state.catalog,
+            ...(roadmapChanged ? { quitPlans: state.quitPlans } : {}),
+          },
+          after: {
+            assignedHabitIds: current.assignedHabitIds,
+            catalog: current.catalog,
+            ...(roadmapChanged ? { quitPlans: current.quitPlans } : {}),
+          },
+          roadmapChanged,
         }
       : null,
   };

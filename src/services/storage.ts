@@ -1072,6 +1072,7 @@ export function clearUserState(): void {
     storage.removeItem('elohabit.urgeReminder.v2');
     storage.removeItem('elohabit.haptics.v1');
     storage.removeItem('elohabit_ai_chat_v1');
+    storage.removeItem('elohabit_ai_threads_v2');
     storage.removeItem('elohabit_crucible_v1');
   } catch {
     // Ignore

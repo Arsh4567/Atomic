@@ -123,3 +123,40 @@ test('Undo takes back only what the AI changed', () => {
   assert.equal(undone.elo, later.elo);
   assert.ok(!undone.catalog.some((h) => h.name === 'Read 15 pages'));
 });
+
+test('Comeback generate_roadmap creates a QuitPlan with care notes and supports Undo', () => {
+  const state = makeState(4);
+  const res = applyHabitActions(
+    state,
+    [
+      {
+        type: 'generate_roadmap',
+        targetId: 'alcohol',
+        rule: 'Zero alcohol today.',
+        why: 'Clearer mornings and energy.',
+        triggers: ['Friday nights', 'Stress'],
+        swap: 'Sparkling water with lime',
+        minutesPerDay: 90,
+        moneyPerDay: 12,
+        currency: '$',
+      },
+      { type: 'add', name: 'Evening walk', minutes: 10, timeWindow: 'evening' },
+    ],
+    'member'
+  );
+
+  assert.equal(res.mutated, true);
+  assert.equal(res.nextState.quitPlans?.length, 1);
+  assert.equal(res.nextState.quitPlans?.[0].targetId, 'alcohol');
+  assert.equal(res.nextState.quitPlans?.[0].rule, 'Zero alcohol today.');
+  assert.ok(res.roadmapPreview);
+  assert.equal(res.roadmapPreview?.careNote?.level, 'doctor');
+  assert.ok(res.badges.some((b) => b.kind === 'roadmap'));
+  assert.ok(res.badges.some((b) => b.kind === 'added'));
+  assert.equal(res.undoSnapshot?.roadmapChanged, true);
+
+  const undone = restoreHabitUndoSnapshot(res.nextState, res.undoSnapshot!);
+  assert.equal(undone.quitPlans?.length ?? 0, 0);
+  assert.equal(undone.assignedHabitIds.length, 4);
+});
+

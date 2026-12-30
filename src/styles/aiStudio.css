@@ -1,0 +1,222 @@
+/* ============================================================================
+   EloHabit AI Studio — Gemini & ChatGPT-inspired full-workspace chat UI
+   Uses EloHabit's native light/dark CSS tokens so both themes stay seamless.
+   Two distinct model accents:
+     - Flamingo (coral-rose): fast talks & planning, low token cost
+     - Comeback (violet-indigo): deep actions & roadmaps, higher token cost
+   ============================================================================ */
+
+.ai-studio-shell {
+  --ai-flamingo: #e11d48;
+  --ai-flamingo-soft: rgba(244, 63, 94, 0.11);
+  --ai-flamingo-border: rgba(244, 63, 94, 0.28);
+  --ai-flamingo-glow: rgba(244, 63, 94, 0.18);
+
+  --ai-comeback: #6d28d9;
+  --ai-comeback-soft: rgba(124, 58, 237, 0.11);
+  --ai-comeback-border: rgba(124, 58, 237, 0.30);
+  --ai-comeback-glow: rgba(124, 58, 237, 0.20);
+
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+html[data-theme='dusk'] .ai-studio-shell,
+html[data-theme='monk'] .ai-studio-shell {
+  --ai-flamingo: #fb7185;
+  --ai-flamingo-soft: rgba(251, 113, 133, 0.13);
+  --ai-flamingo-border: rgba(251, 113, 133, 0.30);
+  --ai-flamingo-glow: rgba(244, 63, 94, 0.24);
+
+  --ai-comeback: #a78bfa;
+  --ai-comeback-soft: rgba(167, 139, 250, 0.14);
+  --ai-comeback-border: rgba(167, 139, 250, 0.32);
+  --ai-comeback-glow: rgba(139, 92, 246, 0.26);
+}
+
+.ai-studio-shell[data-model='flamingo'] {
+  --ai-accent: var(--ai-flamingo);
+  --ai-accent-soft: var(--ai-flamingo-soft);
+  --ai-accent-border: var(--ai-flamingo-border);
+  --ai-accent-glow: var(--ai-flamingo-glow);
+}
+
+.ai-studio-shell[data-model='comeback'] {
+  --ai-accent: var(--ai-comeback);
+  --ai-accent-soft: var(--ai-comeback-soft);
+  --ai-accent-border: var(--ai-comeback-border);
+  --ai-accent-glow: var(--ai-comeback-glow);
+}
+
+/* Subtle Gemini-style radial aura behind empty hero */
+.ai-studio-aura {
+  background: radial-gradient(
+    ellipse 62% 48% at 50% 18%,
+    var(--ai-accent-glow) 0%,
+    transparent 72%
+  );
+  transition: background 320ms ease;
+}
+
+/* Left collapsible conversation sidebar (ChatGPT style) */
+.ai-studio-sidebar {
+  background: var(--inset-well);
+  border-right: 1px solid var(--border);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
+}
+
+@media (max-width: 1023px) {
+  .ai-studio-sidebar {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    z-index: 30;
+    width: min(292px, 84vw);
+    box-shadow: var(--shadow-modal);
+    transform: translateX(-100%);
+  }
+  .ai-studio-sidebar[data-open='true'] {
+    transform: translateX(0);
+  }
+}
+
+@media (min-width: 1024px) {
+  .ai-studio-sidebar {
+    width: 268px;
+    flex-shrink: 0;
+  }
+  .ai-studio-sidebar[data-open='false'] {
+    display: none;
+  }
+}
+
+/* Model emblem tiles */
+.ai-model-tile-flamingo {
+  background: linear-gradient(135deg, #fb7185 0%, #f43f5e 55%, #f97316 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 14px -4px rgba(244, 63, 94, 0.55);
+}
+
+.ai-model-tile-comeback {
+  background: linear-gradient(135deg, #8b5cf6 0%, #6366f1 55%, #0ea5e9 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 14px -4px rgba(99, 102, 241, 0.55);
+}
+
+.ai-hero-title-flamingo {
+  background: linear-gradient(120deg, var(--ink) 15%, #e11d48 70%, #f97316 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.ai-hero-title-comeback {
+  background: linear-gradient(120deg, var(--ink) 15%, #7c3aed 65%, #2563eb 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+html[data-theme='dusk'] .ai-hero-title-flamingo,
+html[data-theme='monk'] .ai-hero-title-flamingo {
+  background: linear-gradient(120deg, #fff1f2 15%, #fb7185 65%, #fdba74 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+html[data-theme='dusk'] .ai-hero-title-comeback,
+html[data-theme='monk'] .ai-hero-title-comeback {
+  background: linear-gradient(120deg, #f5f3ff 15%, #a78bfa 62%, #60a5fa 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Floating Gemini/ChatGPT bottom composer */
+.ai-composer-box {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 6px 26px -10px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.06);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+html[data-theme='dusk'] .ai-composer-box,
+html[data-theme='monk'] .ai-composer-box {
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.65), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+}
+
+.ai-composer-box:focus-within {
+  border-color: var(--ai-accent-border);
+  box-shadow: 0 0 0 3px var(--ai-accent-soft), 0 10px 30px -12px rgba(15, 23, 42, 0.18);
+}
+
+/* Auto-growing textarea using modern CSS field-sizing with graceful fallback */
+.ai-composer-textarea {
+  field-sizing: content;
+  width: 100%;
+  height: auto;
+  min-block-size: 1.5lh;
+  max-block-size: 8lh;
+  resize: none;
+  background: transparent;
+  border: 0;
+  outline: none;
+  color: var(--ink);
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+
+.ai-composer-textarea::placeholder {
+  color: var(--ink-muted);
+}
+
+/* Shimmering thinking indicator */
+@media (prefers-reduced-motion: no-preference) {
+  .ai-thinking-shimmer {
+    background: linear-gradient(90deg, var(--ink-muted) 0%, var(--ai-accent) 45%, var(--ink-muted) 90%);
+    background-size: 220% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: ai-shimmer-sweep 1.8s linear infinite;
+  }
+
+  .ai-dot-pulse span {
+    animation: ai-dot-bounce 1.2s ease-in-out infinite;
+  }
+  .ai-dot-pulse span:nth-child(2) {
+    animation-delay: 0.18s;
+  }
+  .ai-dot-pulse span:nth-child(3) {
+    animation-delay: 0.36s;
+  }
+}
+
+@keyframes ai-shimmer-sweep {
+  from { background-position: 120% 0; }
+  to { background-position: -100% 0; }
+}
+
+@keyframes ai-dot-bounce {
+  0%, 80%, 100% { transform: scale(0.75); opacity: 0.45; }
+  40% { transform: scale(1.1); opacity: 1; }
+}
+
+/* Dropdown panel animation */
+@media (prefers-reduced-motion: no-preference) {
+  .ai-popover-in {
+    animation: ai-pop-enter 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@keyframes ai-pop-enter {
+  from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Scrollbar polish inside AI workspace */
+.ai-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}

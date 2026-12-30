@@ -955,13 +955,388 @@ $$;
 revoke all on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
 
--- 21. Daily AI allowance per account, shared by every server instance
+-- 21. Daily AI allowance & tamper-proof fair-share token pool across 100 daily users
+create table if not exists private.ai_config (
+  id smallint primary key check (id = 1),
+  pool_limit_tokens integer not null default 2500000 check (pool_limit_tokens >= 10000),
+  target_users integer not null default 100 check (target_users >= 1),
+  flamingo_daily_limit integer not null default 25 check (flamingo_daily_limit >= 1),
+  comeback_daily_limit integer not null default 5 check (comeback_daily_limit >= 1),
+  flamingo_reserve_tokens integer not null default 900 check (flamingo_reserve_tokens >= 100),
+  comeback_reserve_tokens integer not null default 3800 check (comeback_reserve_tokens >= 500),
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+insert into private.ai_config (id) values (1)
+on conflict (id) do nothing;
+
 create table if not exists private.ai_usage (
   user_id uuid not null references auth.users (id) on delete cascade,
   day date not null,
   calls integer not null default 0,
   primary key (user_id, day)
 );
+alter table private.ai_usage add column if not exists tokens_used integer not null default 0;
+alter table private.ai_usage add column if not exists flamingo_calls integer not null default 0;
+alter table private.ai_usage add column if not exists comeback_calls integer not null default 0;
+alter table private.ai_usage add column if not exists updated_at timestamptz not null default timezone('utc', now());
+
+create index if not exists idx_ai_usage_day on private.ai_usage (day);
+
+create table if not exists private.ai_daily_pool (
+  day date primary key,
+  tokens_used integer not null default 0,
+  requests integer not null default 0,
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+create table if not exists private.ai_reservations (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  day date not null,
+  model text not null check (model in ('flamingo', 'comeback')),
+  reserved_tokens integer not null check (reserved_tokens > 0),
+  settled boolean not null default false,
+  created_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists idx_ai_reservations_user_day on private.ai_reservations (user_id, day) where settled = false;
+create index if not exists idx_ai_reservations_day on private.ai_reservations (day);
+
+revoke all on table private.ai_config, private.ai_usage, private.ai_daily_pool, private.ai_reservations from public, anon, authenticated;
+alter table private.ai_config enable row level security;
+alter table private.ai_usage enable row level security;
+alter table private.ai_daily_pool enable row level security;
+alter table private.ai_reservations enable row level security;
+
+create or replace function private.build_ai_quota_snapshot(
+  p_user_id uuid,
+  p_day date
+)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_cfg private.ai_config%rowtype;
+  v_pool_used integer := 0;
+  v_active_users integer := 0;
+  v_user_tokens integer := 0;
+  v_user_calls integer := 0;
+  v_flamingo_calls integer := 0;
+  v_comeback_calls integer := 0;
+  v_base_share integer;
+  v_pool_remaining integer;
+  v_effective_limit integer;
+  v_total_calls integer;
+  v_reset_at timestamptz;
+begin
+  select * into v_cfg from private.ai_config where id = 1;
+  if not found then
+    v_cfg.pool_limit_tokens := 2500000;
+    v_cfg.target_users := 100;
+    v_cfg.flamingo_daily_limit := 25;
+    v_cfg.comeback_daily_limit := 5;
+  end if;
+
+  v_total_calls := v_cfg.flamingo_daily_limit + v_cfg.comeback_daily_limit;
+
+  select coalesce(tokens_used, 0) into v_pool_used
+  from private.ai_daily_pool where day = p_day;
+  v_pool_used := coalesce(v_pool_used, 0);
+
+  select count(*)::integer into v_active_users
+  from private.ai_usage where day = p_day;
+  v_active_users := coalesce(v_active_users, 0);
+
+  select
+    coalesce(u.tokens_used, 0),
+    coalesce(u.calls, 0),
+    coalesce(u.flamingo_calls, 0),
+    coalesce(u.comeback_calls, 0)
+  into v_user_tokens, v_user_calls, v_flamingo_calls, v_comeback_calls
+  from private.ai_usage u
+  where u.user_id = p_user_id and u.day = p_day;
+
+  v_user_tokens := coalesce(v_user_tokens, 0);
+  v_user_calls := coalesce(v_user_calls, 0);
+  v_flamingo_calls := coalesce(v_flamingo_calls, 0);
+  v_comeback_calls := coalesce(v_comeback_calls, 0);
+
+  v_base_share := greatest(1000, floor(v_cfg.pool_limit_tokens::numeric / v_cfg.target_users)::integer);
+  v_pool_remaining := greatest(0, v_cfg.pool_limit_tokens - v_pool_used);
+
+  if v_pool_remaining <= 0 then
+    v_effective_limit := v_user_tokens;
+  elsif v_active_users > v_cfg.target_users then
+    v_effective_limit := least(
+      v_base_share,
+      v_user_tokens + greatest(0, floor(v_pool_remaining::numeric / greatest(1, v_active_users))::integer)
+    );
+  else
+    v_effective_limit := least(v_base_share, v_user_tokens + v_pool_remaining);
+  end if;
+
+  v_reset_at := ((p_day + 1)::timestamp at time zone 'UTC');
+
+  return jsonb_build_object(
+    'day', to_char(p_day, 'YYYY-MM-DD'),
+    'resetAt', to_char(v_reset_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+    'targetUsers', v_cfg.target_users,
+    'poolLimitTokens', v_cfg.pool_limit_tokens,
+    'poolUsedTokens', v_pool_used,
+    'poolRemainingTokens', v_pool_remaining,
+    'activeUsersToday', v_active_users,
+    'userDailyLimitTokens', v_base_share,
+    'userEffectiveLimitTokens', v_effective_limit,
+    'userUsedTokens', v_user_tokens,
+    'userRemainingTokens', greatest(0, v_effective_limit - v_user_tokens),
+    'userCalls', v_user_calls,
+    'totalDailyCallLimit', v_total_calls,
+    'flamingoCalls', v_flamingo_calls,
+    'flamingoDailyLimit', v_cfg.flamingo_daily_limit,
+    'flamingoRemaining', greatest(0, v_cfg.flamingo_daily_limit - v_flamingo_calls),
+    'comebackCalls', v_comeback_calls,
+    'comebackDailyLimit', v_cfg.comeback_daily_limit,
+    'comebackRemaining', greatest(0, v_cfg.comeback_daily_limit - v_comeback_calls),
+    'poolExhausted', v_pool_remaining <= 0
+  );
+end;
+$$;
+revoke all on function private.build_ai_quota_snapshot(uuid, date) from public, anon, authenticated;
+
+create or replace function public.get_ai_quota_status()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := (select auth.uid());
+  today date := (timezone('utc', now()))::date;
+begin
+  if uid is null then
+    raise exception 'Not signed in' using errcode = '28000';
+  end if;
+  return private.build_ai_quota_snapshot(uid, today);
+end;
+$$;
+revoke all on function public.get_ai_quota_status() from public, anon;
+grant execute on function public.get_ai_quota_status() to authenticated;
+
+create or replace function public.reserve_ai_quota(
+  p_model text default 'flamingo'
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := (select auth.uid());
+  today date := (timezone('utc', now()))::date;
+  v_cfg private.ai_config%rowtype;
+  v_model text := case when lower(coalesce(p_model, 'flamingo')) = 'comeback' then 'comeback' else 'flamingo' end;
+  v_reserve integer;
+  v_total_calls integer;
+  v_pool_used integer;
+  v_active_users integer;
+  v_user private.ai_usage%rowtype;
+  v_base_share integer;
+  v_pool_remaining integer;
+  v_effective_limit integer;
+  v_res_id uuid;
+begin
+  if uid is null then
+    return jsonb_build_object('allowed', false, 'reason', 'unauthenticated');
+  end if;
+
+  select * into v_cfg from private.ai_config where id = 1;
+  if not found then
+    v_cfg.pool_limit_tokens := 2500000;
+    v_cfg.target_users := 100;
+    v_cfg.flamingo_daily_limit := 25;
+    v_cfg.comeback_daily_limit := 5;
+    v_cfg.flamingo_reserve_tokens := 900;
+    v_cfg.comeback_reserve_tokens := 3800;
+  end if;
+
+  v_reserve := case when v_model = 'comeback' then v_cfg.comeback_reserve_tokens else v_cfg.flamingo_reserve_tokens end;
+  v_total_calls := v_cfg.flamingo_daily_limit + v_cfg.comeback_daily_limit;
+
+  insert into private.ai_daily_pool (day, tokens_used, requests)
+  values (today, 0, 0)
+  on conflict (day) do nothing;
+
+  select tokens_used into v_pool_used
+  from private.ai_daily_pool where day = today for update;
+
+  insert into private.ai_usage (user_id, day, calls, tokens_used, flamingo_calls, comeback_calls)
+  values (uid, today, 0, 0, 0, 0)
+  on conflict (user_id, day) do nothing;
+
+  select * into v_user
+  from private.ai_usage where user_id = uid and day = today for update;
+
+  select count(*)::integer into v_active_users
+  from private.ai_usage where day = today;
+
+  v_base_share := greatest(1000, floor(v_cfg.pool_limit_tokens::numeric / v_cfg.target_users)::integer);
+  v_pool_remaining := greatest(0, v_cfg.pool_limit_tokens - v_pool_used);
+
+  if v_pool_remaining < v_reserve then
+    return jsonb_build_object(
+      'allowed', false,
+      'reason', 'pool_exhausted',
+      'reservedTokens', 0,
+      'quota', private.build_ai_quota_snapshot(uid, today)
+    );
+  end if;
+
+  if v_user.calls >= v_total_calls then
+    return jsonb_build_object(
+      'allowed', false,
+      'reason', 'daily_calls',
+      'reservedTokens', 0,
+      'quota', private.build_ai_quota_snapshot(uid, today)
+    );
+  end if;
+
+  if (v_model = 'flamingo' and v_user.flamingo_calls >= v_cfg.flamingo_daily_limit)
+     or (v_model = 'comeback' and v_user.comeback_calls >= v_cfg.comeback_daily_limit) then
+    return jsonb_build_object(
+      'allowed', false,
+      'reason', 'model_cap',
+      'reservedTokens', 0,
+      'quota', private.build_ai_quota_snapshot(uid, today)
+    );
+  end if;
+
+  if v_active_users > v_cfg.target_users then
+    v_effective_limit := least(
+      v_base_share,
+      v_user.tokens_used + greatest(0, floor(v_pool_remaining::numeric / greatest(1, v_active_users))::integer)
+    );
+  else
+    v_effective_limit := least(v_base_share, v_user.tokens_used + v_pool_remaining);
+  end if;
+
+  if (v_effective_limit - v_user.tokens_used) < v_reserve then
+    return jsonb_build_object(
+      'allowed', false,
+      'reason', 'user_tokens',
+      'reservedTokens', 0,
+      'quota', private.build_ai_quota_snapshot(uid, today)
+    );
+  end if;
+
+  update private.ai_usage set
+    calls = calls + 1,
+    tokens_used = tokens_used + v_reserve,
+    flamingo_calls = flamingo_calls + case when v_model = 'flamingo' then 1 else 0 end,
+    comeback_calls = comeback_calls + case when v_model = 'comeback' then 1 else 0 end,
+    updated_at = timezone('utc', now())
+  where user_id = uid and day = today;
+
+  update private.ai_daily_pool set
+    tokens_used = tokens_used + v_reserve,
+    requests = requests + 1,
+    updated_at = timezone('utc', now())
+  where day = today;
+
+  insert into private.ai_reservations (user_id, day, model, reserved_tokens)
+  values (uid, today, v_model, v_reserve)
+  returning id into v_res_id;
+
+  delete from private.ai_reservations
+  where user_id = uid and day < (today - 2);
+
+  return jsonb_build_object(
+    'allowed', true,
+    'reservationId', v_res_id,
+    'reservedTokens', v_reserve,
+    'quota', private.build_ai_quota_snapshot(uid, today)
+  );
+end;
+$$;
+revoke all on function public.reserve_ai_quota(text) from public, anon;
+grant execute on function public.reserve_ai_quota(text) to authenticated;
+
+create or replace function public.settle_ai_quota(
+  p_reservation_id uuid,
+  p_actual_tokens integer default 0,
+  p_failed boolean default false
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := (select auth.uid());
+  today date := (timezone('utc', now()))::date;
+  v_res private.ai_reservations%rowtype;
+  v_actual integer := greatest(0, least(30000, coalesce(p_actual_tokens, 0)));
+  v_delta integer;
+begin
+  if uid is null then
+    raise exception 'Not signed in' using errcode = '28000';
+  end if;
+
+  if p_reservation_id is null then
+    return private.build_ai_quota_snapshot(uid, today);
+  end if;
+
+  select * into v_res
+  from private.ai_reservations
+  where id = p_reservation_id and user_id = uid and settled = false
+  for update;
+
+  if not found then
+    return private.build_ai_quota_snapshot(uid, today);
+  end if;
+
+  update private.ai_reservations set settled = true where id = v_res.id;
+
+  perform 1 from private.ai_daily_pool where day = v_res.day for update;
+  perform 1 from private.ai_usage where user_id = uid and day = v_res.day for update;
+
+  if coalesce(p_failed, false) then
+    update private.ai_usage set
+      calls = greatest(0, calls - 1),
+      tokens_used = greatest(0, tokens_used - v_res.reserved_tokens),
+      flamingo_calls = greatest(0, flamingo_calls - case when v_res.model = 'flamingo' then 1 else 0 end),
+      comeback_calls = greatest(0, comeback_calls - case when v_res.model = 'comeback' then 1 else 0 end),
+      updated_at = timezone('utc', now())
+    where user_id = uid and day = v_res.day;
+
+    update private.ai_daily_pool set
+      tokens_used = greatest(0, tokens_used - v_res.reserved_tokens),
+      requests = greatest(0, requests - 1),
+      updated_at = timezone('utc', now())
+    where day = v_res.day;
+  else
+    v_delta := greatest(1, v_actual) - v_res.reserved_tokens;
+    update private.ai_usage set
+      tokens_used = greatest(0, tokens_used + v_delta),
+      updated_at = timezone('utc', now())
+    where user_id = uid and day = v_res.day;
+
+    update private.ai_daily_pool set
+      tokens_used = greatest(0, tokens_used + v_delta),
+      updated_at = timezone('utc', now())
+    where day = v_res.day;
+  end if;
+
+  return private.build_ai_quota_snapshot(uid, today);
+end;
+$$;
+revoke all on function public.settle_ai_quota(uuid, integer, boolean) from public, anon;
+grant execute on function public.settle_ai_quota(uuid, integer, boolean) to authenticated;
+
 create or replace function public.consume_ai_quota()
 returns boolean
 language plpgsql
@@ -970,15 +1345,19 @@ set search_path = ''
 as $$
 declare
   used integer;
+  v_total_cap integer := 30;
 begin
   if (select auth.uid()) is null then
     return false;
   end if;
+  select (flamingo_daily_limit + comeback_daily_limit) into v_total_cap from private.ai_config where id = 1;
+  v_total_cap := coalesce(v_total_cap, 30);
+
   insert into private.ai_usage as u (user_id, day, calls)
   values ((select auth.uid()), (timezone('utc', now()))::date, 1)
-  on conflict (user_id, day) do update set calls = u.calls + 1
+  on conflict (user_id, day) do update set calls = u.calls + 1, updated_at = timezone('utc', now())
   returning u.calls into used;
-  return used <= 80; -- messages per account per day
+  return used <= v_total_cap;
 end;
 $$;
 revoke all on function public.consume_ai_quota() from public, anon;

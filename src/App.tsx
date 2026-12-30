@@ -1881,6 +1881,7 @@ export default function App() {
             setState(nextState);
             if (toastText) triggerRewardToast(toastText);
           }}
+          onOpenTab={handleSelectTab}
           onClose={() => setAssistantOpen(false)}
         />
         </Suspense>

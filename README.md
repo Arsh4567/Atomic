@@ -77,7 +77,12 @@ cp .env.example .env
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `GEMINI_API_KEY` | For AI features | Server-side Gemini API key. Never put it under a `VITE_` name, that would publish it |
-| `GEMINI_MODEL` | Optional | Override default Gemini model (defaults to `gemini-3.5-flash-lite`) |
+| `GEMINI_MODEL_FLAMINGO` | Optional | Override model for **Flamingo** (talks & planning, defaults to `gemini-3.5-flash-lite`) |
+| `GEMINI_MODEL_COMEBACK` | Optional | Override model for **Comeback** (actions & roadmaps, defaults to `gemini-helium`) |
+| `AI_TARGET_USERS` | Optional | Target daily users sharing the pool (defaults to `100`) |
+| `AI_DAILY_POOL_TOKENS` | Optional | Total daily server token pool (defaults to `2500000`, i.e. `25000` per user) |
+| `AI_FLAMINGO_DAILY_LIMIT` | Optional | Daily Flamingo message cap per account (defaults to `25`) |
+| `AI_COMEBACK_DAILY_LIMIT` | Optional | Daily Comeback action run cap per account (defaults to `5`) |
 | `VITE_SUPABASE_URL` | For cloud sync / auth | Your Supabase project URL |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | For cloud sync / auth | Your Supabase publishable/anon key |
 
@@ -96,7 +101,7 @@ Starts the Express + Vite server at `http://localhost:3000`.
 3. **Upgrading from 1.1 to 2.0:** no database change. Quit plans are stored in the existing `profiles.progression_state` column.
 4. **Upgrading an older project:** run the same file again *before* you deploy the new app. It keeps existing data and is safe to repeat.
 
-The AI coach needs a signed-in user and allows 80 messages per account per day. Change the limit in `consume_ai_quota()`. Reports from users land in the `user_reports` table.
+The AI assistant requires a signed-in user and distributes a daily token pool across 100 active users (`2,500,000` pool tokens → `25,000` tokens/user/day, `25` Flamingo chats, `5` Comeback action runs). Production limits live in `private.ai_config` (tamper-proof from browser clients) and one-time settlement IDs live in `private.ai_reservations`. Reports from users land in the `user_reports` table.
 
 ---
 

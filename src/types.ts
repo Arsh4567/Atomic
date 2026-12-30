@@ -587,16 +587,79 @@ export interface LeaderboardEntry {
   isPreview?: boolean;
 }
 
+export type AiModelId = 'flamingo' | 'comeback';
+
+export interface AiUsageInfo {
+  inputTokens: number;
+  outputTokens: number;
+  thoughtTokens: number;
+  cachedTokens?: number;
+  totalTokens: number;
+}
+
+export interface AiQuotaSnapshot {
+  day: string;
+  resetAt: string;
+  targetUsers: number;
+  poolLimitTokens: number;
+  poolUsedTokens: number;
+  poolRemainingTokens: number;
+  activeUsersToday: number;
+  userDailyLimitTokens: number;
+  userEffectiveLimitTokens: number;
+  userUsedTokens: number;
+  userRemainingTokens: number;
+  userCalls: number;
+  totalDailyCallLimit: number;
+  flamingoCalls: number;
+  flamingoDailyLimit: number;
+  flamingoRemaining: number;
+  comebackCalls: number;
+  comebackDailyLimit: number;
+  comebackRemaining: number;
+  poolExhausted: boolean;
+  source: 'supabase' | 'memory' | 'fallback';
+}
+
+export interface AiRoadmapPreview {
+  planId: string;
+  targetId: QuitTargetId;
+  title: string;
+  rule: string;
+  why: string;
+  triggers: string[];
+  swap: string;
+  minutesPerDay: number;
+  moneyPerDay: number;
+  currency: string;
+  careNote?: { level: 'note' | 'doctor'; title: string; text: string };
+}
+
 export interface AssistantMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   createdAt: string; // ISO string
   source?: 'gemini' | 'local';
+  model?: AiModelId;
+  usage?: AiUsageInfo;
+  thinkingSummary?: string;
+  latencyMs?: number;
+  roadmapPreview?: AiRoadmapPreview;
   actions?: Array<{
-    kind: 'added' | 'edited' | 'deleted' | 'swapped' | 'viewed' | 'skipped';
+    kind: 'added' | 'edited' | 'deleted' | 'swapped' | 'viewed' | 'roadmap' | 'skipped';
     label: string;
   }>;
+}
+
+export interface AiChatThread {
+  id: string;
+  title: string;
+  model: AiModelId;
+  messages: AssistantMessage[];
+  interactionIds: Partial<Record<AiModelId, string>>;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export type ProfileEffectId =
