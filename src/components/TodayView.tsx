@@ -379,7 +379,7 @@ export function TodayView({
         </ul>
       )}
 
-      <section aria-label="Today's habits" className="space-y-3">
+      <section aria-label="Today's habits" className="space-y-3" data-tour-page="today-habits">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-[16px] font-semibold text-[var(--ink)]">Habits</h2>
           <button

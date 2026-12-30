@@ -99,7 +99,7 @@ export const UrgeSosView = memo(function UrgeSosView({
               Three minutes, slow breathing, nothing to win. Start as soon as you feel the pull.
             </p>
           </div>
-          <button type="button" onClick={onStartWave} data-testid="start-wave" className="sky-btn w-full sm:w-auto sm:self-start sm:px-10">
+          <button type="button" onClick={onStartWave} data-testid="start-wave" data-tour-page="urge-wave" className="sky-btn w-full sm:w-auto sm:self-start sm:px-10">
             <Waves className="w-5 h-5" aria-hidden="true" />
             Start the wave
           </button>

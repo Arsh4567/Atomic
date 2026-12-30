@@ -570,6 +570,7 @@ export const FocusView = memo(function FocusView({
               <>
                 <button
                   type="button"
+                  data-tour-page="focus-start"
                   disabled={!running && !canStart}
                   onClick={toggleRun}
                   className="flex-1 min-h-[46px] px-6 rounded-full calm-btn-primary text-[14.5px] font-semibold inline-flex items-center justify-center gap-2 active:scale-[0.97] transition-ui disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"

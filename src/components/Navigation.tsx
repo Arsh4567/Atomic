@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { CloudOff, Loader2, PanelLeft, Sparkles, User } from 'lucide-react';
+import { CloudOff, Loader2, PanelLeft, User } from 'lucide-react';
+import outstandWelcome from '../assets/mascot/outstand-welcome.webp';
 import type { AuthRole } from '../services/permissions';
 import type { SyncStatus } from '../types';
 import { BrandMark } from './habitVisuals';
@@ -164,7 +165,12 @@ export const Navigation = memo(function Navigation({
               </button>
             ))}
             <button type="button" data-tour="coach" onClick={onOpenAssistant} className={desktopTab(false)}>
-              <Sparkles className="w-4 h-4" strokeWidth={1.8} aria-hidden="true" />
+              <img
+                src={outstandWelcome}
+                alt=""
+                aria-hidden="true"
+                className="w-[24px] h-[24px] object-contain drop-shadow-[0_2px_6px_rgba(249,115,22,0.45)]"
+              />
               Coach
             </button>
           </nav>

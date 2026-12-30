@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import assistantAiIcon from '../../assets/icons/assistant_ai.webp';
+import outstandWelcome from '../../assets/mascot/outstand-welcome.webp';
 import coinTokenIcon from '../../assets/icons/coin_token.webp';
 import focusOrbIcon from '../../assets/icons/focus_orb.webp';
 import missionsTrophyIcon from '../../assets/icons/missions_trophy.webp';
@@ -29,7 +29,7 @@ const EMOJI_SRC: Record<AppEmojiName, string> = {
   sos: urgeSosIcon,
   voice: voiceMicIcon,
   missions: missionsTrophyIcon,
-  ai: assistantAiIcon,
+  ai: outstandWelcome,
   monk: monkEclipseIcon,
   coin: coinTokenIcon,
   xp: xpGemIcon,

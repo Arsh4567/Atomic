@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Check, Eye, RotateCcw, Send, Sparkles, Undo2, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Eye, RotateCcw, Send, Undo2, Volume2, VolumeX, X } from 'lucide-react';
 import { OUTSTAND_SPRITES } from '../data/outstandSprites';
 import type { OutstandPose } from '../data/outstandTour';
 import { getProgression } from '../engine/missionsEngine';
@@ -13,9 +13,11 @@ import {
   type AiHabitAction,
   type HabitUndoSnapshot,
 } from '../services/aiHabitActions';
+import { outstandAudio } from '../services/outstandAudio';
 import { getAccessToken } from '../lib/supabase';
 import type { AuthRole } from '../services/permissions';
 import type { AssistantMessage, UserState } from '../types';
+import { OutstandParticleCanvas, type ParticleBurstHandle } from './outstand/OutstandParticleCanvas';
 
 interface AiAssistantDrawerProps {
   open: boolean;
@@ -35,17 +37,6 @@ const QUICK_PROMPTS = [
   'Add a 15m reading habit',
   'I feel like scrolling',
   'Check my streak & Elo',
-];
-
-const EMBER_MOTES: Array<{ left: string; bottom: string; dur: string; delay: string; drift: string }> = [
-  { left: '12%', bottom: '18%', dur: '11s', delay: '0s', drift: '18px' },
-  { left: '26%', bottom: '8%', dur: '14s', delay: '2.1s', drift: '-14px' },
-  { left: '44%', bottom: '22%', dur: '12s', delay: '4.4s', drift: '20px' },
-  { left: '62%', bottom: '10%', dur: '15s', delay: '1.2s', drift: '-18px' },
-  { left: '78%', bottom: '26%', dur: '10s', delay: '3.6s', drift: '12px' },
-  { left: '88%', bottom: '14%', dur: '13s', delay: '5.5s', drift: '-16px' },
-  { left: '36%', bottom: '4%', dur: '16s', delay: '6.8s', drift: '14px' },
-  { left: '70%', bottom: '6%', dur: '12.5s', delay: '0.8s', drift: '-12px' },
 ];
 
 interface StoredChat {
@@ -163,24 +154,48 @@ export function AiAssistantDrawer({
   const [loading, setLoading] = useState(false);
   const [keyMissing, setKeyMissing] = useState(false);
   const [undoMap, setUndoMap] = useState<Record<string, HabitUndoSnapshot>>({});
-  // Replies take seconds: always apply actions to the newest state, not the one from when they were sent
   const stateRef = useRef(state);
   stateRef.current = state;
   const [notice, setNotice] = useState<string | null>(null);
   const [mascotPose, setMascotPose] = useState<OutstandPose>('explaining');
+  const [prevPose, setPrevPose] = useState<OutstandPose | null>(null);
   const [mascotHop, setMascotHop] = useState(false);
+  const [muted, setMuted] = useState(() => outstandAudio.isMuted());
   const mascotTimerRef = useRef<number | null>(null);
+  const poseFadeRef = useRef<number | null>(null);
+  const currPoseRef = useRef<OutstandPose>('explaining');
+  const fxRef = useRef<ParticleBurstHandle | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     return () => {
       if (mascotTimerRef.current) window.clearTimeout(mascotTimerRef.current);
+      if (poseFadeRef.current) window.clearTimeout(poseFadeRef.current);
     };
   }, []);
+
+  const activePose: OutstandPose = loading ? 'thinking' : mascotPose;
+
+  useEffect(() => {
+    if (activePose === currPoseRef.current) return;
+    setPrevPose(currPoseRef.current);
+    currPoseRef.current = activePose;
+    if (poseFadeRef.current) window.clearTimeout(poseFadeRef.current);
+    poseFadeRef.current = window.setTimeout(() => setPrevPose(null), 240);
+  }, [activePose]);
 
   const pulseMascot = (pose: OutstandPose, durationMs = 2000) => {
     setMascotPose(pose);
     setMascotHop(true);
+    if (pose === 'celebrating') {
+      outstandAudio.playCelebration();
+      fxRef.current?.burst(62, 56, 'celebrate');
+      fxRef.current?.shockwave(62, 56, 'rgba(254, 243, 199, 0.85)');
+    } else if (pose === 'surprised') {
+      outstandAudio.playPoke();
+      fxRef.current?.burst(62, 56, 'spark');
+    }
     if (mascotTimerRef.current) window.clearTimeout(mascotTimerRef.current);
     mascotTimerRef.current = window.setTimeout(() => {
       setMascotHop(false);
@@ -208,11 +223,11 @@ export function AiAssistantDrawer({
     saveStoredChat({ messages, interactionId });
   }, [messages, interactionId]);
 
-  const panelRef = useRef<HTMLDivElement | null>(null);
   useDialog(open, panelRef, onClose);
 
   useEffect(() => {
     if (open) {
+      outstandAudio.playArrival();
       bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
     }
   }, [messages, open, loading]);
@@ -224,6 +239,7 @@ export function AiAssistantDrawer({
     setInteractionId(null);
     setKeyMissing(false);
     setUndoMap({});
+    pulseMascot('welcome', 1000);
   };
 
   const handleUndo = (messageId: string) => {
@@ -251,6 +267,7 @@ export function AiAssistantDrawer({
   const sendMessage = async (textRaw: string) => {
     const text = textRaw.trim();
     if (!text || loading) return;
+    outstandAudio.unlock();
     const userMsg: AssistantMessage = {
       id: `u_${Date.now()}`,
       role: 'user',
@@ -281,6 +298,7 @@ export function AiAssistantDrawer({
           source: 'local',
         },
       ]);
+      outstandAudio.playStepAdvance();
       pulseMascot('explaining', 1500);
       setLoading(false);
       return;
@@ -324,9 +342,7 @@ export function AiAssistantDrawer({
         };
         if (data.reply) {
           setKeyMissing(false);
-          if (data.interactionId) {
-            setInteractionId(data.interactionId);
-          }
+          if (data.interactionId) setInteractionId(data.interactionId);
 
           let finalContent = data.reply;
           let badges: AssistantMessage['actions'];
@@ -334,9 +350,7 @@ export function AiAssistantDrawer({
 
           if (Array.isArray(data.actions) && data.actions.length > 0) {
             const result = applyHabitActions(stateRef.current, data.actions, role);
-            if (result.badges.length > 0) {
-              badges = result.badges;
-            }
+            if (result.badges.length > 0) badges = result.badges;
             if (data.actions.some((a) => a?.type === 'view')) {
               const map = new Map(result.nextState.catalog.map((h) => [h.id, h]));
               const listLines = result.nextState.assignedHabitIds
@@ -349,13 +363,10 @@ export function AiAssistantDrawer({
                   );
                   return `• ${isDone ? '✅' : '▫️'} ${h.name} (${h.timeNeeded})`;
                 });
-              if (listLines.length > 0) {
-                finalContent = `${finalContent}\n${listLines.join('\n')}`;
-              }
+              if (listLines.length > 0) finalContent = `${finalContent}\n${listLines.join('\n')}`;
             }
             if (result.skippedReasons.length > 0) {
-              const notes = result.skippedReasons.map((r) => `• ${r}`).join('\n');
-              finalContent = `${finalContent}\n${notes}`;
+              finalContent = `${finalContent}\n${result.skippedReasons.map((r) => `• ${r}`).join('\n')}`;
             }
             if (result.mutated && onUpdateUserState) {
               const firstLabel = result.badges.find(
@@ -367,8 +378,12 @@ export function AiAssistantDrawer({
                 setUndoMap((prev) => ({ ...prev, [msgId]: result.undoSnapshot! }));
               }
             } else {
+              outstandAudio.playStepAdvance();
               pulseMascot('explaining', 1600);
             }
+          } else {
+            outstandAudio.playStepAdvance();
+            pulseMascot('explaining', 1400);
           }
 
           setMessages((prev) => [
@@ -408,11 +423,21 @@ export function AiAssistantDrawer({
         source: 'local',
       },
     ]);
+    outstandAudio.playStepAdvance();
     pulseMascot('explaining', 1500);
     setLoading(false);
   };
 
-  const activePose: OutstandPose = loading ? 'thinking' : mascotPose;
+  // Zero-re-render pointer parallax by writing CSS custom properties directly on the panel
+  const handleRoomPointer = (e: React.PointerEvent<HTMLElement>) => {
+    const el = panelRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const nx = ((e.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 28;
+    const ny = ((e.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 22;
+    el.style.setProperty('--px', `${nx.toFixed(1)}px`);
+    el.style.setProperty('--py', `${ny.toFixed(1)}px`);
+  };
 
   return (
     <div
@@ -422,70 +447,73 @@ export function AiAssistantDrawer({
       aria-label="Outstand AI Coach"
     >
       <div
-        className="absolute inset-0 bg-[rgba(12,5,2,0.58)] backdrop-blur-xs"
+        className="absolute inset-0 bg-[rgba(10,4,1,0.62)] backdrop-blur-xs"
         onClick={onClose}
         aria-hidden="true"
       />
       <aside
         ref={panelRef}
         tabIndex={-1}
+        onPointerMove={handleRoomPointer}
         className="outline-none relative z-10 w-full max-w-md h-full outstand-ai-drawer flex flex-col animate-subpage-in"
       >
-        {/* Dynamic Glowing Ember Background (scoped strictly to AI Assistant room) */}
+        {/* 4-Plane Dynamic Depth Ember Room (scoped strictly to AI Coach) */}
         <div className="outstand-ai-bg" aria-hidden="true">
+          <div className="outstand-ai-rays" />
           <div className="outstand-ai-orb outstand-ai-orb-1" />
           <div className="outstand-ai-orb outstand-ai-orb-2" />
           <div className="outstand-ai-orb outstand-ai-orb-3" />
-          <div className="outstand-ai-grid" />
-          {EMBER_MOTES.map((m, idx) => (
-            <span
-              key={idx}
-              className="outstand-ai-mote"
-              style={
-                {
-                  left: m.left,
-                  bottom: m.bottom,
-                  '--mote-dur': m.dur,
-                  '--mote-delay': m.delay,
-                  '--mote-drift': m.drift,
-                } as CSSProperties
-              }
-            />
-          ))}
+          <div className="outstand-ai-horizon" />
+          <div className="outstand-ai-floor-wrap">
+            <div className="outstand-ai-floor-grid" />
+          </div>
+          <OutstandParticleCanvas ref={fxRef} mode="ember-room" className="absolute inset-0 w-full h-full" />
         </div>
 
-        <header className="relative z-10 px-5 py-3.5 border-b border-orange-300/18 bg-[rgba(22,10,4,0.62)] backdrop-blur-md flex items-center justify-between gap-3">
+        <header className="relative z-10 px-5 py-3.5 border-b border-orange-300/20 bg-[rgba(18,8,3,0.58)] backdrop-blur-md flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => pulseMascot('surprised', 1100)}
-              aria-label="Say hi to Outstand"
+              data-speaking={loading ? 'true' : 'false'}
+              aria-label="Tap Outstand"
               title="Tap Outstand!"
-              className="relative w-12 h-12 shrink-0 rounded-2xl border border-orange-300/32 bg-[radial-gradient(circle_at_50%_60%,rgba(251,146,60,0.34),rgba(24,10,4,0.85))] shadow-[0_0_22px_-6px_rgba(249,115,22,0.72)] flex items-end justify-center overflow-visible cursor-pointer transition-transform active:scale-95"
+              className="relative w-14 h-14 shrink-0 rounded-2xl border border-orange-300/38 bg-[radial-gradient(circle_at_50%_62%,rgba(251,146,60,0.42),rgba(20,8,3,0.88))] shadow-[0_0_28px_-6px_rgba(249,115,22,0.82)] flex items-end justify-center overflow-visible cursor-pointer transition-transform active:scale-95"
             >
+              <span className="outstand-voice-ring outstand-voice-ring-1" aria-hidden="true" />
               <div
-                className="outstand-sprite-shell w-12 h-12 flex items-end justify-center"
-                data-state={mascotHop ? 'hop' : loading ? 'idle' : 'idle'}
+                className="outstand-sprite-shell w-14 h-14"
+                data-state={mascotHop ? 'hop' : loading ? 'speaking' : 'idle'}
               >
+                {prevPose && (
+                  <img
+                    src={OUTSTAND_SPRITES[prevPose]}
+                    alt=""
+                    aria-hidden="true"
+                    draggable={false}
+                    className="outstand-sprite-img outstand-sprite-prev"
+                  />
+                )}
                 <img
                   src={OUTSTAND_SPRITES[activePose]}
                   alt="Outstand"
                   draggable={false}
-                  className="w-12 h-12 object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]"
+                  className="outstand-sprite-img outstand-sprite-curr"
                 />
               </div>
             </button>
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <h2 className="text-[15.5px] font-semibold text-orange-50 leading-tight truncate">
+              <div className="flex items-center gap-2">
+                <h2 className="text-[16px] font-semibold text-orange-50 leading-tight truncate">
                   Outstand Coach
                 </h2>
-                <span
-                  aria-hidden="true"
-                  className="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)]"
-                />
+                <span className="outstand-eq" data-talking={loading ? 'true' : 'false'} aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </span>
               </div>
-              <p className="text-[11.5px] text-orange-200/80 truncate mt-0.5">
+              <p className="text-[11.5px] text-orange-200/82 truncate mt-0.5">
                 {role === 'guest'
                   ? 'Built-in answers · sign in for live AI'
                   : 'Ask anything, or edit your habits by chat'}
@@ -496,10 +524,19 @@ export function AiAssistantDrawer({
           <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
+              onClick={() => setMuted(outstandAudio.toggleMuted())}
+              aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
+              title={muted ? 'Sound off' : 'Sound on'}
+              className="w-8 h-8 rounded-full flex items-center justify-center text-orange-200/80 hover:text-orange-50 hover:bg-orange-400/20 cursor-pointer transition-ui"
+            >
+              {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+            </button>
+            <button
+              type="button"
               onClick={handleResetChat}
               title="Start new conversation"
               aria-label="Start new conversation"
-              className="w-8 h-8 rounded-full flex items-center justify-center text-orange-200/80 hover:text-orange-50 hover:bg-orange-400/18 cursor-pointer transition-ui"
+              className="w-8 h-8 rounded-full flex items-center justify-center text-orange-200/80 hover:text-orange-50 hover:bg-orange-400/20 cursor-pointer transition-ui"
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
@@ -507,7 +544,7 @@ export function AiAssistantDrawer({
               type="button"
               onClick={onClose}
               aria-label="Close Outstand Coach"
-              className="w-9 h-9 rounded-full flex items-center justify-center text-orange-200/80 hover:text-orange-50 hover:bg-orange-400/18 cursor-pointer transition-ui"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-orange-200/80 hover:text-orange-50 hover:bg-orange-400/20 cursor-pointer transition-ui"
             >
               <X className="w-4 h-4" />
             </button>
@@ -517,7 +554,7 @@ export function AiAssistantDrawer({
         {(keyMissing || notice) && (
           <p
             role="status"
-            className="relative z-10 mx-4 mt-3 rounded-xl border border-amber-300/35 bg-[rgba(120,53,15,0.42)] backdrop-blur-md px-3.5 py-2 text-[12px] leading-snug text-amber-50"
+            className="relative z-10 mx-4 mt-3 rounded-xl border border-amber-300/35 bg-[rgba(120,53,15,0.44)] backdrop-blur-md px-3.5 py-2 text-[12px] leading-snug text-amber-50"
           >
             {keyMissing ? 'Live AI replies are off right now. You are getting simple built-in answers.' : notice}
           </p>
@@ -572,8 +609,13 @@ export function AiAssistantDrawer({
               )}
 
               {m.role === 'assistant' && m.source && (
-                <span className="mt-1 px-1 text-[10.5px] text-orange-200/65 inline-flex items-center gap-1">
-                  <Sparkles className="w-2.5 h-2.5 text-amber-400" aria-hidden="true" />
+                <span className="mt-1 px-1 text-[10.5px] text-orange-200/72 inline-flex items-center gap-1.5">
+                  <img
+                    src={OUTSTAND_SPRITES.welcome}
+                    alt=""
+                    aria-hidden="true"
+                    className="w-3.5 h-3.5 object-contain"
+                  />
                   {m.source === 'gemini' ? 'Outstand AI' : 'Built-in reply'}
                 </span>
               )}
@@ -588,14 +630,14 @@ export function AiAssistantDrawer({
           <div ref={bottomRef} />
         </div>
 
-        <div className="relative z-10 px-4 pt-2.5 pb-4 border-t border-orange-300/18 bg-[rgba(18,8,3,0.72)] backdrop-blur-md space-y-2.5">
+        <div className="relative z-10 px-4 pt-2.5 pb-4 border-t border-orange-300/20 bg-[rgba(14,6,2,0.68)] backdrop-blur-md space-y-2.5">
           <div className="flex flex-wrap gap-1.5">
             {QUICK_PROMPTS.map((q) => (
               <button
                 key={q}
                 type="button"
                 onClick={() => void sendMessage(q)}
-                className="px-3 py-1.5 rounded-full border border-orange-300/24 bg-[rgba(48,22,9,0.68)] hover:bg-[rgba(234,88,12,0.28)] hover:border-orange-300/48 text-[11px] text-orange-100/90 hover:text-orange-50 cursor-pointer transition-ui whitespace-nowrap active:scale-[0.96]"
+                className="px-3 py-1.5 rounded-full border border-orange-300/28 bg-[rgba(48,22,9,0.68)] hover:bg-[rgba(234,88,12,0.32)] hover:border-amber-300/55 text-[11px] text-orange-100 hover:text-orange-50 cursor-pointer transition-ui whitespace-nowrap active:scale-[0.96]"
               >
                 {q}
               </button>

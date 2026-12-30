@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Volume2, VolumeX } from 'lucide-react';
 import {
   OUTSTAND_GRUMPY_LINES,
   OUTSTAND_IDLE_NUDGE_LINES,
@@ -12,7 +12,10 @@ import {
 } from '../data/outstandTour';
 import { OUTSTAND_SPRITES } from '../data/outstandSprites';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
+import { outstandAudio } from '../services/outstandAudio';
 import type { AppTab } from './Navigation';
+import { OutstandCloudReveal } from './outstand/OutstandCloudReveal';
+import { OutstandParticleCanvas, type ParticleBurstHandle } from './outstand/OutstandParticleCanvas';
 
 interface OutstandTourProps {
   active: boolean;
@@ -31,21 +34,23 @@ interface TargetBox {
   el: HTMLElement;
 }
 
-interface Spark {
-  id: number;
-  sx: number;
-  sy: number;
-}
-
 type Side = 'left' | 'right';
-type AnimState = 'idle' | 'idle-sad' | 'flying-left' | 'flying-right' | 'hop' | 'grumpy' | 'celebrate';
+type AnimState =
+  | 'idle'
+  | 'speaking'
+  | 'idle-sad'
+  | 'flying-left'
+  | 'flying-right'
+  | 'hop'
+  | 'grumpy'
+  | 'celebrate';
 
-const IDLE_NUDGE_MS = 12_000;
-const IDLE_SAD_MS = 25_000;
-const OFF_PAGE_NUDGE_MS = 1_500;
+const IDLE_NUDGE_MS = 12_500;
+const IDLE_SAD_MS = 26_000;
+const OFF_PAGE_NUDGE_MS = 1_450;
 const FLIGHT_MS = 560;
 const POKE_RESET_MS = 2_400;
-const TYPING_INTERVAL_MS = 22;
+const TYPING_INTERVAL_MS = 24;
 const TYPING_STEP_CHARS = 2;
 
 function isElementVisible(el: HTMLElement): boolean {
@@ -76,20 +81,6 @@ function findVisibleTarget(selectors: string[]): TargetBox | null {
   return null;
 }
 
-function buildSparkBurst(seed: number, count = 8): Spark[] {
-  const out: Spark[] = [];
-  for (let i = 0; i < count; i++) {
-    const angle = (Math.PI * 2 * i) / count + ((seed + i) % 3) * 0.14;
-    const dist = 34 + ((seed * 7 + i * 19) % 24);
-    out.push({
-      id: seed * 100 + i,
-      sx: Math.round(Math.cos(angle) * dist),
-      sy: Math.round(Math.sin(angle) * dist - 14),
-    });
-  }
-  return out;
-}
-
 export function OutstandTour({
   active,
   activeTab,
@@ -99,41 +90,65 @@ export function OutstandTour({
   onSkip,
 }: OutstandTourProps) {
   const reduced = usePrefersReducedMotion();
+  const [cloudDone, setCloudDone] = useState(false);
+  const [tourVisible, setTourVisible] = useState(false);
+  const [muted, setMuted] = useState(() => outstandAudio.isMuted());
+
   const [stepIndex, setStepIndex] = useState(0);
-  const [swooping, setSwooping] = useState(true);
   const [side, setSide] = useState<Side>('left');
   const [animState, setAnimState] = useState<AnimState>('idle');
+  const [gustActive, setGustActive] = useState(false);
   const [overridePose, setOverridePose] = useState<OutstandPose | null>(null);
   const [overrideText, setOverrideText] = useState<string | null>(null);
+  const [prevPose, setPrevPose] = useState<OutstandPose | null>(null);
   const [flightFlip, setFlightFlip] = useState(false);
-  const [sparks, setSparks] = useState<Spark[]>([]);
   const [targetBox, setTargetBox] = useState<TargetBox | null>(null);
   const [typedCount, setTypedCount] = useState(0);
   const [viewport, setViewport] = useState(() => ({
     w: typeof window !== 'undefined' ? window.innerWidth : 1024,
     h: typeof window !== 'undefined' ? window.innerHeight : 768,
   }));
-  const [rigHeight, setRigHeight] = useState(168);
+  const [rigHeight, setRigHeight] = useState(160);
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
 
   const rigRef = useRef<HTMLDivElement | null>(null);
-  const sparkSeqRef = useRef(1);
+  const fxRef = useRef<ParticleBurstHandle | null>(null);
   const sideRef = useRef<Side>('left');
   sideRef.current = side;
+  const currentPoseRef = useRef<OutstandPose>('welcome');
   const pokeTimesRef = useRef<number[]>([]);
   const reactionSeedRef = useRef(0);
   const lastActivityRef = useRef(Date.now());
   const prevTabRef = useRef<AppTab>(activeTab);
+  const wasOffPageRef = useRef<boolean>(false);
+  const offPageNudgedKeyRef = useRef<string | null>(null);
+  const overrideTextRef = useRef<string | null>(null);
+  overrideTextRef.current = overrideText;
+
   const flightTimerRef = useRef<number | null>(null);
   const reactionTimerRef = useRef<number | null>(null);
-  const sparkTimerRef = useRef<number | null>(null);
   const offPageTimerRef = useRef<number | null>(null);
+  const trailIntervalRef = useRef<number | null>(null);
+  const poseFadeTimerRef = useRef<number | null>(null);
 
   const step = OUTSTAND_TOUR_STEPS[stepIndex] ?? OUTSTAND_TOUR_STEPS[0];
   const isFirst = stepIndex === 0;
   const isLast = stepIndex === OUTSTAND_TOUR_STEPS.length - 1;
   const isOffPage = step.targetTab !== null && activeTab !== step.targetTab;
 
-  // Preload all 11 WebP sprites once so flying/poke/celebration swaps never flicker
+  // Unlock audio on first gesture anywhere
+  useEffect(() => {
+    if (!active) return;
+    const unlock = () => outstandAudio.unlock();
+    window.addEventListener('pointerdown', unlock, { passive: true, once: true });
+    window.addEventListener('keydown', unlock, { passive: true, once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, [active]);
+
+  // Preload all 11 WebP sprites once so cross-fades never stall
   useEffect(() => {
     if (!active) return;
     for (const src of Object.values(OUTSTAND_SPRITES)) {
@@ -143,45 +158,61 @@ export function OutstandTour({
     }
   }, [active]);
 
-  // Clear timers on unmount
+  // Clean up timers on unmount
   useEffect(() => {
     return () => {
       if (flightTimerRef.current) window.clearTimeout(flightTimerRef.current);
       if (reactionTimerRef.current) window.clearTimeout(reactionTimerRef.current);
-      if (sparkTimerRef.current) window.clearTimeout(sparkTimerRef.current);
       if (offPageTimerRef.current) window.clearTimeout(offPageTimerRef.current);
+      if (trailIntervalRef.current) window.clearInterval(trailIntervalRef.current);
+      if (poseFadeTimerRef.current) window.clearTimeout(poseFadeTimerRef.current);
     };
   }, []);
 
-  const emitSparks = useCallback(
-    (count = 8) => {
-      if (reduced) return;
-      sparkSeqRef.current += 1;
-      setSparks(buildSparkBurst(sparkSeqRef.current, count));
-      if (sparkTimerRef.current) window.clearTimeout(sparkTimerRef.current);
-      sparkTimerRef.current = window.setTimeout(() => setSparks([]), 700);
+  const getActorCenter = useCallback(() => {
+    const btn = rigRef.current?.querySelector<HTMLElement>('.outstand-actor-btn');
+    if (btn) {
+      const r = btn.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }
+    return { x: sideRef.current === 'left' ? 90 : window.innerWidth - 90, y: window.innerHeight - 100 };
+  }, []);
+
+  const burstAtActor = useCallback(
+    (kind: 'spark' | 'cloud' | 'celebrate' = 'spark') => {
+      const { x, y } = getActorCenter();
+      fxRef.current?.burst(x, y, kind);
+      if (kind === 'celebrate') {
+        fxRef.current?.shockwave(x, y, 'rgba(254, 243, 199, 0.92)');
+      } else if (kind === 'spark') {
+        fxRef.current?.shockwave(x, y, 'rgba(251, 146, 60, 0.72)');
+      }
     },
-    [reduced]
+    [getActorCenter]
   );
 
-  // Trigger dramatic swoop entrance from left side
+  // Subtle 3D cursor/target look-at parallax on Outstand
   useEffect(() => {
-    if (!active) return;
-    setSwooping(true);
-    setOverridePose('side');
-    setFlightFlip(true);
-    const t1 = window.setTimeout(() => {
-      setOverridePose(null);
-      setFlightFlip(false);
-    }, reduced ? 0 : 420);
-    const t2 = window.setTimeout(() => setSwooping(false), reduced ? 0 : 820);
-    return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
+    if (!active || suspended || reduced || !tourVisible) return;
+    let raf = 0;
+    const onMove = (e: PointerEvent) => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const { x, y } = getActorCenter();
+        const dx = Math.max(-1, Math.min(1, (e.clientX - x) / 360));
+        const dy = Math.max(-1, Math.min(1, (e.clientY - y) / 320));
+        setTilt({ rx: -dy * 10, ry: dx * 14 });
+      });
     };
-  }, [active, reduced]);
+    window.addEventListener('pointermove', onMove, { passive: true });
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      window.removeEventListener('pointermove', onMove);
+    };
+  }, [active, suspended, reduced, tourVisible, getActorCenter]);
 
-  // Smooth parabolic flight when switching between left and right halves
+  // Smooth flight with particle ember trail, wind-gust arc, and directional swooshing SFX
   const flyToSide = useCallback(
     (nextSide: Side) => {
       if (nextSide === sideRef.current) return;
@@ -190,33 +221,52 @@ export function OutstandTour({
       setSide(nextSide);
 
       if (reduced) return;
+      outstandAudio.playFlightSwoosh();
       setOverridePose('side');
-      // side sprite faces left by default -> flip horizontally when flying right
       setFlightFlip(goingRight);
       setAnimState(goingRight ? 'flying-right' : 'flying-left');
-      emitSparks(6);
+      setGustActive(true);
+      burstAtActor('cloud');
+
+      // Emit golden flight trail along the moving actor position
+      if (trailIntervalRef.current) window.clearInterval(trailIntervalRef.current);
+      trailIntervalRef.current = window.setInterval(() => {
+        const { x, y } = getActorCenter();
+        fxRef.current?.trail(x, y + 10, goingRight ? 8 : -8);
+      }, 55);
 
       if (flightTimerRef.current) window.clearTimeout(flightTimerRef.current);
       flightTimerRef.current = window.setTimeout(() => {
+        if (trailIntervalRef.current) {
+          window.clearInterval(trailIntervalRef.current);
+          trailIntervalRef.current = null;
+        }
+        setGustActive(false);
         setOverridePose(null);
         setFlightFlip(false);
         setAnimState('idle');
+        burstAtActor('spark');
       }, FLIGHT_MS);
     },
-    [emitSparks, reduced]
+    [burstAtActor, getActorCenter, reduced]
   );
 
-  // Compute preferred selectors: prefer sidebar item if open and step has a tab
+  // Target selection priority:
+  // - If sidebar open and step has a tab -> highlight sidebar item
+  // - If ON the step's page and step defines pageSelectors -> highlight real in-page hero control!
+  // - Otherwise -> highlight navbar button (with fallback)
   const activeSelectors = useMemo(() => {
     if (sidebarOpen && step.targetTab) {
       return [`[data-tour="sidebar-${step.targetTab}"]`, ...step.targetSelectors];
     }
+    if (!isOffPage && step.pageSelectors && step.pageSelectors.length > 0) {
+      return [...step.pageSelectors, ...step.targetSelectors];
+    }
     return step.targetSelectors;
-  }, [sidebarOpen, step]);
+  }, [sidebarOpen, isOffPage, step]);
 
-  // Measure target button and viewport continuously (handles mobile dock, resizes, scroll, route swaps)
   const measureTarget = useCallback(() => {
-    if (!active || suspended) {
+    if (!active || suspended || !tourVisible) {
       setTargetBox(null);
       return;
     }
@@ -226,10 +276,10 @@ export function OutstandTour({
       return;
     }
     setTargetBox(findVisibleTarget(activeSelectors));
-  }, [active, activeSelectors, suspended]);
+  }, [active, activeSelectors, suspended, tourVisible]);
 
   useEffect(() => {
-    if (!active || suspended) return;
+    if (!active || suspended || !tourVisible) return;
     let raf = 0;
     const schedule = () => {
       if (raf) return;
@@ -241,7 +291,7 @@ export function OutstandTour({
 
     measureTarget();
     const t = window.setTimeout(measureTarget, 180);
-    const t2 = window.setTimeout(measureTarget, 420);
+    const t2 = window.setTimeout(measureTarget, 480);
     window.addEventListener('resize', schedule);
     window.addEventListener('scroll', schedule, { passive: true, capture: true });
     const observer = new MutationObserver(schedule);
@@ -255,9 +305,8 @@ export function OutstandTour({
       window.removeEventListener('scroll', schedule, { capture: true });
       observer.disconnect();
     };
-  }, [active, suspended, activeTab, sidebarOpen, stepIndex, measureTarget]);
+  }, [active, suspended, tourVisible, activeTab, sidebarOpen, stepIndex, isOffPage, measureTarget]);
 
-  // Track rendered widget height for exact mobile/desktop safe placement
   useEffect(() => {
     if (!rigRef.current) return;
     const ro = new ResizeObserver(() => {
@@ -265,34 +314,33 @@ export function OutstandTour({
     });
     ro.observe(rigRef.current);
     return () => ro.disconnect();
-  }, [active, suspended]);
+  }, [active, suspended, tourVisible]);
 
-  // Choose which side Outstand sits on (shifts away from sidebar, target, or when user leaves page)
+  // Smart side switching: away from open sidebar, fly across when user wanders off page
   useEffect(() => {
-    if (!active || suspended) return;
+    if (!active || suspended || !tourVisible) return;
     if (sidebarOpen) {
       flyToSide('right');
       return;
     }
     if (isOffPage && activeTab !== prevTabRef.current) {
-      // User opened another page mid-step -> fly to the opposite half!
       flyToSide(sideRef.current === 'left' ? 'right' : 'left');
       return;
     }
     if (step.preferredSide !== sideRef.current && !isOffPage) {
       flyToSide(step.preferredSide);
     }
-  }, [active, suspended, sidebarOpen, activeTab, isOffPage, step.preferredSide, flyToSide]);
+  }, [active, suspended, tourVisible, sidebarOpen, activeTab, isOffPage, step.preferredSide, flyToSide]);
 
-  const offPageNudgedKeyRef = useRef<string | null>(null);
-  const overrideTextRef = useRef<string | null>(null);
-  overrideTextRef.current = overrideText;
-
-  // Off-page gentle nudge: user explored another page without finishing this step
+  // Bugfix: Returning to step.targetTab shows arrivalText & highlights the in-page control — NEVER skips the step!
+  // Leaving step.targetTab schedules a single gentle off-page nudge!
   useEffect(() => {
     const tabChanged = activeTab !== prevTabRef.current;
+    const wasOffPage = wasOffPageRef.current;
     prevTabRef.current = activeTab;
-    if (!active || suspended) return;
+    wasOffPageRef.current = isOffPage;
+
+    if (!active || suspended || !tourVisible) return;
 
     if (offPageTimerRef.current) {
       window.clearTimeout(offPageTimerRef.current);
@@ -301,7 +349,19 @@ export function OutstandTour({
 
     if (!isOffPage) {
       offPageNudgedKeyRef.current = null;
-      if (overrideTextRef.current && OUTSTAND_OFF_PAGE_LINES.includes(overrideTextRef.current)) {
+      if (wasOffPage && tabChanged) {
+        // User clicked the glowing navbar button and ARRIVED on the step's page!
+        outstandAudio.playArrival();
+        burstAtActor('spark');
+        setOverridePose('explaining');
+        setOverrideText(step.arrivalText ?? null);
+        setAnimState('hop');
+        if (reactionTimerRef.current) window.clearTimeout(reactionTimerRef.current);
+        reactionTimerRef.current = window.setTimeout(() => {
+          setOverridePose(null);
+          setAnimState('idle');
+        }, 620);
+      } else if (overrideTextRef.current && OUTSTAND_OFF_PAGE_LINES.includes(overrideTextRef.current)) {
         setOverrideText(null);
         setOverridePose(null);
         setAnimState('idle');
@@ -309,42 +369,59 @@ export function OutstandTour({
       return;
     }
 
+    // User left step.targetTab to explore another page -> gentle nudge after brief pause
     const key = `${step.id}:${activeTab}`;
     if (tabChanged && offPageNudgedKeyRef.current !== key) {
       offPageNudgedKeyRef.current = key;
       offPageTimerRef.current = window.setTimeout(() => {
         reactionSeedRef.current += 1;
+        outstandAudio.playNudge();
         setOverridePose('thinking');
         setOverrideText(pickLine(OUTSTAND_OFF_PAGE_LINES, reactionSeedRef.current));
         setAnimState('hop');
         if (reactionTimerRef.current) window.clearTimeout(reactionTimerRef.current);
-        reactionTimerRef.current = window.setTimeout(() => {
-          setAnimState('idle');
-        }, 480);
+        reactionTimerRef.current = window.setTimeout(() => setAnimState('idle'), 480);
       }, OFF_PAGE_NUDGE_MS);
     }
-  }, [active, suspended, activeTab, isOffPage, step.id]);
+  }, [active, suspended, tourVisible, activeTab, isOffPage, step.id, step.arrivalText, burstAtActor]);
 
-  const activeMessage = overrideText ?? step.text;
-  const displayedPose: OutstandPose = overridePose ?? step.pose;
+  const baseMessage = isOffPage ? (step.offPagePrompt ?? step.text) : step.text;
+  const activeMessage = overrideText ?? baseMessage;
+  const displayedPose: OutstandPose = overridePose ?? (isOffPage ? 'thinking' : step.pose);
 
-  // Snappy typing animation (instant when prefers-reduced-motion)
+  // Dual-layer pose cross-dissolve whenever displayedPose changes
   useEffect(() => {
-    if (!active || suspended) return;
+    if (displayedPose === currentPoseRef.current) return;
+    setPrevPose(currentPoseRef.current);
+    currentPoseRef.current = displayedPose;
+    if (poseFadeTimerRef.current) window.clearTimeout(poseFadeTimerRef.current);
+    poseFadeTimerRef.current = window.setTimeout(() => setPrevPose(null), 240);
+  }, [displayedPose]);
+
+  // Typing animation + subtle organic murmur blips
+  useEffect(() => {
+    if (!active || suspended || !tourVisible) return;
     if (reduced) {
       setTypedCount(activeMessage.length);
       return;
     }
     setTypedCount(0);
+    let idx = 0;
     const id = window.setInterval(() => {
-      setTypedCount((prev) => {
-        const next = Math.min(activeMessage.length, prev + TYPING_STEP_CHARS);
-        if (next >= activeMessage.length) window.clearInterval(id);
-        return next;
-      });
+      idx = Math.min(activeMessage.length, idx + TYPING_STEP_CHARS);
+      setTypedCount(idx);
+      const ch = activeMessage[idx - 1];
+      if (ch && /[a-zA-Z]/.test(ch)) {
+        outstandAudio.playVoiceTick(idx);
+      }
+      if (idx >= activeMessage.length) window.clearInterval(id);
     }, TYPING_INTERVAL_MS);
     return () => window.clearInterval(id);
-  }, [active, suspended, activeMessage, reduced]);
+  }, [active, suspended, tourVisible, activeMessage, reduced]);
+
+  const isTyping = tourVisible && typedCount < activeMessage.length;
+  const effectiveAnimState: AnimState =
+    animState === 'idle' && isTyping ? 'speaking' : animState;
 
   const resetIdle = useCallback(() => {
     lastActivityRef.current = Date.now();
@@ -353,13 +430,14 @@ export function OutstandTour({
 
   // Idle / ignored escalation timer (pauses cleanly when tab is hidden)
   useEffect(() => {
-    if (!active || suspended) return;
+    if (!active || suspended || !tourVisible) return;
     const interval = window.setInterval(() => {
       if (document.hidden) return;
       const elapsed = Date.now() - lastActivityRef.current;
       if (elapsed >= IDLE_SAD_MS) {
         if (overridePose !== 'sad') {
           reactionSeedRef.current += 1;
+          outstandAudio.playNudge();
           setOverridePose('sad');
           setOverrideText(pickLine(OUTSTAND_IDLE_SAD_LINES, reactionSeedRef.current));
           setAnimState('idle-sad');
@@ -373,32 +451,39 @@ export function OutstandTour({
       }
     }, 1000);
     return () => window.clearInterval(interval);
-  }, [active, suspended, overridePose]);
+  }, [active, suspended, tourVisible, overridePose]);
 
   const handleNext = useCallback(() => {
     resetIdle();
     setOverrideText(null);
     setOverridePose(null);
     if (isLast) {
-      emitSparks(12);
-      onComplete();
+      outstandAudio.playCelebration();
+      burstAtActor('celebrate');
+      window.setTimeout(() => onComplete(), 420);
       return;
     }
     const nextIdx = stepIndex + 1;
     const nextStep = OUTSTAND_TOUR_STEPS[nextIdx];
+    outstandAudio.playStepAdvance();
+    burstAtActor('spark');
     setStepIndex(nextIdx);
-    if (nextStep?.id === 'elo-coach') {
+    if (nextStep?.id === 'coach-room') {
+      outstandAudio.playCelebration();
       setAnimState('celebrate');
-      emitSparks(10);
+      burstAtActor('celebrate');
       if (reactionTimerRef.current) window.clearTimeout(reactionTimerRef.current);
       reactionTimerRef.current = window.setTimeout(() => setAnimState('idle'), 720);
     } else {
-      setAnimState('idle');
+      setAnimState('hop');
+      if (reactionTimerRef.current) window.clearTimeout(reactionTimerRef.current);
+      reactionTimerRef.current = window.setTimeout(() => setAnimState('idle'), 460);
     }
-  }, [emitSparks, isLast, onComplete, resetIdle, stepIndex]);
+  }, [burstAtActor, isLast, onComplete, resetIdle, stepIndex]);
 
   const handleBack = useCallback(() => {
     resetIdle();
+    outstandAudio.playStepAdvance();
     setOverrideText(null);
     setOverridePose(null);
     setAnimState('idle');
@@ -407,33 +492,41 @@ export function OutstandTour({
 
   const handleSkip = useCallback(() => {
     if (offPageTimerRef.current) window.clearTimeout(offPageTimerRef.current);
+    outstandAudio.playFlightSwoosh();
     onSkip();
   }, [onSkip]);
 
-  // Clicking the glowing real target button advances smoothly without blocking app navigation
+  // Only pure in-place control steps (like Menu) auto-advance on target click.
+  // Cross-page steps (Roadmap/Today/Urge help/Focus) NEVER auto-complete on tab click!
   useEffect(() => {
-    if (!active || suspended || !step.advanceOnTargetClick || !targetBox?.el) return;
+    if (
+      !active ||
+      suspended ||
+      !tourVisible ||
+      !step.advanceOnTargetClick ||
+      isOffPage ||
+      !targetBox?.el
+    ) {
+      return;
+    }
     const el = targetBox.el;
     const onTargetClick = () => {
       window.setTimeout(() => handleNext(), 160);
     };
     el.addEventListener('click', onTargetClick);
     return () => el.removeEventListener('click', onTargetClick);
-  }, [active, suspended, step.advanceOnTargetClick, targetBox, handleNext]);
+  }, [active, suspended, tourVisible, step.advanceOnTargetClick, isOffPage, targetBox, handleNext]);
 
-  // Escape skips the tour cleanly
+  // Escape skips cleanly
   useEffect(() => {
-    if (!active || suspended) return;
+    if (!active || suspended || !tourVisible) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        handleSkip();
-      }
+      if (e.key === 'Escape') handleSkip();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [active, suspended, handleSkip]);
+  }, [active, suspended, tourVisible, handleSkip]);
 
-  // Touch / poke interaction: single tap surprised hop, 3+ rapid taps grumpy shake
   const handlePoke = useCallback(() => {
     const now = Date.now();
     resetIdle();
@@ -446,40 +539,53 @@ export function OutstandTour({
     setFlightFlip(false);
 
     if (isGrumpy) {
+      outstandAudio.playGrumpy();
       setOverridePose('grumpy');
       setOverrideText(pickLine(OUTSTAND_GRUMPY_LINES, reactionSeedRef.current));
       setAnimState('grumpy');
-      emitSparks(10);
+      burstAtActor('spark');
       pokeTimesRef.current = [];
     } else {
+      outstandAudio.playPoke();
       setOverridePose('surprised');
       setOverrideText(pickLine(OUTSTAND_POKE_LINES, reactionSeedRef.current));
       setAnimState('hop');
-      emitSparks(7);
+      burstAtActor('spark');
     }
 
-    reactionTimerRef.current = window.setTimeout(() => {
-      setAnimState('idle');
-    }, 520);
-  }, [emitSparks, resetIdle]);
+    reactionTimerRef.current = window.setTimeout(() => setAnimState('idle'), 520);
+  }, [burstAtActor, resetIdle]);
+
+  const handleToggleMute = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    setMuted(outstandAudio.toggleMuted());
+  }, []);
 
   if (!active || suspended) return null;
 
-  const isTyping = typedCount < activeMessage.length;
+  const mood: 'normal' | 'grumpy' | 'sad' | 'celebrate' =
+    displayedPose === 'grumpy'
+      ? 'grumpy'
+      : displayedPose === 'sad'
+      ? 'sad'
+      : displayedPose === 'celebrating'
+      ? 'celebrate'
+      : 'normal';
+
   const visibleText = activeMessage.slice(0, typedCount);
 
-  // Compute GPU transform placement for the floating rig
+  // Compute safe placement avoiding target control and mobile bottom dock
   const isCompact = viewport.w < 640;
-  const rigWidth = Math.min(isCompact ? viewport.w - 16 : 420, viewport.w - 16);
-  const marginX = isCompact ? 8 : 22;
-  const targetIsInBottomHalf = targetBox ? targetBox.top > viewport.h * 0.58 : false;
+  const rigWidth = Math.min(isCompact ? viewport.w - 14 : 490, viewport.w - 16);
+  const marginX = isCompact ? 7 : 26;
+  const targetIsInBottomHalf = targetBox ? targetBox.top > viewport.h * 0.56 : false;
 
   const posX = side === 'left' ? marginX : Math.max(marginX, viewport.w - rigWidth - marginX);
   const posY = targetIsInBottomHalf
     ? isCompact
-      ? Math.max(250, Math.min(viewport.h - rigHeight - 235, viewport.h * 0.36))
-      : Math.max(70, Math.min(viewport.h * 0.24, 150))
-    : Math.max(72, viewport.h - rigHeight - (isCompact ? 82 : 24));
+      ? Math.max(250, Math.min(viewport.h - rigHeight - 230, viewport.h * 0.36))
+      : Math.max(198, Math.min(viewport.h * 0.30, 240))
+    : Math.max(76, viewport.h - rigHeight - (isCompact ? 92 : 28));
 
   const rigStyle: CSSProperties = {
     left: 0,
@@ -488,183 +594,248 @@ export function OutstandTour({
     transform: `translate3d(${Math.round(posX)}px, ${Math.round(posY)}px, 0)`,
   };
 
-  // Spotlight & directional arrow around real target button
-  const showSpotlight = Boolean(targetBox);
-  const arrowBelow = targetBox ? targetBox.top + targetBox.height < viewport.h * 0.5 : false;
-  const arrowX = targetBox ? Math.max(12, Math.min(viewport.w - 42, targetBox.left + targetBox.width / 2 - 15)) : 0;
+  const showSpotlight = tourVisible && Boolean(targetBox);
+  const arrowBelow = targetBox ? targetBox.top + targetBox.height < viewport.h * 0.52 : false;
+  const arrowX = targetBox
+    ? Math.max(12, Math.min(viewport.w - 44, targetBox.left + targetBox.width / 2 - 17))
+    : 0;
   const arrowY = targetBox
     ? arrowBelow
-      ? targetBox.top + targetBox.height + 6
-      : targetBox.top - 36
+      ? targetBox.top + targetBox.height + 8
+      : targetBox.top - 40
     : 0;
 
   return (
-    <div
-      className="outstand-layer"
-      aria-live="polite"
-      style={{ zIndex: sidebarOpen ? 55 : 46 }}
-    >
-      {showSpotlight && targetBox && (
-        <>
-          <div
-            aria-hidden="true"
-            className="outstand-spotlight"
-            style={{
-              left: 0,
-              top: 0,
-              width: `${Math.round(targetBox.width + 8)}px`,
-              height: `${Math.round(targetBox.height + 8)}px`,
-              transform: `translate3d(${Math.round(targetBox.left - 4)}px, ${Math.round(targetBox.top - 4)}px, 0)`,
-            }}
-          />
-          <div
-            aria-hidden="true"
-            className="outstand-pointer-arrow"
-            style={{
-              left: 0,
-              top: 0,
-              transform: `translate3d(${Math.round(arrowX)}px, ${Math.round(arrowY)}px, 0)`,
-            }}
-          >
-            <div
-              className="outstand-pointer-arrow-inner w-7 h-7 rounded-full bg-gradient-to-b from-amber-400 to-orange-600 flex items-center justify-center border border-orange-100/70"
-              data-dir={arrowBelow ? 'up' : 'down'}
-            >
-              {arrowBelow ? (
-                <ChevronUp className="w-4 h-4 text-white" strokeWidth={2.8} />
-              ) : (
-                <ChevronDown className="w-4 h-4 text-white" strokeWidth={2.8} />
-              )}
-            </div>
-          </div>
-        </>
+    <>
+      <OutstandParticleCanvas ref={fxRef} mode="tour" className="outstand-fx-canvas" />
+
+      {!cloudDone && (
+        <OutstandCloudReveal
+          onRevealed={() => setTourVisible(true)}
+          onFinished={() => {
+            setCloudDone(true);
+            setTourVisible(true);
+            burstAtActor('spark');
+          }}
+          onBurst={(x, y) => {
+            fxRef.current?.burst(x, y, 'celebrate');
+            fxRef.current?.shockwave(x, y, 'rgba(255, 251, 235, 0.95)');
+          }}
+        />
       )}
 
-      <div
-        ref={rigRef}
-        className="outstand-rig"
-        data-side={side}
-        data-swoop={swooping ? 'true' : 'false'}
-        style={rigStyle}
-        role="region"
-        aria-label="Outstand guided tutorial"
-      >
-        <button
-          type="button"
-          onClick={handlePoke}
-          aria-label="Tap Outstand"
-          title="Tap me!"
-          className="outstand-actor-btn"
-        >
-          <span className="outstand-aura" aria-hidden="true" />
-          <span className="outstand-ground-shadow" aria-hidden="true" />
-          <div className="outstand-sprite-shell" data-state={animState}>
-            <img
-              src={OUTSTAND_SPRITES[displayedPose]}
-              alt="Outstand mascot guide"
-              draggable={false}
-              className="outstand-sprite-img"
-              data-flip={flightFlip ? 'true' : 'false'}
-            />
-          </div>
-          {sparks.map((s) => (
-            <span
-              key={s.id}
-              aria-hidden="true"
-              className="outstand-spark-dot"
-              style={{ '--sx': `${s.sx}px`, '--sy': `${s.sy}px` } as CSSProperties}
-            />
-          ))}
-        </button>
-
+      {tourVisible && (
         <div
-          className="outstand-widget"
-          key={step.id}
-          onClick={() => {
-            if (isTyping) {
-              setTypedCount(activeMessage.length);
-            }
-          }}
+          className="outstand-layer"
+          aria-live="polite"
+          style={{ zIndex: sidebarOpen ? 55 : 46 }}
         >
-          <div className="flex items-start justify-between gap-2 mb-1.5">
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" aria-hidden="true" />
-                <span className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-amber-300/90">
+          {showSpotlight && targetBox && (
+            <>
+              <div
+                aria-hidden="true"
+                className="outstand-spotlight"
+                style={{
+                  left: 0,
+                  top: 0,
+                  width: `${Math.round(targetBox.width + 10)}px`,
+                  height: `${Math.round(targetBox.height + 10)}px`,
+                  transform: `translate3d(${Math.round(targetBox.left - 5)}px, ${Math.round(targetBox.top - 5)}px, 0)`,
+                }}
+              />
+              <div
+                aria-hidden="true"
+                className="outstand-pointer-arrow"
+                style={{
+                  left: 0,
+                  top: 0,
+                  transform: `translate3d(${Math.round(arrowX)}px, ${Math.round(arrowY)}px, 0)`,
+                }}
+              >
+                <div
+                  className="outstand-pointer-arrow-inner w-8 h-8 rounded-full bg-gradient-to-b from-amber-300 via-orange-500 to-orange-600 flex items-center justify-center border border-amber-50/80"
+                  data-dir={arrowBelow ? 'up' : 'down'}
+                >
+                  {arrowBelow ? (
+                    <ChevronUp className="w-4 h-4 text-white" strokeWidth={3} />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-white" strokeWidth={3} />
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+
+          <div
+            ref={rigRef}
+            className="outstand-rig"
+            data-side={side}
+            style={rigStyle}
+            role="region"
+            aria-label="Outstand guided tutorial"
+          >
+            <button
+              type="button"
+              onClick={handlePoke}
+              data-speaking={isTyping ? 'true' : 'false'}
+              aria-label="Tap Outstand"
+              title="Tap me!"
+              className="outstand-actor-btn"
+            >
+              <span className="outstand-aura" data-mood={mood} aria-hidden="true" />
+              <span className="outstand-voice-ring outstand-voice-ring-1" aria-hidden="true" />
+              <span className="outstand-voice-ring outstand-voice-ring-2" aria-hidden="true" />
+
+              {/* Wing-gust wind arc sweeping during flight */}
+              <svg
+                className="outstand-wind-gust"
+                data-active={gustActive ? 'true' : 'false'}
+                viewBox="0 0 160 160"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M20 74 Q78 24 142 62"
+                  stroke="#fef3c7"
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                  opacity="0.85"
+                />
+                <path
+                  d="M14 98 Q82 136 146 90"
+                  stroke="#fb923c"
+                  strokeWidth="3.5"
+                  strokeLinecap="round"
+                  opacity="0.72"
+                />
+              </svg>
+
+              <span className="outstand-ground-shadow" aria-hidden="true" />
+
+              <div
+                className="outstand-tilt-layer"
+                style={{
+                  transform: reduced
+                    ? undefined
+                    : `perspective(680px) rotateX(${tilt.rx.toFixed(1)}deg) rotateY(${tilt.ry.toFixed(1)}deg)`,
+                }}
+              >
+                <div className="outstand-sprite-shell" data-state={effectiveAnimState}>
+                  {prevPose && (
+                    <img
+                      src={OUTSTAND_SPRITES[prevPose]}
+                      alt=""
+                      aria-hidden="true"
+                      draggable={false}
+                      className="outstand-sprite-img outstand-sprite-prev"
+                      data-flip={flightFlip ? 'true' : 'false'}
+                    />
+                  )}
+                  <img
+                    src={OUTSTAND_SPRITES[displayedPose]}
+                    alt="Outstand mascot guide"
+                    draggable={false}
+                    className="outstand-sprite-img outstand-sprite-curr"
+                    data-flip={flightFlip ? 'true' : 'false'}
+                  />
+                </div>
+              </div>
+            </button>
+
+            {/* Frameless floating editorial speech (NO rectangular box!) */}
+            <div
+              className="outstand-speech"
+              key={`${step.id}-${isOffPage ? 'off' : 'on'}`}
+              onClick={() => {
+                if (isTyping) setTypedCount(activeMessage.length);
+              }}
+            >
+              <div
+                className={`flex items-center gap-2 mb-1 ${
+                  side === 'right' ? 'justify-end' : 'justify-start'
+                }`}
+              >
+                <span className="outstand-eq" data-talking={isTyping ? 'true' : 'false'} aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </span>
+                <span className="outstand-eyebrow">
                   Outstand · {stepIndex + 1}/{OUTSTAND_TOUR_STEPS.length}
                 </span>
               </div>
-              <h2 className="text-[14px] font-semibold text-orange-50 leading-snug mt-0.5">
-                {step.title}
-              </h2>
-            </div>
 
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleSkip();
-              }}
-              aria-label="Skip tutorial"
-              title="Skip tutorial"
-              data-testid="outstand-skip-btn"
-              className="outstand-skip-btn shrink-0"
-            >
-              <span aria-hidden="true">⏭</span>
-            </button>
-          </div>
+              <h2 className="outstand-speech-title">{step.title}</h2>
 
-          <p className="text-[12.5px] leading-relaxed text-orange-100/95 min-h-[54px] select-none">
-            {visibleText}
-            {isTyping && <span className="outstand-caret" aria-hidden="true" />}
-          </p>
+              <p className="outstand-speech-line mt-1 select-none">
+                {visibleText}
+                {isTyping && <span className="outstand-caret" aria-hidden="true" />}
+              </p>
 
-          <div className="mt-2.5 pt-2 border-t border-orange-300/15 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1" aria-hidden="true">
-              {OUTSTAND_TOUR_STEPS.map((s, idx) => (
-                <span
-                  key={s.id}
-                  className={`h-1.5 rounded-full transition-all duration-200 ${
-                    idx === stepIndex
-                      ? 'w-4 bg-gradient-to-r from-amber-300 to-orange-500'
-                      : idx < stepIndex
-                      ? 'w-1.5 bg-orange-400/70'
-                      : 'w-1.5 bg-orange-200/25'
-                  }`}
-                />
-              ))}
-            </div>
+              <div
+                className={`mt-2.5 flex items-center gap-2 ${
+                  side === 'right' ? 'justify-end' : 'justify-start'
+                }`}
+              >
+                {!isFirst && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleBack();
+                    }}
+                    aria-label="Previous step"
+                    className="outstand-icon-btn"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                )}
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              {!isFirst && (
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    handleBack();
+                    handleNext();
                   }}
-                  aria-label="Previous step"
-                  className="outstand-ghost-btn w-7 h-7 rounded-full inline-flex items-center justify-center cursor-pointer"
+                  data-testid="outstand-next-btn"
+                  className="outstand-next-btn min-h-[32px] px-4 rounded-full text-[12.5px] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
-                  <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                  {step.ctaLabel ?? (isLast ? 'Finish' : 'Next')}
+                  {!isLast && <ChevronRight className="w-3.5 h-3.5" strokeWidth={2.5} aria-hidden="true" />}
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleNext();
-                }}
-                data-testid="outstand-next-btn"
-                className="outstand-next-btn min-h-[30px] px-3 rounded-full text-[12px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-              >
-                {step.ctaLabel ?? 'Next'}
-                {!isLast && <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />}
-              </button>
+
+                <button
+                  type="button"
+                  onClick={handleToggleMute}
+                  aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
+                  title={muted ? 'Sound off' : 'Sound on'}
+                  className="outstand-icon-btn"
+                >
+                  {muted ? (
+                    <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
+                  ) : (
+                    <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleSkip();
+                  }}
+                  aria-label="Skip tutorial"
+                  title="Skip tutorial"
+                  data-testid="outstand-skip-btn"
+                  className="outstand-icon-btn"
+                >
+                  <span aria-hidden="true" className="text-[12px] leading-none">⏭</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
-      </div>
-    </div>
+      )}
+    </>
   );
 }

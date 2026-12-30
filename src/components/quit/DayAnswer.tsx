@@ -61,7 +61,7 @@ export function DayAnswer({ quit, today }: DayAnswerProps) {
     );
   } else if (stats.todayMark === null) {
     body = (
-      <div className="grid grid-cols-[1fr_auto] gap-2.5">
+      <div className="grid grid-cols-[1fr_auto] gap-2.5" data-tour-page="roadmap-clean">
         <button type="button" onClick={() => clean(today)} className="sky-btn" data-testid="mark-today">
           <Check className="w-4 h-4" strokeWidth={2.8} aria-hidden="true" />
           Today was clean

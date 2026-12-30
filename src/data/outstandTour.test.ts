@@ -23,6 +23,21 @@ test('Outstand tour steps have unique ids, copy, and start on the left side', ()
   }
 });
 
+test('cross-page steps never auto-complete on nav click and always have in-page targets', () => {
+  const crossPage = OUTSTAND_TOUR_STEPS.filter((s) => s.targetTab !== null);
+  assert.ok(crossPage.length >= 3);
+  for (const step of crossPage) {
+    assert.equal(
+      Boolean(step.advanceOnTargetClick),
+      false,
+      `step "${step.id}" must not auto-complete when navigating to ${step.targetTab}`
+    );
+    assert.ok(step.pageSelectors && step.pageSelectors.length > 0, `${step.id} needs pageSelectors`);
+    assert.ok(step.offPagePrompt && step.offPagePrompt.length > 0, `${step.id} needs offPagePrompt`);
+    assert.ok(step.arrivalText && step.arrivalText.length > 0, `${step.id} needs arrivalText`);
+  }
+});
+
 test('reactive dialogue pools are populated and pickLine wraps safely', () => {
   for (const pool of [
     OUTSTAND_OFF_PAGE_LINES,

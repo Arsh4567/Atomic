@@ -7,12 +7,12 @@ import {
   Lock,
   PanelLeftClose,
   Settings,
-  Sparkles,
   Timer,
   Trophy,
   User,
   type LucideIcon,
 } from 'lucide-react';
+import outstandWelcome from '../assets/mascot/outstand-welcome.webp';
 import type { AuthRole } from '../services/permissions';
 import type { AppTab } from './Navigation';
 import { BrandMark } from './habitVisuals';
@@ -209,10 +209,15 @@ export const AppSidebar = memo(function AppSidebar({
             onClick={navigate(onOpenAssistant)}
             className="chatgpt-sidebar-coach-btn w-full min-h-[42px] px-3.5 rounded-xl flex items-center gap-2.5 text-[13.5px] font-medium text-[var(--ink)] cursor-pointer"
           >
-            <span className="w-6 h-6 rounded-lg bg-[var(--sage-soft)] border border-[var(--sage-border)] flex items-center justify-center text-[var(--sage-strong)] shrink-0">
-              <Sparkles className="w-3.5 h-3.5" strokeWidth={2} aria-hidden="true" />
+            <span className="w-7 h-7 rounded-lg bg-[radial-gradient(circle,rgba(251,146,60,0.30),rgba(234,88,12,0.10))] border border-orange-400/35 flex items-center justify-center shrink-0 overflow-hidden">
+              <img
+                src={outstandWelcome}
+                alt=""
+                aria-hidden="true"
+                className="w-6 h-6 object-contain drop-shadow-[0_2px_4px_rgba(234,88,12,0.45)]"
+              />
             </span>
-            <span className="flex-1 text-left">Ask AI Coach</span>
+            <span className="flex-1 text-left">Outstand Coach</span>
           </button>
         </div>
 
