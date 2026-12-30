@@ -291,10 +291,15 @@ export default function App() {
   const closeSidebar = useCallback(() => setSidebarOpen(false), []);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [outstandTourDismissed, setOutstandTourDismissed] = useState(false);
+  const [outstandPreviewKey, setOutstandPreviewKey] = useState<number | null>(null);
   const handleFinishOutstandTour = useCallback(() => {
     markOutstandTourDoneLocal();
     setOutstandTourDismissed(true);
+    setOutstandPreviewKey(null);
     setState((prev) => markOutstandTourDoneOnState(prev));
+  }, []);
+  const handlePreviewOutstandTour = useCallback(() => {
+    setOutstandPreviewKey((prev) => (prev ?? 0) + 1);
   }, []);
 
   // Ctrl/Cmd+B toggles the sidebar like ChatGPT / VS Code
@@ -1833,15 +1838,17 @@ export default function App() {
         </div>
       </Modal>
 
-      {!outstandTourDismissed &&
-        shouldAutoShowOutstandTour(state, {
-          skippedSetup: false,
-          isRecalibrating,
-          isAutostart,
-        }) && (
+      {(outstandPreviewKey !== null ||
+        (!outstandTourDismissed &&
+          shouldAutoShowOutstandTour(state, {
+            skippedSetup: false,
+            isRecalibrating,
+            isAutostart,
+          }))) && (
           <ViewErrorBoundary resetKey="outstand-tour">
             <Suspense fallback={null}>
               <OutstandTour
+                key={outstandPreviewKey ?? 'auto'}
                 active
                 activeTab={route.tab}
                 sidebarOpen={sidebarOpen}

@@ -30,6 +30,7 @@ interface SettingsViewProps {
   onSignOut: () => void;
   onUpdateCircadian: (patch: Partial<CircadianPreferences>) => void;
   onRerunOnboarding: () => void;
+  onPreviewOutstandTour?: () => void;
   onImportState: (nextState: UserState) => void;
   onResetAll: () => void;
   onDeleteAccount: () => Promise<{ ok: boolean; error: string | null }>;
@@ -121,6 +122,7 @@ export function SettingsView({
   onSignOut,
   onUpdateCircadian,
   onRerunOnboarding,
+  onPreviewOutstandTour,
   onImportState,
   onResetAll,
   onDeleteAccount,
@@ -320,6 +322,21 @@ export function SettingsView({
                 if (next) triggerHaptic(10);
               }}
             />
+          </Row>
+        )}
+        {onPreviewOutstandTour && (
+          <Row
+            title="Outstand tutorial"
+            text="Replay the cloud reveal and guide animations anytime."
+          >
+            <button
+              type="button"
+              data-testid="preview-outstand-btn"
+              onClick={onPreviewOutstandTour}
+              className={`${BUTTON} calm-btn-secondary`}
+            >
+              Preview
+            </button>
           </Row>
         )}
       </Section>
