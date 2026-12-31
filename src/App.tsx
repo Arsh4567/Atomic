@@ -1,5 +1,5 @@
 import { syncPublicProfile } from './services/socialService';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppSidebar } from './components/AppSidebar';
 import { FloatingFocusBar } from './components/FloatingFocusBar';
 import { Navigation, type AppTab } from './components/Navigation';
@@ -11,14 +11,14 @@ import { ViewErrorBoundary } from './components/ui/ViewErrorBoundary';
 
 /** One place for the code of every screen, so it can be fetched before someone taps on it. */
 const loadScreen = {
-  roadmap: () => import('./components/RoadmapPlaceholderView'),
+  roadmap: () => import('./components/roadmap/ComebackRoadmapView'),
   sos: () => import('./components/UrgeSosView'),
   focus: () => import('./components/FocusView'),
   setup: () => import('./components/quit/QuitSetup'),
   wave: () => import('./components/quit/UrgeWave'),
 };
-const RoadmapPlaceholderView = lazy(() =>
-  loadScreen.roadmap().then((m) => ({ default: m.RoadmapPlaceholderView }))
+const ComebackRoadmapView = lazy(() =>
+  loadScreen.roadmap().then((m) => ({ default: m.ComebackRoadmapView }))
 );
 const QuitSetup = lazy(() => loadScreen.setup().then((m) => ({ default: m.QuitSetup })));
 const UrgeWave = lazy(() => loadScreen.wave().then((m) => ({ default: m.UrgeWave })));
@@ -112,13 +112,17 @@ import {
   loadUrgeEvents,
   toLegacyUrgeLogEntry,
 } from './services/urgeService';
+import { evaluateReentryFloor, recordRoadmapDeepMinutes } from './engine/comebackRoadmapEngine';
+import { togglePatchCheckpoint } from './engine/slipAutopsyEngine';
 import type {
   CircadianPreferences,
   FocusSessionRecord,
   OnboardingAnswers,
   OnboardingResult,
   ProfileCustomization,
+  ComebackRoadmapState,
   QuitPlan,
+  SlipAutopsyPatch,
   QuitTargetId,
   SlipEventType,
   UrgeEventOutcome,
@@ -591,6 +595,16 @@ export default function App() {
         const eloRes = awardFocusEloV3(afterFocus, record.durationMinutes, record.intention);
         focusEloGain = eloRes.eloGain;
         next = eloRes.state;
+        if (next.comebackRoadmap) {
+          next = {
+            ...next,
+            comebackRoadmap: recordRoadmapDeepMinutes(
+              next.comebackRoadmap,
+              next.today.date,
+              record.durationMinutes
+            ),
+          };
+        }
       }
       stateRef.current = next;
       setState(next);
@@ -610,6 +624,99 @@ export default function App() {
       focusSessions: updateFocusResumeNote(prev.focusSessions, sessionId, note),
     }));
   }, []);
+
+  const handleSaveSlipAutopsy = useCallback((patch: SlipAutopsyPatch) => {
+    setState((prev) => ({
+      ...prev,
+      slipAutopsyPatches: [
+        patch,
+        ...(prev.slipAutopsyPatches ?? []).filter((p) => p.id !== patch.id),
+      ].slice(0, 120),
+    }));
+  }, []);
+
+  const handleTogglePatchCheckpoint = useCallback(
+    (patchId: string, dateKey: string, held: boolean) => {
+      setState((prev) => ({
+        ...prev,
+        slipAutopsyPatches: (prev.slipAutopsyPatches ?? []).map((p) =>
+          p.id === patchId ? togglePatchCheckpoint(p, dateKey, held) : p
+        ),
+      }));
+    },
+    []
+  );
+
+  const handleSaveComebackRoadmap = useCallback((nextRoadmap: ComebackRoadmapState) => {
+    setState((prev) => ({
+      ...prev,
+      comebackRoadmap: nextRoadmap,
+    }));
+  }, []);
+
+  const handleStartFocusWithTarget = useCallback(
+    (minutes: number, label: string) => {
+      focusTimer.setDurationSeconds(Math.max(60, Math.round(minutes * 60)));
+      if (label.trim()) focusTimer.setTaskName(label.trim());
+      handleSelectTab('focus');
+    },
+    [focusTimer, handleSelectTab]
+  );
+
+  useEffect(() => {
+    setState((prev) => {
+      if (!prev.comebackRoadmap) return prev;
+      const evaluated = evaluateReentryFloor(prev.comebackRoadmap, prev.today.date);
+      return evaluated === prev.comebackRoadmap ? prev : { ...prev, comebackRoadmap: evaluated };
+    });
+  }, [state.today.date, state.comebackRoadmap?.startDate]);
+
+  const handleSaveTomorrowStep = useCallback((text: string) => {
+    setState((prev) => {
+      const dateKey = prev.today.date;
+      const rhythms = prev.dailyRhythms ?? {
+        shipLogs: [],
+        failureResumes: [],
+        dailyRituals: {},
+      };
+      const existing = rhythms.dailyRituals[dateKey] ?? {
+        date: dateKey,
+        morningCompleted: false,
+        priorities: [],
+        microSuckHabitId: null,
+        availableHours: 4,
+        phoneConsumeMinutes: 0,
+        shutdownCompleted: false,
+        tomorrowInbox: '',
+      };
+      return {
+        ...prev,
+        dailyRhythms: {
+          ...rhythms,
+          dailyRituals: {
+            ...rhythms.dailyRituals,
+            [dateKey]: {
+              ...existing,
+              tomorrowInbox: text.slice(0, 500),
+            },
+          },
+        },
+      };
+    });
+  }, []);
+
+  const todayDeepMinutes = useMemo(() => {
+    const fromSessions = state.focusSessions
+      .filter((s) => {
+        if (s.status === 'abandoned' || s.kind === 'nsdr') return false;
+        const dt = new Date(s.completedAt);
+        const day = Number.isNaN(dt.getTime()) ? s.completedAt.slice(0, 10) : formatDateKey(dt);
+        return day === state.today.date;
+      })
+      .reduce((sum, s) => sum + s.durationMinutes, 0);
+    const fromRoadmap = state.comebackRoadmap?.deepMinutesByDate[state.today.date] ?? 0;
+    return Math.max(fromSessions, fromRoadmap);
+  }, [state.focusSessions, state.comebackRoadmap?.deepMinutesByDate, state.today.date]);
 
   const handleAddFailureResume = useCallback(
     (entry: { trigger: string; loophole: string; ruleUpgrade: string }) => {
@@ -1032,7 +1139,15 @@ export default function App() {
         <ViewErrorBoundary resetKey={`${route.tab}-${route.isIntercept}`}>
           <Suspense fallback={<ViewFallback />}>
             {route.tab === 'roadmap' && (
-              <RoadmapPlaceholderView
+              <ComebackRoadmapView
+                roadmap={state.comebackRoadmap}
+                today={state.today.date}
+                todayDeepMinutes={todayDeepMinutes}
+                simulatedHour={state.simulatedHour}
+                initialTomorrowStep={state.dailyRhythms?.dailyRituals[state.today.date]?.tomorrowInbox ?? ''}
+                onSaveTomorrowStep={handleSaveTomorrowStep}
+                onSaveRoadmap={handleSaveComebackRoadmap}
+                onStartFocusWithTarget={handleStartFocusWithTarget}
                 onOpenNeuron={() => handleSelectTab('sos')}
                 onOpenFocus={() => handleSelectTab('focus')}
                 onOpenManifestation={() => handleSelectTab('voice')}
@@ -1048,6 +1163,7 @@ export default function App() {
                 onSignIn={openAuthModal}
                 onCompleteSession={handleCompleteFocusSession}
                 onUpdateResumeNote={handleUpdateFocusResumeNote}
+                todayDeepMinutes={todayDeepMinutes}
               />
             )}
 
@@ -1068,6 +1184,9 @@ export default function App() {
                 onExit={() => handleSelectTab('roadmap')}
                 onOpenInterceptor={handleOpenInterceptor}
                 onStartWave={openWave}
+                slipAutopsyPatches={state.slipAutopsyPatches}
+                onSaveAutopsy={handleSaveSlipAutopsy}
+                onTogglePatchCheckpoint={handleTogglePatchCheckpoint}
               />
             )}
 
@@ -1154,13 +1273,14 @@ export default function App() {
                   }
                 : undefined
             }
+            onGoToFocus={() => handleSelectTab('focus')}
             onClose={() => setWave(null)}
           />
         </Suspense>
       )}
 
       {slipOpen && quit.plan && quit.stats && (
-        <SlipDialog plan={quit.plan} stats={quit.stats} onSave={quit.actions.slip} onClose={() => setSlipOpen(false)} />
+        <SlipDialog plan={quit.plan} stats={quit.stats} onSave={quit.actions.slip} onSaveAutopsy={handleSaveSlipAutopsy} onClose={() => setSlipOpen(false)} />
       )}
 
       {quit.moment !== null && !wave && !setup && !slipOpen && route.tab === 'sos' && (

@@ -1,6 +1,6 @@
 /* EloHabit service worker: offline app files, notification taps, evening reminder on installed Android apps. */
 
-const CACHE_NAME = 'elohabit-shell-v24';
+const CACHE_NAME = 'elohabit-shell-v25';
 // Written by src/services/reminders.ts
 const REMINDER_CACHE = 'reminder-status-v1';
 const REMINDER_STATUS_URL = '/__reminder-status.json';

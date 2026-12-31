@@ -30,7 +30,15 @@ import {
   HABIT_SESSION_XP,
   MISSIONS_CATALOG,
 } from '../engine/missionsEngine';
-import type { EloLedgerEntry, Habit, ProgressionState, QuitPlan, UserState } from '../types';
+import type {
+  ComebackRoadmapState,
+  EloLedgerEntry,
+  Habit,
+  ProgressionState,
+  QuitPlan,
+  SlipAutopsyPatch,
+  UserState,
+} from '../types';
 
 export const MAX_VOICE_NOTES = 200;
 const MAX_REPLAY_DAYS = 365;
@@ -307,6 +315,153 @@ function mergeQuitPlans(
   return out.sort(newestFirst((p) => p.createdAt)).slice(0, 12);
 }
 
+
+function mergeSlipAutopsyPatch(
+  base: SlipAutopsyPatch | undefined,
+  local: SlipAutopsyPatch,
+  remote: SlipAutopsyPatch
+): SlipAutopsyPatch {
+  const b = base ?? remote;
+  const checkpoints: Record<string, boolean> = {};
+  for (const key of new Set([
+    ...Object.keys(local.checkpoints),
+    ...Object.keys(remote.checkpoints),
+  ])) {
+    const l = local.checkpoints[key];
+    const r = remote.checkpoints[key];
+    const orig = b.checkpoints[key];
+    if (l === undefined) checkpoints[key] = Boolean(r);
+    else if (r === undefined) checkpoints[key] = Boolean(l);
+    else if (l === r) checkpoints[key] = l;
+    else if (orig !== undefined && l === orig) checkpoints[key] = r;
+    else if (orig !== undefined && r === orig) checkpoints[key] = l;
+    else checkpoints[key] = Boolean(l || r);
+  }
+  const allHeld =
+    Object.values(checkpoints).length >= 3 && Object.values(checkpoints).every(Boolean);
+  let status: SlipAutopsyPatch['status'];
+  if (allHeld) {
+    status = 'patch_held';
+  } else if (
+    local.status === 'needs_stronger_friction' &&
+    remote.status === 'needs_stronger_friction'
+  ) {
+    status = 'needs_stronger_friction';
+  } else if (
+    local.status === 'needs_stronger_friction' &&
+    b.status !== 'needs_stronger_friction'
+  ) {
+    status = 'needs_stronger_friction';
+  } else if (
+    remote.status === 'needs_stronger_friction' &&
+    b.status !== 'needs_stronger_friction'
+  ) {
+    status = 'needs_stronger_friction';
+  } else {
+    status = 'active';
+  }
+
+  return {
+    ...pick(b, local, remote),
+    checkpoints,
+    status,
+  };
+}
+
+function mergeSlipAutopsyPatches(
+  base: SlipAutopsyPatch[] | undefined,
+  local: SlipAutopsyPatch[] | undefined,
+  remote: SlipAutopsyPatch[] | undefined
+): SlipAutopsyPatch[] | undefined {
+  if (!local && !remote) return undefined;
+  const find = (list: SlipAutopsyPatch[] | undefined, id: string) => list?.find((p) => p.id === id);
+  const ids = new Set([...(local ?? []), ...(remote ?? [])].map((p) => p.id));
+  const out: SlipAutopsyPatch[] = [];
+  for (const id of ids) {
+    const l = find(local, id);
+    const r = find(remote, id);
+    const b = find(base, id);
+    if (l && r) out.push(mergeSlipAutopsyPatch(b, l, r));
+    else if (!b) out.push((l ?? r) as SlipAutopsyPatch);
+  }
+  return out.sort(newestFirst((p) => p.createdAt)).slice(0, 120);
+}
+
+function mergeComebackRoadmap(
+  base: ComebackRoadmapState | undefined,
+  local: ComebackRoadmapState | undefined,
+  remote: ComebackRoadmapState | undefined
+): ComebackRoadmapState | undefined {
+  if (!local && !remote) return undefined;
+  if (local && !remote) return base && same(local, base) ? undefined : local;
+  if (!local && remote) return base && same(remote, base) ? undefined : remote;
+  if (!local || !remote) return undefined;
+  if (same(local, base)) return remote;
+  if (same(remote, base)) return local;
+
+  const preferLocal = (local.updatedAt ?? '') >= (remote.updatedAt ?? '');
+  const primary = preferLocal ? local : remote;
+
+  const dailyAnchors: Record<string, Record<string, boolean>> = {};
+  for (const dateKey of new Set([
+    ...Object.keys(local.dailyAnchors),
+    ...Object.keys(remote.dailyAnchors),
+  ])) {
+    dailyAnchors[dateKey] = mergeRecord(
+      base?.dailyAnchors[dateKey] ?? {},
+      local.dailyAnchors[dateKey] ?? {},
+      remote.dailyAnchors[dateKey] ?? {},
+      (l, r) => Boolean(l || r)
+    );
+  }
+
+  const deepMinutesByDate = mergeRecord(
+    base?.deepMinutesByDate ?? {},
+    local.deepMinutesByDate,
+    remote.deepMinutesByDate,
+    (l, r) => Math.min(240, Math.max(l, r))
+  );
+
+  const capstoneMilestones = unionBy(
+    local.capstoneMilestones,
+    remote.capstoneMilestones,
+    (ms) => ms.id,
+    base?.capstoneMilestones
+  ).slice(0, 5);
+
+  const frictionRatings = unionBy(
+    local.frictionRatings,
+    remote.frictionRatings,
+    (f) => `${f.week}:${f.date}`,
+    base?.frictionRatings
+  ).slice(-24);
+
+  const baseRest = new Set(base?.plannedRestDates ?? []);
+  const localRest = new Set(local.plannedRestDates);
+  const remoteRest = new Set(remote.plannedRestDates);
+  const plannedRestDates = Array.from(new Set([...localRest, ...remoteRest]))
+    .filter((d) => {
+      const inL = localRest.has(d);
+      const inR = remoteRest.has(d);
+      const inB = baseRest.has(d);
+      if (inL && inR) return true;
+      if (inB && (!inL || !inR)) return false; // Removed on one device
+      return true; // Added on one device
+    })
+    .sort()
+    .slice(-60);
+
+  return {
+    ...primary,
+    dailyAnchors,
+    deepMinutesByDate,
+    capstoneMilestones,
+    frictionRatings,
+    plannedRestDates,
+    lastCalibrationWeek: Math.max(local.lastCalibrationWeek, remote.lastCalibrationWeek),
+  };
+}
+
 export function mergeUserStates(base: UserState, local: UserState, remote: UserState): UserState {
   if (fingerprintState(local) === fingerprintState(base)) return remote;
   if (fingerprintState(remote) === fingerprintState(base)) return local;
@@ -413,6 +568,16 @@ export function mergeUserStates(base: UserState, local: UserState, remote: UserS
     profileCustomization: pick(base.profileCustomization, local.profileCustomization, remote.profileCustomization),
     akrasia: pick(base.akrasia, local.akrasia, remote.akrasia),
     quitPlans: mergeQuitPlans(base.quitPlans, local.quitPlans, remote.quitPlans),
+    slipAutopsyPatches: mergeSlipAutopsyPatches(
+      base.slipAutopsyPatches,
+      local.slipAutopsyPatches,
+      remote.slipAutopsyPatches
+    ),
+    comebackRoadmap: mergeComebackRoadmap(
+      base.comebackRoadmap,
+      local.comebackRoadmap,
+      remote.comebackRoadmap
+    ),
     outstandTourDone:
       Boolean(base.outstandTourDone || local.outstandTourDone || remote.outstandTourDone) || undefined,
     focusSessions: unionBy(local.focusSessions, remote.focusSessions, (s) => s.id, base.focusSessions)

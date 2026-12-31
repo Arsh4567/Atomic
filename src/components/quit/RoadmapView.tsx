@@ -7,6 +7,8 @@ import {
   PencilLine,
   RotateCcw,
   Share2,
+  ShieldAlert,
+  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Timer,
@@ -24,7 +26,11 @@ import {
   type QuitStepView,
 } from '../../engine/quitEngine';
 import type { QuitControls } from '../../hooks/useQuitPlan';
-import type { QuitTargetId } from '../../types';
+import {
+  computeRollingIntegrityPct,
+  getActivePatches,
+} from '../../engine/slipAutopsyEngine';
+import type { QuitTargetId, SlipAutopsyPatch } from '../../types';
 import { playBreathChime } from '../../utils/chime';
 import type { LampCheckpoint } from '../sky/LampRoad';
 import { CountUp } from '../ui/CountUp';
@@ -44,6 +50,9 @@ interface RoadmapViewProps {
   onNewPlan: (target: QuitTargetId | null) => void;
   onGoToFocus: () => void;
   onOpenAssistant: () => void;
+  slipAutopsyPatches?: SlipAutopsyPatch[];
+  onSaveAutopsy?: (patch: SlipAutopsyPatch) => void;
+  onTogglePatchCheckpoint?: (patchId: string, dateKey: string, held: boolean) => void;
 }
 
 type DrawerTab = 'chapters' | 'guide' | 'support';
@@ -65,6 +74,9 @@ export const RoadmapView = memo(function RoadmapView({
   onNewPlan,
   onGoToFocus,
   onOpenAssistant,
+  slipAutopsyPatches = [],
+  onSaveAutopsy,
+  onTogglePatchCheckpoint,
 }: RoadmapViewProps) {
   const { plan, stats, actions, urgesBeaten, past } = quit;
   const [openStep, setOpenStep] = useState<QuitStepView | null>(null);
@@ -139,6 +151,16 @@ export const RoadmapView = memo(function RoadmapView({
   const handleSelectCheckpoint = useCallback((cp: LampCheckpoint) => {
     setSelectedCheckpoint((prev) => (prev?.id === cp.id ? null : cp));
   }, []);
+
+  const rollingIntegrity = useMemo(
+    () => (plan ? computeRollingIntegrityPct(plan.days, today, 30) : null),
+    [plan, today]
+  );
+
+  const activePatches = useMemo(
+    () => (plan ? getActivePatches(slipAutopsyPatches, plan.id, today) : []),
+    [plan, slipAutopsyPatches, today]
+  );
 
   if (!plan || !stats) {
     return <QuitEmpty past={past} onPick={onNewPlan} onResume={actions.resume} />;
@@ -227,6 +249,14 @@ export const RoadmapView = memo(function RoadmapView({
                   <span className="text-[14px] sm:text-[19px] font-medium opacity-80 tabular-nums">
                     / {QUIT_LENGTH_DAYS}
                   </span>
+                  {rollingIntegrity && rollingIntegrity.trackedDays > 0 && !isPreviewing && (
+                    <span
+                      title={`${rollingIntegrity.cleanDays} clean of ${rollingIntegrity.trackedDays} logged days in the last 30 days`}
+                      className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] sm:text-[12px] font-semibold bg-emerald-300/20 border border-emerald-200/35 text-emerald-100 tabular-nums"
+                    >
+                      30d: {rollingIntegrity.pct}%
+                    </span>
+                  )}
                   {isPreviewing && (
                     <button
                       type="button"
@@ -399,7 +429,7 @@ export const RoadmapView = memo(function RoadmapView({
 
             <div className="roadmap-mission-deck p-2.5 sm:p-4 space-y-2 sm:space-y-3">
               {/* 1. Daily Clean / Slip Check-In */}
-              <DayAnswer quit={quit} today={today} onIgniteLamp={handleIgniteLamp} />
+              <DayAnswer quit={quit} today={today} onIgniteLamp={handleIgniteLamp} onSaveAutopsy={onSaveAutopsy} />
 
               {/* 2. One Next Directive + Tactical Triggers */}
               <div className="grid sm:grid-cols-[1fr_auto] gap-2 sm:gap-2.5 items-stretch">
@@ -468,6 +498,108 @@ export const RoadmapView = memo(function RoadmapView({
           </div>
         </div>
       </QuitSky>
+
+      {/* CLINICAL SAFETY BANNER (prominent for doctor-level and helpful for note-level targets) */}
+      {target.care && (
+        <section
+          role={target.care.level === 'doctor' ? 'alert' : 'note'}
+          aria-label={target.care.title}
+          className={`rounded-2xl p-4 sm:p-5 border space-y-2 ${
+            target.care.level === 'doctor'
+              ? 'bg-[var(--terracotta-soft)] border-[var(--terracotta-border)]'
+              : 'bg-[var(--amber-soft)] border-[var(--amber-border)]'
+          }`}
+        >
+          <div className="flex items-start gap-3">
+            <ShieldAlert
+              className={`w-5 h-5 shrink-0 mt-0.5 ${
+                target.care.level === 'doctor' ? 'text-[var(--terracotta)]' : 'text-[var(--amber)]'
+              }`}
+              aria-hidden="true"
+            />
+            <div className="space-y-1 min-w-0">
+              <p className="text-[14px] font-semibold text-[var(--ink)]">{target.care.title}</p>
+              <p className="text-[13.5px] leading-relaxed text-[var(--ink-secondary)]">
+                {target.care.text}
+              </p>
+              {(target.care.level === 'doctor' || target.id === 'gambling') && (
+                <a
+                  href="https://findahelpline.com"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--ink)] underline underline-offset-4 hover:opacity-80 pt-0.5"
+                >
+                  Find a free local helpline (findahelpline.com)
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </a>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* ACTIVE 72-HOUR FIX STRIP */}
+      {activePatches.length > 0 && (
+        <section aria-label="Active 72-hour fixes" className="space-y-2.5">
+          {activePatches.map((patch) => {
+            const dates = Object.keys(patch.checkpoints).sort();
+            const isHeld = patch.status === 'patch_held';
+            return (
+              <div
+                key={patch.id}
+                className="calm-card rounded-2xl p-4 sm:p-5 space-y-3 border-[var(--amber-border)]"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--amber)]">
+                    <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                    72-hour fix · {patch.date}
+                  </span>
+                  {isHeld ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold bg-[var(--sage-soft)] border border-[var(--sage-border)] text-[var(--sage-strong)]">
+                      <Check className="w-3 h-3" strokeWidth={2.6} aria-hidden="true" />
+                      Patch held
+                    </span>
+                  ) : (
+                    <span className="text-[11.5px] text-[var(--ink-muted)]">
+                      Tap each day you hold this fix
+                    </span>
+                  )}
+                </div>
+                <div className="space-y-1">
+                  <p className="text-[14px] font-semibold text-[var(--ink)]">{patch.environmentalFix}</p>
+                  <p className="text-[13px] text-[var(--ink-secondary)]">{patch.ifThenRule}</p>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {dates.map((dKey, idx) => {
+                    const checked = Boolean(patch.checkpoints[dKey]);
+                    return (
+                      <button
+                        key={dKey}
+                        type="button"
+                        aria-pressed={checked}
+                        disabled={!onTogglePatchCheckpoint}
+                        onClick={() => onTogglePatchCheckpoint?.(patch.id, dKey, !checked)}
+                        className={`min-h-[44px] px-3 rounded-xl border text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition-ui cursor-pointer disabled:cursor-default ${
+                          checked
+                            ? 'bg-[var(--sage-soft)] border-[var(--sage-border)] text-[var(--sage-strong)]'
+                            : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:border-[var(--border-strong)]'
+                        }`}
+                      >
+                        <Check
+                          className={`w-3.5 h-3.5 ${checked ? 'opacity-100' : 'opacity-30'}`}
+                          strokeWidth={2.6}
+                          aria-hidden="true"
+                        />
+                        <span>Day {idx + 1}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </section>
+      )}
 
       {/* COMPACT STATS BAR */}
       <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3">

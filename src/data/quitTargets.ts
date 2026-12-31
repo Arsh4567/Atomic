@@ -163,8 +163,8 @@ export const QUIT_TARGETS: QuitTarget[] = [
     asksMoney: true,
     care: {
       level: 'note',
-      title: 'Help makes this easier',
-      text: 'Medicine such as patches or gum can ease cravings. A doctor, pharmacist or free quitline can tell you what suits you, especially if you are under 18, pregnant or take other medicine.',
+      title: 'Patches, gum, and clinician support help',
+      text: 'Nicotine replacement (patches, gum, or lozenges) can ease withdrawal and double your odds of staying quit. Ask a doctor, pharmacist, or free quitline what fits you, especially if you are under 18, pregnant, or take other medicine.',
     },
   },
   {
@@ -194,8 +194,8 @@ export const QUIT_TARGETS: QuitTarget[] = [
     asksMoney: true,
     care: {
       level: 'note',
-      title: 'This is about snacks, not about eating less',
-      text: 'Never skip meals for this plan. If food, weight or your body worries you a lot, please choose something else and talk to a doctor or someone you trust first.',
+      title: 'Focus on steady meals, never strict restriction',
+      text: 'This plan is about swapping packaged snacks, not skipping meals or extreme fasting. If you have a history of eating disorders or feel strong distress around food or weight, skip this target and talk with a doctor or trusted person first.',
     },
   },
   {
@@ -223,6 +223,11 @@ export const QUIT_TARGETS: QuitTarget[] = [
     minutes: 0,
     money: 3,
     asksMoney: true,
+    care: {
+      level: 'note',
+      title: 'Step down slowly over 10–14 days',
+      text: 'If you drink heavy daily caffeine or energy drinks, cutting down gradually over 10–14 days helps avoid severe headaches, low mood, and heavy afternoon fatigue.',
+    },
   },
   {
     id: 'gambling',
@@ -251,8 +256,8 @@ export const QUIT_TARGETS: QuitTarget[] = [
     asksMoney: true,
     care: {
       level: 'note',
-      title: 'Debt feels worse alone',
-      text: 'If you owe money or have hidden losses, tell one person you trust today. Many countries have a free gambling helpline that has heard it all before.',
+      title: 'Free, confidential crisis & gambling support',
+      text: 'Gambling stress and hidden losses carry a higher risk of crisis or suicidal thoughts. You do not have to carry this alone — call or text 988 (US/Canada), Tele MANAS 14416 (India), or visit findahelpline.com for free, private 24/7 help.',
     },
   },
   {
@@ -339,8 +344,8 @@ export const QUIT_TARGETS: QuitTarget[] = [
     asksMoney: true,
     care: {
       level: 'doctor',
-      title: 'Talk to a doctor before you stop',
-      text: 'If you drink a lot or every day, stopping suddenly can be dangerous, even deadly. If you shake, sweat or feel sick without a drink, get medical help before you stop. A doctor can make it safe.',
+      title: 'Medical safety warning: do not stop heavy drinking alone',
+      text: 'Stopping heavy daily alcohol suddenly can trigger dangerous seizures or delirium tremens within 8 to 72 hours (ASAM clinical warning). If you drink heavily every day or get shakes, sweats, or nausea without a drink, talk to a doctor or medical detox service before stopping.',
     },
   },
   {
@@ -441,4 +446,34 @@ export const HELP_LINES: HelpLine[] = [
   { place: 'India', name: 'Tele MANAS: 14416', detail: 'Free, day and night, 20 languages', href: 'tel:14416' },
   { place: 'USA', name: 'Call or text 988', detail: 'Free, day and night', href: 'tel:988' },
   { place: 'UK and Ireland', name: 'Samaritans: 116 123', detail: 'Free, day and night', href: 'tel:116123' },
+];
+
+/** 12 plain-English rebuttals for the most common thoughts that talk people back into a habit. */
+export const SHARED_EXCUSE_BREAKERS: ReadonlyArray<[string, string]> = [
+  ['Just this once.', '“Once” is almost never once — it wakes the whole loop back up. Wait 10 minutes first.'],
+  ['I already slipped, so today is ruined.', 'One slip is one moment, not the whole day. Stopping now keeps it small.'],
+  ['I had a rough day, I earned a break.', 'You earned real rest, not a habit that leaves you feeling worse an hour later.'],
+  ['I will start fresh on Monday.', 'Monday feels easier only because it is far away. You can protect the next hour right now.'],
+  ['It helps me calm down.', 'It numbs things for 5 minutes, then adds guilt and restlessness on top.'],
+  ['Nobody will know.', 'You will know tomorrow morning when you wake up tired or annoyed with yourself.'],
+  ['I am too stressed to quit right now.', 'Part of that tension is the craving itself. Ride 3 minutes before deciding.'],
+  ['One quick peek will not hurt.', 'A quick peek is how the autopilot takes over. Close the tab and stand up.'],
+  ['I can stop whenever I want.', 'Prove it right now by skipping this one.'],
+  ['Everyone else does it.', 'They are not paying the price for your sleep, focus, or goals.'],
+  ['I am bored and have nothing else to do.', 'Boredom fades in 5 minutes once you start anything real. Drink water or walk outside.'],
+  ['It is too hard right now.', 'You do not have to beat it forever — just for the next 3 minutes.'],
+];
+
+/** 10 honest, high-conviction milestone lines celebrating steady progress. */
+export const MILESTONE_COPY_LINES: readonly string[] = [
+  'Day 1 lit. The hardest part is always choosing to start.',
+  'Three days in. The loudest pull is already starting to lose its grip.',
+  'One full week. You proved you can feel an urge and still steer.',
+  'Two weeks strong. Quiet moments are starting to feel normal again.',
+  'Thirty clean days. You are building a steadier version of yourself.',
+  'Forty-five days. Old triggers still knock sometimes, and you keep walking past.',
+  'Sixty days in. Your new routine is doing the heavy lifting now.',
+  'Seventy-five days. Look how much time and calm you have taken back.',
+  'Ninety clean days. Dawn is here — keep the simple rules that brought you home.',
+  'Every clean day stays yours. Nothing can take back the work you already put in.',
 ];

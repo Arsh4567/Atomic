@@ -7,7 +7,11 @@ import {
   Pause,
   Play,
   RotateCcw,
+  AlertTriangle,
+  Coffee,
+  Headphones,
   SlidersHorizontal,
+  Smartphone,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -22,6 +26,7 @@ import {
 } from '../hooks/useFocusTimer';
 import type { AuthRole } from '../services/permissions';
 import type { FocusSessionRecord, FocusSoundPreset } from '../types';
+import { Modal } from './ui/Modal';
 
 interface FocusViewProps {
   sessions: FocusSessionRecord[];
@@ -31,6 +36,7 @@ interface FocusViewProps {
   onSignIn?: () => void;
   onCompleteSession?: (record: FocusSessionRecord) => void;
   onUpdateResumeNote?: (sessionId: string, note: string) => void;
+  todayDeepMinutes?: number;
 }
 
 const QUICK_PRESETS = [
@@ -198,9 +204,14 @@ function TimeColumn({
   );
 }
 
+const FOCUS_CAP_MINUTES = 240;
+const DELIVERABLE_STORAGE_KEY = 'elohabit.focusDeliverable.v1';
+
 export const FocusView = memo(function FocusView({
   sessions,
   focusTimer,
+  onUpdateResumeNote,
+  todayDeepMinutes,
 }: FocusViewProps) {
   const {
     selectedSeconds,
@@ -222,6 +233,103 @@ export const FocusView = memo(function FocusView({
   } = focusTimer;
 
   const [editingWhilePaused, setEditingWhilePaused] = useState(false);
+
+  // Pre-flight checklist state (persisted locally for the session)
+  const [deliverable, setDeliverable] = useState<string>(() => {
+    try {
+      return typeof window !== 'undefined'
+        ? window.localStorage.getItem(DELIVERABLE_STORAGE_KEY) ?? ''
+        : '';
+    } catch {
+      return '';
+    }
+  });
+  const [zeroLayeringAudio, setZeroLayeringAudio] = useState(false);
+  const [phoneOutOfRoom, setPhoneOutOfRoom] = useState(false);
+
+  // End-of-block 30s Ready-to-Resume modal
+  const [resumeModalOpen, setResumeModalOpen] = useState(false);
+  const [resumeDraft, setResumeDraft] = useState('');
+  const [resumeSavedToast, setResumeSavedToast] = useState(false);
+  const prevJustFinishedRef = useRef(justFinished);
+
+  // Post-block Screen-Free Cooldown (offered after >= 50m blocks)
+  const [cooldownSecondsLeft, setCooldownSecondsLeft] = useState<number>(0);
+  const [cooldownRunning, setCooldownRunning] = useState(false);
+  const [cooldownTargetMins, setCooldownTargetMins] = useState<15 | 20>(15);
+
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(DELIVERABLE_STORAGE_KEY, deliverable);
+      }
+    } catch {
+      // ignore
+    }
+  }, [deliverable]);
+
+  useEffect(() => {
+    if (justFinished && !prevJustFinishedRef.current) {
+      setResumeDraft('');
+      setResumeSavedToast(false);
+      setResumeModalOpen(true);
+    }
+    prevJustFinishedRef.current = justFinished;
+  }, [justFinished]);
+
+  useEffect(() => {
+    if (!cooldownRunning || cooldownSecondsLeft <= 0) return;
+    const id = window.setInterval(() => {
+      setCooldownSecondsLeft((prev) => {
+        if (prev <= 1) {
+          setCooldownRunning(false);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [cooldownRunning, cooldownSecondsLeft]);
+
+  const effectiveTodayDeepMins = useMemo(() => {
+    if (typeof todayDeepMinutes === 'number' && Number.isFinite(todayDeepMinutes)) {
+      return Math.max(0, Math.round(todayDeepMinutes));
+    }
+    const todayPrefix = new Date().toISOString().slice(0, 10);
+    return sessions
+      .filter((s) => s.status !== 'abandoned' && s.kind !== 'nsdr' && s.completedAt.startsWith(todayPrefix))
+      .reduce((sum, s) => sum + s.durationMinutes, 0);
+  }, [todayDeepMinutes, sessions]);
+
+  const capApproaching = effectiveTodayDeepMins >= 210;
+  const capExceeded = effectiveTodayDeepMins >= FOCUS_CAP_MINUTES;
+  const showCooldownOffer = justFinished && totalSeconds >= 50 * 60;
+  const latestSessionId = sessions[0]?.id ?? null;
+
+  const handleToggleZeroLayering = () => {
+    setZeroLayeringAudio((prev) => {
+      const next = !prev;
+      if (next && soundPreset !== 'none' && soundPreset !== 'brown') {
+        setSoundPreset('brown');
+      }
+      return next;
+    });
+  };
+
+  const handleSaveResumeNote = () => {
+    const clean = resumeDraft.trim();
+    if (clean && latestSessionId && onUpdateResumeNote) {
+      onUpdateResumeNote(latestSessionId, clean);
+      setResumeSavedToast(true);
+    }
+    setResumeModalOpen(false);
+  };
+
+  const handleStartCooldown = (mins: 15 | 20) => {
+    setCooldownTargetMins(mins);
+    setCooldownSecondsLeft(mins * 60);
+    setCooldownRunning(true);
+  };
 
   const recentSessions = useMemo(() => {
     return sessions
@@ -638,6 +746,161 @@ export const FocusView = memo(function FocusView({
         </div>
       </section>
 
+      {/* Pre-Flight Setup Strip & 240m Daily Cap Guard */}
+      <section aria-label="Focus pre-flight checklist" className="calm-card rounded-2xl p-4 sm:p-5 space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[13.5px] font-semibold text-[var(--ink)]">Quick Focus Setup</h2>
+          <span
+            className={`num text-[12px] font-semibold px-2.5 py-0.5 rounded-full border ${
+              capExceeded
+                ? 'bg-[var(--terracotta-soft)] border-[var(--terracotta-border)] text-[var(--terracotta)]'
+                : capApproaching
+                  ? 'bg-[var(--amber-soft)] border-[var(--amber-border)] text-[var(--amber)]'
+                  : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-secondary)]'
+            }`}
+          >
+            Today: {effectiveTodayDeepMins} / {FOCUS_CAP_MINUTES}m cap
+          </span>
+        </div>
+
+        {(capApproaching || capExceeded) && (
+          <div
+            role="status"
+            className="rounded-xl bg-[var(--amber-soft)] border border-[var(--amber-border)] px-3.5 py-2.5 flex items-start gap-2 text-[12.5px] text-[var(--ink)]"
+          >
+            <AlertTriangle className="w-4 h-4 text-[var(--amber)] shrink-0 mt-0.5" aria-hidden="true" />
+            <span>
+              {capExceeded
+                ? 'You hit the 4-hour deep focus ceiling today. Wrap up cleanly so tomorrow stays sharp.'
+                : 'You are close to today’s 4-hour deep focus ceiling. Make this block count, then rest.'}
+            </span>
+          </div>
+        )}
+
+        <div>
+          <label htmlFor="focus-deliverable" className="sr-only">
+            What single deliverable ends this block?
+          </label>
+          <input
+            id="focus-deliverable"
+            type="text"
+            maxLength={120}
+            value={deliverable}
+            onChange={(e) => setDeliverable(e.target.value)}
+            placeholder="What single deliverable ends this block?"
+            className="calm-input w-full min-h-[44px] rounded-xl px-3.5 text-[13.5px]"
+          />
+        </div>
+
+        <div className="grid sm:grid-cols-2 gap-2">
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={phoneOutOfRoom}
+            onClick={() => setPhoneOutOfRoom((v) => !v)}
+            className={`min-h-[48px] px-3.5 py-2 rounded-xl border text-left flex items-center gap-2.5 transition-ui cursor-pointer ${
+              phoneOutOfRoom
+                ? 'bg-[var(--sage-soft)] border-[var(--sage-border)] text-[var(--ink)]'
+                : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+            }`}
+          >
+            <Smartphone className="w-4 h-4 shrink-0 text-[var(--amber)]" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="text-[13px] font-semibold leading-tight">Phone out of the room</p>
+              <p className="text-[11px] text-[var(--ink-muted)] leading-snug">
+                Removes visual cues and surprise interruptions
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={zeroLayeringAudio}
+            onClick={handleToggleZeroLayering}
+            className={`min-h-[48px] px-3.5 py-2 rounded-xl border text-left flex items-center gap-2.5 transition-ui cursor-pointer ${
+              zeroLayeringAudio
+                ? 'bg-[var(--sage-soft)] border-[var(--sage-border)] text-[var(--ink)]'
+                : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+            }`}
+          >
+            <Headphones className="w-4 h-4 shrink-0 text-[var(--urge)]" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="text-[13px] font-semibold leading-tight">No-lyrics audio mode</p>
+              <p className="text-[11px] text-[var(--ink-muted)] leading-snug">
+                Skip lyrics, podcasts &amp; videos; pair with Silent or Brown Noise
+              </p>
+            </div>
+          </button>
+        </div>
+
+        {resumeSavedToast && (
+          <p role="status" className="text-[12.5px] font-medium text-[var(--sage-strong)]">
+            Saved your next-time pickup note. Your mind can rest cleanly now.
+          </p>
+        )}
+      </section>
+
+      {/* Post-Block Non-Screen Cooldown (offered after >= 50m blocks or while running) */}
+      {(showCooldownOffer || cooldownRunning || cooldownSecondsLeft > 0) && (
+        <section
+          aria-label="Screen-free cooldown break"
+          className="calm-card rounded-2xl p-4 sm:p-5 space-y-3 border-[var(--sage-border)]"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Coffee className="w-4 h-4 text-[var(--sage-strong)]" aria-hidden="true" />
+              <h2 className="text-[14px] font-semibold text-[var(--ink)]">
+                Screen-Free Cooldown Break
+              </h2>
+            </div>
+            {cooldownSecondsLeft > 0 && (
+              <span className="num text-[18px] font-bold text-[var(--sage-strong)]">
+                {formatFocusClock(cooldownSecondsLeft)}
+              </span>
+            )}
+          </div>
+          <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
+            You finished a long block. Step away from screens for 15–20 minutes — walk around, drink water, stretch, and look out a window so your focus resets cleanly.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            {cooldownRunning ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setCooldownRunning(false);
+                  setCooldownSecondsLeft(0);
+                }}
+                className="min-h-[44px] px-4 rounded-xl calm-btn-secondary text-[13px] font-semibold cursor-pointer"
+              >
+                End break early
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleStartCooldown(15)}
+                  className={`min-h-[44px] px-4 rounded-xl text-[13px] font-semibold cursor-pointer ${
+                    cooldownTargetMins === 15 ? 'calm-btn-primary' : 'calm-btn-secondary'
+                  }`}
+                >
+                  Start 15m screen-free break
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleStartCooldown(20)}
+                  className={`min-h-[44px] px-4 rounded-xl text-[13px] font-semibold cursor-pointer ${
+                    cooldownTargetMins === 20 ? 'calm-btn-primary' : 'calm-btn-secondary'
+                  }`}
+                >
+                  Start 20m break
+                </button>
+              </>
+            )}
+          </div>
+        </section>
+      )}
+
       {/* Focus Sound Bar */}
       <section className="calm-card rounded-2xl p-4 sm:p-5 space-y-3.5">
         <div className="flex items-center justify-between gap-2">
@@ -717,6 +980,56 @@ export const FocusView = memo(function FocusView({
             ))}
           </div>
         </section>
+      )}
+      {/* End-of-Block 30s Ready-to-Resume Modal */}
+      {resumeModalOpen && (
+        <Modal
+          open
+          onClose={() => setResumeModalOpen(false)}
+          titleId="focus-resume-title"
+          title="30-Second Wrap-Up"
+          subtitle="Jot where you stopped and the first 2-minute step for next time so your mind can let go cleanly."
+          testId="focus-resume-modal"
+        >
+          <div className="space-y-3">
+            {deliverable.trim() && (
+              <p className="rounded-xl bg-[var(--inset-well)] border border-[var(--border-subtle)] px-3.5 py-2 text-[12.5px] text-[var(--ink-secondary)]">
+                Block goal: <strong className="text-[var(--ink)]">{deliverable.trim()}</strong>
+              </p>
+            )}
+            <label className="block space-y-1.5">
+              <span className="text-[13px] font-semibold text-[var(--ink)]">
+                Where I stopped + next 2-minute step
+              </span>
+              <textarea
+                rows={3}
+                maxLength={240}
+                value={resumeDraft}
+                onChange={(e) => setResumeDraft(e.target.value)}
+                placeholder="e.g. Finished section 2. Next time: open page 44 and solve example 1."
+                className="calm-input w-full rounded-2xl px-3.5 py-2.5 text-[14.5px] leading-relaxed"
+                autoFocus
+              />
+            </label>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setResumeModalOpen(false)}
+                className="min-h-[46px] px-4 rounded-xl calm-btn-secondary text-[13.5px] font-medium cursor-pointer"
+              >
+                Skip
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveResumeNote}
+                className="flex-1 min-h-[46px] px-5 rounded-xl calm-btn-primary text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Check className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />
+                Save pickup note
+              </button>
+            </div>
+          </div>
+        </Modal>
       )}
     </div>
   );

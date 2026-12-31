@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Check, RotateCcw } from 'lucide-react';
 import { QUIT_LENGTH_DAYS } from '../../data/quitRoadmap';
 import type { QuitControls } from '../../hooks/useQuitPlan';
+import type { SlipAutopsyPatch } from '../../types';
 import { hapticHabitToggle } from '../../utils/haptics';
 import { GapDialog } from './GapDialog';
 import { SlipDialog } from './SlipDialog';
@@ -11,10 +12,11 @@ interface DayAnswerProps {
   today: string;
   /** Fires right when a clean day is marked so the road can ignite that lamp */
   onIgniteLamp?: (nextCleanDay: number) => void;
+  onSaveAutopsy?: (patch: SlipAutopsyPatch) => void;
 }
 
 /** The one question of the day: was it clean? It also asks about days that were missed. */
-export function DayAnswer({ quit, today, onIgniteLamp }: DayAnswerProps) {
+export function DayAnswer({ quit, today, onIgniteLamp, onSaveAutopsy }: DayAnswerProps) {
   const { plan, stats, actions } = quit;
   const [slipDate, setSlipDate] = useState<string | null>(null);
   const [gapOpen, setGapOpen] = useState(false);
@@ -99,7 +101,7 @@ export function DayAnswer({ quit, today, onIgniteLamp }: DayAnswerProps) {
     <>
       <div className="grid gap-2">{body}</div>
       {slipDate && (
-        <SlipDialog plan={plan} stats={stats} initialDate={slipDate} onSave={actions.slip} onClose={() => setSlipDate(null)} />
+        <SlipDialog plan={plan} stats={stats} initialDate={slipDate} onSave={actions.slip} onSaveAutopsy={onSaveAutopsy} onClose={() => setSlipDate(null)} />
       )}
       {gapOpen && gap.length > 0 && (
         <GapDialog dates={gap} onSave={(slips) => actions.fillGap(gap, slips)} onClose={() => setGapOpen(false)} />

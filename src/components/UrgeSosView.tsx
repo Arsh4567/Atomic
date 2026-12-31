@@ -2,7 +2,7 @@ import { memo, useMemo } from 'react';
 import { formatDateKey } from '../engine/eloEngine';
 import type { QuitControls } from '../hooks/useQuitPlan';
 import { pickDayOneVoice, pickLetterFromPast } from '../services/manifestation';
-import type { QuitTargetId, UrgeLogEntry, VoiceNoteMeta } from '../types';
+import type { QuitTargetId, SlipAutopsyPatch, UrgeLogEntry, VoiceNoteMeta } from '../types';
 import { PastSelfCard } from './manifestation/PastSelfCard';
 import { NeuroscienceLab } from './neuron/NeuroscienceLab';
 import { RoadmapView } from './quit/RoadmapView';
@@ -23,6 +23,9 @@ interface UrgeSosViewProps {
   onExit?: () => void;
   onOpenInterceptor?: () => void;
   onStartWave: () => void;
+  slipAutopsyPatches?: SlipAutopsyPatch[];
+  onSaveAutopsy?: (patch: SlipAutopsyPatch) => void;
+  onTogglePatchCheckpoint?: (patchId: string, dateKey: string, held: boolean) => void;
 }
 
 /**
@@ -45,6 +48,9 @@ export const UrgeSosView = memo(function UrgeSosView({
   onOpenAssistant,
   onOpenManifestation,
   onStartWave,
+  slipAutopsyPatches = [],
+  onSaveAutopsy,
+  onTogglePatchCheckpoint,
 }: UrgeSosViewProps) {
   const dayOneVoice = useMemo(() => pickDayOneVoice(voiceNotes), [voiceNotes]);
   const letterFromPast = useMemo(() => pickLetterFromPast(voiceNotes), [voiceNotes]);
@@ -85,6 +91,9 @@ export const UrgeSosView = memo(function UrgeSosView({
         onNewPlan={onNewPlan}
         onGoToFocus={onGoToFocus}
         onOpenAssistant={onOpenAssistant}
+        slipAutopsyPatches={slipAutopsyPatches}
+        onSaveAutopsy={onSaveAutopsy}
+        onTogglePatchCheckpoint={onTogglePatchCheckpoint}
       />
 
       {/* Connected Day-1 voice & Letter from the past */}
@@ -99,6 +108,7 @@ export const UrgeSosView = memo(function UrgeSosView({
       <NeuroscienceLab
         quit={quit}
         initialTrigger={initialTrigger}
+        slipAutopsyPatches={slipAutopsyPatches}
         onLogUrge={onLogUrge}
         onGoToFocus={onGoToFocus}
       />

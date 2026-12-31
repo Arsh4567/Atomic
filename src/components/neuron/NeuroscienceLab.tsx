@@ -1,4 +1,4 @@
-import { memo, useCallback, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Brain,
@@ -6,12 +6,14 @@ import {
   Eye,
   Hand,
   Scale,
+  ShieldCheck,
   Sparkles,
   Wind,
 } from 'lucide-react';
 import { REWIRE_LOOPS } from '../../data/rewireContent';
 import type { QuitControls } from '../../hooks/useQuitPlan';
-import type { UrgeLogEntry } from '../../types';
+import { computeSensitizationGap } from '../../engine/slipAutopsyEngine';
+import type { SlipAutopsyPatch, UrgeLogEntry } from '../../types';
 import { isHapticsEnabled, setHapticsEnabled } from '../../utils/haptics';
 import { GroundingAndVent } from '../urge/GroundingAndVent';
 import { PanoramicVisionReset } from '../urge/PanoramicVisionReset';
@@ -22,6 +24,7 @@ type ProtocolId = 'sigh' | 'vision' | 'ground' | 'if_then' | 'tape';
 interface NeuroscienceLabProps {
   quit: QuitControls;
   initialTrigger?: string;
+  slipAutopsyPatches?: SlipAutopsyPatch[];
   onLogUrge: (entry: UrgeLogEntry) => void;
   onGoToFocus: () => void;
 }
@@ -40,8 +43,8 @@ const PROTOCOLS: Array<{
     duration: '30–60s',
     icon: Wind,
     mechanism:
-      'Two nasal inhales reopen collapsed alveoli, then a long exhale offloads CO₂ and activates the vagus nerve to drop heart rate in real time.',
-    source: 'Autonomic down-regulation',
+      'Two quick inhales through your nose, then one long slow exhale. It slows your heart rate and takes the edge off stress fast.',
+    source: 'Fast calm breath',
   },
   {
     id: 'vision',
@@ -49,8 +52,8 @@ const PROTOCOLS: Array<{
     duration: '30s',
     icon: Eye,
     mechanism:
-      'Cravings trigger narrow foveal “tunnel vision.” Widening your gaze to the edges of the room shifts your nervous system out of threat/pursuit mode.',
-    source: 'Visual-sympathetic brake',
+      'Stress narrows your eyes onto one thing. Softening your gaze, tracking left-to-right, and pairing it with slow breaths helps your body settle.',
+    source: 'Wide-view reset',
   },
   {
     id: 'ground',
@@ -58,8 +61,8 @@ const PROTOCOLS: Array<{
     duration: '45s',
     icon: Hand,
     mechanism:
-      'Scanning concrete sights, sounds, and body tension pulls metabolic activity out of the limbic craving loop and back into prefrontal executive control.',
-    source: 'Executive re-engagement',
+      'Naming real sights, sounds, and physical sensations around you snaps you out of autopilot and puts your clear thinking back in charge.',
+    source: 'Out of autopilot',
   },
   {
     id: 'if_then',
@@ -67,8 +70,8 @@ const PROTOCOLS: Array<{
     duration: '1 min',
     icon: Brain,
     mechanism:
-      'Pre-committing a specific cue to a concrete action bypasses fatigued willpower when dopamine dips, turning self-control into an automatic reflex.',
-    source: 'Implementation intention',
+      'Deciding your exact move before a craving hits means you do not have to rely on tired willpower in the moment.',
+    source: 'Backup plan',
   },
   {
     id: 'tape',
@@ -76,8 +79,8 @@ const PROTOCOLS: Array<{
     duration: '30s',
     icon: Scale,
     mechanism:
-      'Addiction hides the crash behind the first spike. Comparing the 5-minute dopamine hit against the 2-hour cortisol regret recalibrates expected reward.',
-    source: 'Temporal discounting reset',
+      'Cravings only show you the first 5 minutes and hide the crash. Looking ahead 2 hours breaks the illusion.',
+    source: 'Reality check',
   },
 ];
 
@@ -85,12 +88,12 @@ const THREE_RULES = [
   {
     num: '01',
     title: 'Remove the cue',
-    desc: 'Leave your phone outside the room or log out. Out of sight shuts down anticipatory dopamine before the craving builds.',
+    desc: 'Keep your phone or triggers out of sight. When you do not see the cue, your brain stops nudging you to reach for it.',
   },
   {
     num: '02',
     title: 'Add 20 seconds of friction',
-    desc: 'Extra steps break automatic basal-ganglia loops and give your prefrontal cortex time to come back online.',
+    desc: 'Adding a few extra seconds breaks autopilot and gives your clear thinking time to catch up.',
   },
   {
     num: '03',
@@ -99,9 +102,12 @@ const THREE_RULES = [
   },
 ] as const;
 
+const ROOM_AUDIT_KEY = 'elohabit.roomAudit.v1';
+
 export const NeuroscienceLab = memo(function NeuroscienceLab({
   quit,
   initialTrigger = '',
+  slipAutopsyPatches = [],
   onLogUrge,
   onGoToFocus,
 }: NeuroscienceLabProps) {
@@ -118,6 +124,45 @@ export const NeuroscienceLab = memo(function NeuroscienceLab({
   // Quick Loop Breaker log
   const [selectedLoop, setSelectedLoop] = useState<string>(initialTrigger || REWIRE_LOOPS[0]);
   const [loggedWin, setLoggedWin] = useState(false);
+
+  // Craving vs. Reality Check (live from slip check-ins, or interactive preview when 0 logged)
+  const gapStats = useMemo(() => computeSensitizationGap(slipAutopsyPatches), [slipAutopsyPatches]);
+  const [previewWanting, setPreviewWanting] = useState(8);
+  const [previewLiking, setPreviewLiking] = useState(3);
+
+  // 60-Second Room Check (4 physical-proximity friction items, persisted locally)
+  const roomAuditItems = useMemo(() => {
+    const swapLabel = quit.plan?.swap
+      ? `Backup ready in plain sight: "${quit.plan.swap}"`
+      : 'Easy backup visible (water bottle, book, or walking shoes)';
+    return [
+      { id: 'phone_out', label: 'Phone parked outside reach or charging in another room' },
+      { id: 'apps_logged_out', label: 'Distracting apps logged out or tucked off the home screen' },
+      { id: 'swap_visible', label: swapLabel },
+      { id: 'water_shoes', label: 'Full glass of water or shoes ready so you can move fast' },
+    ];
+  }, [quit.plan?.swap]);
+
+  const [roomChecks, setRoomChecks] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = typeof window !== 'undefined' ? window.localStorage.getItem(ROOM_AUDIT_KEY) : null;
+      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(ROOM_AUDIT_KEY, JSON.stringify(roomChecks));
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [roomChecks]);
+
+  const roomCheckedCount = roomAuditItems.filter((item) => roomChecks[item.id]).length;
 
   const activeMeta = PROTOCOLS.find((p) => p.id === active) ?? PROTOCOLS[0];
 
@@ -169,7 +214,7 @@ export const NeuroscienceLab = memo(function NeuroscienceLab({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[var(--urge)]">
-            Neuroscience toolkit
+            Quick calm tools
           </p>
           <h2 className="text-[24px] sm:text-[30px] font-bold tracking-[-0.032em] text-[var(--ink)] leading-[1.1] mt-0.5">
             Break any <span className="type-accent-indigo">habit loop</span> in{' '}
@@ -452,10 +497,145 @@ export const NeuroscienceLab = memo(function NeuroscienceLab({
         </section>
       )}
 
+      {/* Craving vs. Reality Check + 60-Second Room Check */}
+      <div className="grid lg:grid-cols-2 gap-4">
+        <section className="calm-card rounded-2xl p-4 sm:p-5 space-y-3.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--amber)]">
+                Craving vs. Reality Check
+              </p>
+              <h3 className="text-[15.5px] font-semibold text-[var(--ink)] mt-0.5">
+                How loud it feels vs. how good it actually is
+              </h3>
+            </div>
+            <span className="num text-[12px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[var(--amber)] shrink-0">
+              {gapStats.count > 0 ? `${gapStats.count} logged` : 'Preview'}
+            </span>
+          </div>
+
+          {gapStats.count > 0 ? (
+            <div className="space-y-3">
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-xl bg-[var(--inset-well)] border border-[var(--border-subtle)] p-2.5">
+                  <p className="text-[11px] text-[var(--ink-muted)]">Craved before</p>
+                  <p className="num text-[20px] font-bold text-[var(--terracotta)]">{gapStats.avgWanting}/10</p>
+                </div>
+                <div className="rounded-xl bg-[var(--inset-well)] border border-[var(--border-subtle)] p-2.5">
+                  <p className="text-[11px] text-[var(--ink-muted)]">Felt after</p>
+                  <p className="num text-[20px] font-bold text-[var(--ink)]">{gapStats.avgLiking}/10</p>
+                </div>
+                <div className="rounded-xl bg-[var(--amber-soft)] border border-[var(--amber-border)] p-2.5">
+                  <p className="text-[11px] text-[var(--ink-secondary)]">Promise gap</p>
+                  <p className="num text-[20px] font-bold text-[var(--amber)]">
+                    {gapStats.gap >= 0 ? `+${gapStats.gap}` : gapStats.gap}
+                  </p>
+                </div>
+              </div>
+              <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
+                Your own logs show the craving promises way more relief than it delivers. Next time it shouts, trust your numbers.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
+                Notice the gap right now: slide how strong the pull feels before giving in vs. how good it actually feels 10 minutes after.
+              </p>
+              <div className="space-y-2 rounded-xl bg-[var(--inset-well)] border border-[var(--border-subtle)] p-3">
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[12px]">
+                    <label htmlFor="preview-wanting" className="text-[var(--ink-secondary)]">Craving before</label>
+                    <span className="num font-semibold text-[var(--terracotta)]">{previewWanting}/10</span>
+                  </div>
+                  <input
+                    id="preview-wanting"
+                    type="range"
+                    min={1}
+                    max={10}
+                    value={previewWanting}
+                    onChange={(e) => setPreviewWanting(Number(e.target.value))}
+                    className="focus-range w-full"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[12px]">
+                    <label htmlFor="preview-liking" className="text-[var(--ink-secondary)]">Actual feeling after</label>
+                    <span className="num font-semibold text-[var(--ink)]">{previewLiking}/10</span>
+                  </div>
+                  <input
+                    id="preview-liking"
+                    type="range"
+                    min={1}
+                    max={10}
+                    value={previewLiking}
+                    onChange={(e) => setPreviewLiking(Number(e.target.value))}
+                    className="focus-range w-full"
+                  />
+                </div>
+                <p className="text-[12.5px] font-semibold text-[var(--amber)] pt-1 num">
+                  Promise gap: {previewWanting - previewLiking >= 0 ? `+${previewWanting - previewLiking}` : previewWanting - previewLiking} points
+                </p>
+              </div>
+            </div>
+          )}
+        </section>
+
+        <section className="calm-card rounded-2xl p-4 sm:p-5 space-y-3">
+          <div className="flex items-baseline justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--sage-strong)] inline-flex items-center gap-1">
+                <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                60-Second Room Check
+              </p>
+              <h3 className="text-[15.5px] font-semibold text-[var(--ink)] mt-0.5">
+                Make the right choice the easy one
+              </h3>
+            </div>
+            <span className="num text-[12px] font-semibold text-[var(--sage-strong)] shrink-0">
+              {roomCheckedCount}/{roomAuditItems.length}
+            </span>
+          </div>
+          <div className="space-y-2">
+            {roomAuditItems.map((item) => {
+              const checked = Boolean(roomChecks[item.id]);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={checked}
+                  onClick={() =>
+                    setRoomChecks((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
+                  }
+                  className={`w-full min-h-[44px] px-3 py-2 rounded-xl border text-left flex items-center gap-2.5 transition-ui cursor-pointer ${
+                    checked
+                      ? 'bg-[var(--sage-soft)] border-[var(--sage-border)] text-[var(--ink)]'
+                      : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  <span
+                    className={`w-5 h-5 rounded-md flex items-center justify-center border shrink-0 ${
+                      checked
+                        ? 'bg-[var(--sage)] border-transparent text-[var(--ink-on-accent)]'
+                        : 'border-[var(--border-strong)] bg-transparent'
+                    }`}
+                  >
+                    {checked && <Check className="w-3.5 h-3.5" strokeWidth={2.8} aria-hidden="true" />}
+                  </span>
+                  <span className={`text-[13px] leading-snug ${checked ? 'line-through opacity-80' : ''}`}>
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      </div>
+
       {/* 3 Evidence-Based Quit Rules */}
       <section className="calm-card rounded-2xl p-4 sm:p-5 space-y-3">
         <h3 className="text-[14px] font-semibold text-[var(--ink)]">
-          3 core neuroscience rules to quit any habit
+          3 simple rules to break any habit
         </h3>
         <div className="grid sm:grid-cols-3 gap-2.5">
           {THREE_RULES.map((rule) => (

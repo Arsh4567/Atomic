@@ -13,6 +13,8 @@ import {
 import { DEFAULT_AKRASIA_STATE } from '../engine/akrasiaEngine';
 import { catchUpMissedDaysV3, MAX_LEDGER_ENTRIES } from '../engine/eloEngineV3';
 import { normalizeQuitPlans } from '../engine/quitEngine';
+import { normalizeSlipAutopsyPatches } from '../engine/slipAutopsyEngine';
+import { normalizeComebackRoadmap } from '../engine/comebackRoadmapEngine';
 import type {
   AkrasiaPendingChange,
   AkrasiaRule,
@@ -902,6 +904,13 @@ export function migrateV1ToV2(
         }
       : {}),
     ...(Array.isArray(obj.quitPlans) ? { quitPlans: normalizeQuitPlans(obj.quitPlans) } : {}),
+    ...(Array.isArray(obj.slipAutopsyPatches)
+      ? { slipAutopsyPatches: normalizeSlipAutopsyPatches(obj.slipAutopsyPatches) }
+      : {}),
+    ...(() => {
+      const rm = normalizeComebackRoadmap(obj.comebackRoadmap);
+      return rm ? { comebackRoadmap: rm } : {};
+    })(),
     ...(obj.outstandTourDone === true ? { outstandTourDone: true } : {}),
     ...(Array.isArray(obj.eloLedger)
       ? {

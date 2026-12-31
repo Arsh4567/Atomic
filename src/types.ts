@@ -764,6 +764,102 @@ export interface QuitPlan {
   endedAt?: string;
 }
 
+
+export type AutopsyInternalState =
+  | 'stressed'
+  | 'bored'
+  | 'lonely'
+  | 'tired'
+  | 'anxious'
+  | 'overwhelmed'
+  | 'celebrating'
+  | 'autopilot';
+
+export type AutopsyLoophole =
+  | 'phone_in_reach'
+  | 'late_night_alone'
+  | 'no_swap_ready'
+  | 'ignored_first_urge'
+  | 'social_pressure'
+  | 'skip_after_dip'
+  | 'other';
+
+export interface SlipAutopsyPatch {
+  id: string;
+  planId: string;
+  date: string; // YYYY-MM-DD
+  createdAt: string; // ISO string
+  internalState: AutopsyInternalState;
+  contextTag: string;
+  wantingRatingBefore: number; // 1..10
+  likingRatingAfter: number; // 1..10
+  loopholeCode: AutopsyLoophole;
+  environmentalFix: string;
+  ifThenRule: string;
+  /** 3 days: date+1, date+2, date+3 -> held? */
+  checkpoints: Record<string, boolean>;
+  status: 'active' | 'patch_held' | 'needs_stronger_friction';
+}
+
+export type ComebackTrackId =
+  | 'exam_deep_study'
+  | 'builder_career_sprint'
+  | 'fitness_energy_rebuild'
+  | 'digital_monk'
+  | 'custom_2027';
+
+export interface ComebackWoop {
+  wish: string;
+  outcome: string;
+  innerObstacle: string;
+  ifThenPlan: string;
+}
+
+export interface ComebackCapstoneMilestone {
+  id: string;
+  label: string;
+  done: boolean;
+}
+
+export type ComebackCalibrationAction =
+  | 'PROGRESS_OVERLOAD'
+  | 'CONSOLIDATE_HOLD'
+  | 'DEESCALATE_AND_AUDIT';
+
+export interface ComebackFrictionRating {
+  week: number;
+  score: 1 | 2 | 3 | 4 | 5;
+  date: string; // YYYY-MM-DD
+}
+
+export interface ComebackCalibrationDecision {
+  week: number;
+  action: ComebackCalibrationAction;
+  frictionReason?: string;
+  at: string; // ISO string
+}
+
+export interface ComebackRoadmapState {
+  trackId: ComebackTrackId;
+  title: string;
+  startDate: string; // YYYY-MM-DD
+  bedtimeCutoff: string; // HH:MM, default '21:30'
+  woop: ComebackWoop;
+  capstoneTitle: string;
+  capstoneMilestones: ComebackCapstoneMilestone[];
+  workingTier: number; // 0..7
+  preDeloadEarnedUpgrade: boolean;
+  chaosFloorActive: boolean;
+  reentryFloorDaysLeft: number; // 0..2
+  dailyAnchors: Record<string, Record<string, boolean>>;
+  deepMinutesByDate: Record<string, number>;
+  frictionRatings: ComebackFrictionRating[];
+  lastCalibrationWeek: number;
+  lastDecision?: ComebackCalibrationDecision;
+  plannedRestDates: string[];
+  updatedAt?: string; // ISO string for deterministic cloud merge
+}
+
 export interface UserState {
   version: 1 | 2;
   schemaVersion: 2;
@@ -816,4 +912,8 @@ export interface UserState {
   quitPlans?: QuitPlan[];
   /** One-time Outstand mascot tutorial completed or skipped (synced so it never repeats) */
   outstandTourDone?: boolean;
+  /** Phase 1: 72-hour tactical patches from Slip Autopsy (private, never sent to AI) */
+  slipAutopsyPatches?: SlipAutopsyPatch[];
+  /** Phase 2: 12-week periodized comeback roadmap state */
+  comebackRoadmap?: ComebackRoadmapState;
 }
