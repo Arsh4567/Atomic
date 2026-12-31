@@ -1,6 +1,8 @@
 /**
- * Server-side model registry and fair-share token quota engine for Flamingo & Comeback.
+ * Server-side model registry and fair-share token-only quota engine for Flamingo & Comeback.
  * Self-contained inside api/_lib so Vercel serverless functions can bundle it without importing src/.
+ *
+ * Raw token budgets stay strictly on the server: clients receive only percentages and availability flags.
  */
 
 export type AiModelId = 'flamingo' | 'comeback';
@@ -16,7 +18,6 @@ export interface AiModelConfig {
   maxOutputTokens: number;
   timeoutMs: number;
   reserveTokens: number;
-  dailyCallLimit: number;
   canExecuteActions: boolean;
 }
 
@@ -24,36 +25,20 @@ export interface AiQuotaConfig {
   targetUsers: number;
   dailyPoolTokens: number;
   userDailyTokens: number;
-  flamingoDailyLimit: number;
-  comebackDailyLimit: number;
-  totalDailyCalls: number;
 }
 
 export interface AiQuotaSnapshot {
   day: string;
   resetAt: string;
-  targetUsers: number;
-  poolLimitTokens: number;
-  poolUsedTokens: number;
-  poolRemainingTokens: number;
-  activeUsersToday: number;
-  userDailyLimitTokens: number;
-  userEffectiveLimitTokens: number;
-  userUsedTokens: number;
-  userRemainingTokens: number;
-  userCalls: number;
-  totalDailyCallLimit: number;
-  flamingoCalls: number;
-  flamingoDailyLimit: number;
-  flamingoRemaining: number;
-  comebackCalls: number;
-  comebackDailyLimit: number;
-  comebackRemaining: number;
+  usedPercent: number;
+  remainingPercent: number;
+  flamingoAvailable: boolean;
+  comebackAvailable: boolean;
   poolExhausted: boolean;
   source: 'supabase' | 'memory' | 'fallback';
 }
 
-export type QuotaDenyReason = 'pool_exhausted' | 'user_tokens' | 'model_cap' | 'daily_calls';
+export type QuotaDenyReason = 'pool_exhausted' | 'user_tokens';
 
 export interface QuotaReservationResult {
   allowed: boolean;
@@ -77,20 +62,14 @@ export function getAiQuotaConfig(env: NodeJS.ProcessEnv = process.env): AiQuotaC
   const targetUsers = readPositiveInt(env.AI_TARGET_USERS, 100, 1, 100_000);
   const dailyPoolTokens = readPositiveInt(env.AI_DAILY_POOL_TOKENS, 2_500_000, 10_000, 500_000_000);
   const userDailyTokens = Math.max(1_000, Math.floor(dailyPoolTokens / targetUsers));
-  const flamingoDailyLimit = readPositiveInt(env.AI_FLAMINGO_DAILY_LIMIT, 25, 1, 500);
-  const comebackDailyLimit = readPositiveInt(env.AI_COMEBACK_DAILY_LIMIT, 5, 1, 100);
   return {
     targetUsers,
     dailyPoolTokens,
     userDailyTokens,
-    flamingoDailyLimit,
-    comebackDailyLimit,
-    totalDailyCalls: flamingoDailyLimit + comebackDailyLimit,
   };
 }
 
 export function getAiModels(env: NodeJS.ProcessEnv = process.env): Record<AiModelId, AiModelConfig> {
-  const quota = getAiQuotaConfig(env);
   const flamingoModel = readModelName(
     env.GEMINI_MODEL_FLAMINGO || env.GEMINI_MODEL,
     'gemini-3.5-flash-lite'
@@ -101,29 +80,27 @@ export function getAiModels(env: NodeJS.ProcessEnv = process.env): Record<AiMode
     flamingo: {
       id: 'flamingo',
       label: 'Flamingo',
-      tagline: 'Talks & planning',
-      description: 'Fast conversations, daily check-ins, and habit planning using fewer tokens.',
+      tagline: 'Fast for talks & planning',
+      description: 'Light, quick replies for everyday coaching and planning.',
       tier: 'fast',
       geminiModel: flamingoModel,
       thinkingLevel: 'minimal',
       maxOutputTokens: 480,
       timeoutMs: 20_000,
       reserveTokens: 900,
-      dailyCallLimit: quota.flamingoDailyLimit,
       canExecuteActions: false,
     },
     comeback: {
       id: 'comeback',
       label: 'Comeback',
-      tagline: 'Actions & roadmaps',
-      description: 'Deep reasoning that builds 90-day quit roadmaps and updates habits in your app.',
+      tagline: 'Deeper thinking & actions',
+      description: 'Builds 90-day roadmaps and updates habits directly in EloHabit.',
       tier: 'agent',
       geminiModel: comebackModel,
       thinkingLevel: 'medium',
       maxOutputTokens: 1_400,
       timeoutMs: 45_000,
       reserveTokens: 3_800,
-      dailyCallLimit: quota.comebackDailyLimit,
       canExecuteActions: true,
     },
   };
@@ -159,8 +136,6 @@ export function computeEffectiveUserTokenLimit(params: {
   const poolRemaining = Math.max(0, dailyPoolTokens - poolUsedTokens);
   if (poolRemaining <= 0) return userUsedTokens;
 
-  // Before hitting 100 active users, everyone gets their guaranteed baseShare (1/100th of pool).
-  // If more than targetUsers arrive on the same day, remaining pool tokens are split fairly.
   if (activeUsersToday > targetUsers) {
     const dynamicShare = Math.max(0, Math.floor(poolRemaining / Math.max(1, activeUsersToday)));
     return Math.min(baseShare, userUsedTokens + dynamicShare);
@@ -224,26 +199,16 @@ export function estimateTokenUsage(
 
 export function formatQuotaDeniedMessage(reason: QuotaDenyReason, modelId: AiModelId, quota: AiQuotaSnapshot): string {
   if (reason === 'pool_exhausted') {
-    return "Today's shared AI server token pool has been fully used across members. It resets at midnight UTC.";
+    return 'Daily capacity is full right now. Please try again after midnight UTC.';
   }
-  if (reason === 'model_cap') {
-    if (modelId === 'comeback') {
-      return `You used all ${quota.comebackDailyLimit} daily Comeback action runs. Switch to Flamingo for quick talks & planning, or wait until midnight UTC.`;
-    }
-    return `You used all ${quota.flamingoDailyLimit} daily Flamingo chats. Your allowance resets at midnight UTC.`;
+  if (modelId === 'comeback' && quota.flamingoAvailable) {
+    return `You have ${quota.remainingPercent}% left today — enough for quick chats with Flamingo, just below what Comeback needs for actions.`;
   }
-  if (reason === 'daily_calls') {
-    return `You reached today's ${quota.totalDailyCallLimit} AI message limit. It resets at midnight UTC.`;
-  }
-  // user_tokens
-  if (modelId === 'comeback' && quota.flamingoRemaining > 0 && quota.userRemainingTokens >= 800) {
-    return `Comeback needs more tokens than your ${quota.userRemainingTokens.toLocaleString()} remaining today. Switch to Flamingo to keep chatting, or wait until midnight UTC.`;
-  }
-  return `You reached your daily limit of ${quota.userDailyLimitTokens.toLocaleString()} tokens (fairly shared across ${quota.targetUsers} users). It resets at midnight UTC.`;
+  return "You've reached 100% of your daily allowance. It refreshes at midnight UTC.";
 }
 
 // ---------------------------------------------------------------------------
-// In-memory fair-share quota tracker (used for local dev & unit tests)
+// In-memory token-only fair-share quota tracker (used for local dev & unit tests)
 // ---------------------------------------------------------------------------
 
 interface MemoryUserUsage {
@@ -262,7 +227,6 @@ interface MemoryDayState {
 const memoryDays = new Map<string, MemoryDayState>();
 
 function getOrCreateMemoryDay(day: string): MemoryDayState {
-  // Prune stale days so memory never grows unboundedly
   if (memoryDays.size > 4) {
     for (const k of memoryDays.keys()) {
       if (k !== day) memoryDays.delete(k);
@@ -283,6 +247,9 @@ function buildMemorySnapshot(
   config: AiQuotaConfig,
   now: Date
 ): AiQuotaSnapshot {
+  const models = getAiModels();
+  const flamingoReserve = models.flamingo.reserveTokens;
+  const comebackReserve = models.comeback.reserveTokens;
   const user = dayState.users.get(userId) ?? {
     tokensUsed: 0,
     calls: 0,
@@ -297,30 +264,25 @@ function buildMemorySnapshot(
     activeUsersToday,
     userUsedTokens: user.tokensUsed,
   });
-  const poolRemainingTokens = Math.max(0, config.dailyPoolTokens - dayState.poolTokensUsed);
-  const userRemainingTokens = Math.max(0, effectiveLimit - user.tokensUsed);
+  const poolRemaining = Math.max(0, config.dailyPoolTokens - dayState.poolTokensUsed);
+  const userRemaining = Math.max(0, effectiveLimit - user.tokensUsed);
+
+  let usedPercent = Math.min(100, Math.max(0, Math.round((user.tokensUsed / Math.max(1, config.userDailyTokens)) * 100)));
+  let remainingPercent = Math.max(0, Math.min(100, 100 - usedPercent));
+  const poolExhausted = poolRemaining < flamingoReserve;
+  if (poolExhausted) {
+    usedPercent = 100;
+    remainingPercent = 0;
+  }
 
   return {
     day,
     resetAt: getNextUtcMidnightIso(now),
-    targetUsers: config.targetUsers,
-    poolLimitTokens: config.dailyPoolTokens,
-    poolUsedTokens: dayState.poolTokensUsed,
-    poolRemainingTokens,
-    activeUsersToday,
-    userDailyLimitTokens: config.userDailyTokens,
-    userEffectiveLimitTokens: effectiveLimit,
-    userUsedTokens: user.tokensUsed,
-    userRemainingTokens,
-    userCalls: user.calls,
-    totalDailyCallLimit: config.totalDailyCalls,
-    flamingoCalls: user.flamingoCalls,
-    flamingoDailyLimit: config.flamingoDailyLimit,
-    flamingoRemaining: Math.max(0, config.flamingoDailyLimit - user.flamingoCalls),
-    comebackCalls: user.comebackCalls,
-    comebackDailyLimit: config.comebackDailyLimit,
-    comebackRemaining: Math.max(0, config.comebackDailyLimit - user.comebackCalls),
-    poolExhausted: poolRemainingTokens <= 0,
+    usedPercent,
+    remainingPercent,
+    flamingoAvailable: poolRemaining >= flamingoReserve && userRemaining >= flamingoReserve,
+    comebackAvailable: poolRemaining >= comebackReserve && userRemaining >= comebackReserve,
+    poolExhausted,
     source: 'memory',
   };
 }
@@ -335,6 +297,7 @@ export function getInMemoryQuotaStatus(
   return buildMemorySnapshot(dayState, userId, day, config, now);
 }
 
+/** Pure token-based reservation — no daily chat-count caps. */
 export function reserveInMemoryQuota(
   userId: string,
   modelId: AiModelId,
@@ -350,23 +313,32 @@ export function reserveInMemoryQuota(
     dayState.users.set(userId, user);
   }
 
-  const snapshot = buildMemorySnapshot(dayState, userId, day, config, now);
   const required = Math.max(100, Math.round(reserveTokens));
+  const poolRemaining = Math.max(0, config.dailyPoolTokens - dayState.poolTokensUsed);
+  const effectiveLimit = computeEffectiveUserTokenLimit({
+    dailyPoolTokens: config.dailyPoolTokens,
+    poolUsedTokens: dayState.poolTokensUsed,
+    targetUsers: config.targetUsers,
+    activeUsersToday: dayState.users.size,
+    userUsedTokens: user.tokensUsed,
+  });
+  const userRemaining = Math.max(0, effectiveLimit - user.tokensUsed);
 
-  if (snapshot.poolRemainingTokens < required) {
-    return { allowed: false, reason: 'pool_exhausted', reservedTokens: 0, quota: snapshot };
+  if (poolRemaining < required) {
+    return {
+      allowed: false,
+      reason: 'pool_exhausted',
+      reservedTokens: 0,
+      quota: buildMemorySnapshot(dayState, userId, day, config, now),
+    };
   }
-  if (user.calls >= config.totalDailyCalls) {
-    return { allowed: false, reason: 'daily_calls', reservedTokens: 0, quota: snapshot };
-  }
-  if (modelId === 'flamingo' && user.flamingoCalls >= config.flamingoDailyLimit) {
-    return { allowed: false, reason: 'model_cap', reservedTokens: 0, quota: snapshot };
-  }
-  if (modelId === 'comeback' && user.comebackCalls >= config.comebackDailyLimit) {
-    return { allowed: false, reason: 'model_cap', reservedTokens: 0, quota: snapshot };
-  }
-  if (snapshot.userRemainingTokens < required) {
-    return { allowed: false, reason: 'user_tokens', reservedTokens: 0, quota: snapshot };
+  if (userRemaining < required) {
+    return {
+      allowed: false,
+      reason: 'user_tokens',
+      reservedTokens: 0,
+      quota: buildMemorySnapshot(dayState, userId, day, config, now),
+    };
   }
 
   user.tokensUsed += required;

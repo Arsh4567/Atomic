@@ -1024,24 +1024,21 @@ declare
   v_pool_used integer := 0;
   v_active_users integer := 0;
   v_user_tokens integer := 0;
-  v_user_calls integer := 0;
-  v_flamingo_calls integer := 0;
-  v_comeback_calls integer := 0;
   v_base_share integer;
   v_pool_remaining integer;
   v_effective_limit integer;
-  v_total_calls integer;
+  v_user_remaining integer;
+  v_used_pct integer;
+  v_rem_pct integer;
   v_reset_at timestamptz;
 begin
   select * into v_cfg from private.ai_config where id = 1;
   if not found then
     v_cfg.pool_limit_tokens := 2500000;
     v_cfg.target_users := 100;
-    v_cfg.flamingo_daily_limit := 25;
-    v_cfg.comeback_daily_limit := 5;
+    v_cfg.flamingo_reserve_tokens := 900;
+    v_cfg.comeback_reserve_tokens := 3800;
   end if;
-
-  v_total_calls := v_cfg.flamingo_daily_limit + v_cfg.comeback_daily_limit;
 
   select coalesce(tokens_used, 0) into v_pool_used
   from private.ai_daily_pool where day = p_day;
@@ -1051,19 +1048,10 @@ begin
   from private.ai_usage where day = p_day;
   v_active_users := coalesce(v_active_users, 0);
 
-  select
-    coalesce(u.tokens_used, 0),
-    coalesce(u.calls, 0),
-    coalesce(u.flamingo_calls, 0),
-    coalesce(u.comeback_calls, 0)
-  into v_user_tokens, v_user_calls, v_flamingo_calls, v_comeback_calls
+  select coalesce(u.tokens_used, 0) into v_user_tokens
   from private.ai_usage u
   where u.user_id = p_user_id and u.day = p_day;
-
   v_user_tokens := coalesce(v_user_tokens, 0);
-  v_user_calls := coalesce(v_user_calls, 0);
-  v_flamingo_calls := coalesce(v_flamingo_calls, 0);
-  v_comeback_calls := coalesce(v_comeback_calls, 0);
 
   v_base_share := greatest(1000, floor(v_cfg.pool_limit_tokens::numeric / v_cfg.target_users)::integer);
   v_pool_remaining := greatest(0, v_cfg.pool_limit_tokens - v_pool_used);
@@ -1079,29 +1067,29 @@ begin
     v_effective_limit := least(v_base_share, v_user_tokens + v_pool_remaining);
   end if;
 
+  v_user_remaining := greatest(0, v_effective_limit - v_user_tokens);
+  if v_base_share > 0 then
+    v_used_pct := least(100, greatest(0, round((v_user_tokens::numeric / v_base_share::numeric) * 100)::integer));
+  else
+    v_used_pct := 100;
+  end if;
+  if v_pool_remaining < v_cfg.flamingo_reserve_tokens then
+    v_rem_pct := 0;
+    v_used_pct := 100;
+  else
+    v_rem_pct := greatest(0, least(100, 100 - v_used_pct));
+  end if;
+
   v_reset_at := ((p_day + 1)::timestamp at time zone 'UTC');
 
   return jsonb_build_object(
     'day', to_char(p_day, 'YYYY-MM-DD'),
     'resetAt', to_char(v_reset_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
-    'targetUsers', v_cfg.target_users,
-    'poolLimitTokens', v_cfg.pool_limit_tokens,
-    'poolUsedTokens', v_pool_used,
-    'poolRemainingTokens', v_pool_remaining,
-    'activeUsersToday', v_active_users,
-    'userDailyLimitTokens', v_base_share,
-    'userEffectiveLimitTokens', v_effective_limit,
-    'userUsedTokens', v_user_tokens,
-    'userRemainingTokens', greatest(0, v_effective_limit - v_user_tokens),
-    'userCalls', v_user_calls,
-    'totalDailyCallLimit', v_total_calls,
-    'flamingoCalls', v_flamingo_calls,
-    'flamingoDailyLimit', v_cfg.flamingo_daily_limit,
-    'flamingoRemaining', greatest(0, v_cfg.flamingo_daily_limit - v_flamingo_calls),
-    'comebackCalls', v_comeback_calls,
-    'comebackDailyLimit', v_cfg.comeback_daily_limit,
-    'comebackRemaining', greatest(0, v_cfg.comeback_daily_limit - v_comeback_calls),
-    'poolExhausted', v_pool_remaining <= 0
+    'usedPercent', v_used_pct,
+    'remainingPercent', v_rem_pct,
+    'flamingoAvailable', v_pool_remaining >= v_cfg.flamingo_reserve_tokens and v_user_remaining >= v_cfg.flamingo_reserve_tokens,
+    'comebackAvailable', v_pool_remaining >= v_cfg.comeback_reserve_tokens and v_user_remaining >= v_cfg.comeback_reserve_tokens,
+    'poolExhausted', v_pool_remaining < v_cfg.flamingo_reserve_tokens
   );
 end;
 $$;
@@ -1141,7 +1129,6 @@ declare
   v_cfg private.ai_config%rowtype;
   v_model text := case when lower(coalesce(p_model, 'flamingo')) = 'comeback' then 'comeback' else 'flamingo' end;
   v_reserve integer;
-  v_total_calls integer;
   v_pool_used integer;
   v_active_users integer;
   v_user private.ai_usage%rowtype;
@@ -1158,14 +1145,11 @@ begin
   if not found then
     v_cfg.pool_limit_tokens := 2500000;
     v_cfg.target_users := 100;
-    v_cfg.flamingo_daily_limit := 25;
-    v_cfg.comeback_daily_limit := 5;
     v_cfg.flamingo_reserve_tokens := 900;
     v_cfg.comeback_reserve_tokens := 3800;
   end if;
 
   v_reserve := case when v_model = 'comeback' then v_cfg.comeback_reserve_tokens else v_cfg.flamingo_reserve_tokens end;
-  v_total_calls := v_cfg.flamingo_daily_limit + v_cfg.comeback_daily_limit;
 
   insert into private.ai_daily_pool (day, tokens_used, requests)
   values (today, 0, 0)
@@ -1191,25 +1175,6 @@ begin
     return jsonb_build_object(
       'allowed', false,
       'reason', 'pool_exhausted',
-      'reservedTokens', 0,
-      'quota', private.build_ai_quota_snapshot(uid, today)
-    );
-  end if;
-
-  if v_user.calls >= v_total_calls then
-    return jsonb_build_object(
-      'allowed', false,
-      'reason', 'daily_calls',
-      'reservedTokens', 0,
-      'quota', private.build_ai_quota_snapshot(uid, today)
-    );
-  end if;
-
-  if (v_model = 'flamingo' and v_user.flamingo_calls >= v_cfg.flamingo_daily_limit)
-     or (v_model = 'comeback' and v_user.comeback_calls >= v_cfg.comeback_daily_limit) then
-    return jsonb_build_object(
-      'allowed', false,
-      'reason', 'model_cap',
       'reservedTokens', 0,
       'quota', private.build_ai_quota_snapshot(uid, today)
     );

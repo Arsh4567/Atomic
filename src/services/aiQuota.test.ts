@@ -18,7 +18,6 @@ test('model registry exposes flamingo (fast/low token) and comeback (deep/high t
   assert.ok(models.comeback.reserveTokens > models.flamingo.reserveTokens);
   assert.ok(models.comeback.maxOutputTokens > models.flamingo.maxOutputTokens);
   assert.ok(models.comeback.timeoutMs > models.flamingo.timeoutMs);
-  assert.ok(models.comeback.dailyCallLimit < models.flamingo.dailyCallLimit);
 
   assert.equal(normalizeModelId('comeback'), 'comeback');
   assert.equal(normalizeModelId('Comeback'), 'comeback');
@@ -34,54 +33,55 @@ test('daily quota config distributes pool evenly across 100 users', () => {
   assert.equal(cfg.userDailyTokens * cfg.targetUsers, cfg.dailyPoolTokens);
 });
 
-test('all 100 users can reserve their fair share without overflowing the daily pool', () => {
+test('token-only enforcement allows 6 Comeback runs on 25k tokens with no chat cap and exposes percentages only', () => {
   resetInMemoryQuotaStore();
-  const cfg = getAiQuotaConfig({
-    AI_TARGET_USERS: '100',
-    AI_DAILY_POOL_TOKENS: '2500000',
-    AI_FLAMINGO_DAILY_LIMIT: '25',
-    AI_COMEBACK_DAILY_LIMIT: '5',
-  });
+  const cfg = getAiQuotaConfig({ AI_TARGET_USERS: '100', AI_DAILY_POOL_TOKENS: '2500000' });
   const now = new Date('2026-12-30T12:00:00Z');
 
   for (let i = 1; i <= 100; i++) {
-    const r = reserveInMemoryQuota(`user_${i}`, 'comeback', 4_500, cfg, now);
-    assert.equal(r.allowed, true, `user_${i} should get at least 1 Comeback call`);
+    const r = reserveInMemoryQuota(`user_${i}`, 'comeback', 3_800, cfg, now);
+    assert.equal(r.allowed, true, `user_${i} should be allowed`);
   }
 
-  // Heavy user 1 tries to exceed 5 Comeback calls
-  for (let k = 0; k < 4; k++) {
-    assert.equal(reserveInMemoryQuota('user_1', 'comeback', 4_500, cfg, now).allowed, true);
+  // user_1 runs 5 more Comeback calls (total 6 x 3,800 = 22,800 tokens — no 5-chat cap!)
+  for (let k = 0; k < 5; k++) {
+    const r = reserveInMemoryQuota('user_1', 'comeback', 3_800, cfg, now);
+    assert.equal(r.allowed, true);
   }
-  const sixth = reserveInMemoryQuota('user_1', 'comeback', 4_500, cfg, now);
-  assert.equal(sixth.allowed, false);
-  assert.equal(sixth.reason, 'model_cap');
+  const seventh = reserveInMemoryQuota('user_1', 'comeback', 3_800, cfg, now);
+  assert.equal(seventh.allowed, false);
+  assert.equal(seventh.reason, 'user_tokens');
+  assert.equal(seventh.quota.comebackAvailable, false);
+  assert.equal(seventh.quota.flamingoAvailable, true);
+  assert.ok(seventh.quota.remainingPercent > 0 && seventh.quota.remainingPercent < 100);
 
-  // Even after Comeback cap, user_1 can still use Flamingo with remaining tokens
-  const flamingoAfter = reserveInMemoryQuota('user_1', 'flamingo', 1_200, cfg, now);
+  // Raw token fields must not be exposed in client snapshot
+  assert.equal('userDailyLimitTokens' in seventh.quota, false);
+  assert.equal('poolLimitTokens' in seventh.quota, false);
+  assert.equal('targetUsers' in seventh.quota, false);
+
+  // Flamingo still works with remaining 2,200 tokens
+  const flamingoAfter = reserveInMemoryQuota('user_1', 'flamingo', 900, cfg, now);
   assert.equal(flamingoAfter.allowed, true);
 });
 
-test('settle adjusts reserved tokens to actual usage and refunds on failure', () => {
+test('settle adjusts percentage using actual tokens and refunds on failure', () => {
   resetInMemoryQuotaStore();
   const cfg = getAiQuotaConfig({});
   const now = new Date('2026-12-30T12:00:00Z');
 
   const res = reserveInMemoryQuota('u_test', 'comeback', 3_800, cfg, now);
   assert.equal(res.allowed, true);
-  assert.equal(res.quota.userUsedTokens, 3_800);
-  assert.equal(res.quota.comebackCalls, 1);
+  assert.equal(res.quota.usedPercent, Math.round((3_800 / 25_000) * 100));
 
-  const settled = settleInMemoryQuota('u_test', 'comeback', 3_800, 2_900, false, cfg, now);
-  assert.equal(settled.userUsedTokens, 2_900);
-  assert.equal(settled.poolUsedTokens, 2_900);
-  assert.equal(settled.comebackCalls, 1);
+  const settled = settleInMemoryQuota('u_test', 'comeback', 3_800, 2_500, false, cfg, now);
+  assert.equal(settled.usedPercent, Math.round((2_500 / 25_000) * 100));
+  assert.equal(settled.remainingPercent, 100 - settled.usedPercent);
 
   const res2 = reserveInMemoryQuota('u_test', 'flamingo', 900, cfg, now);
   assert.equal(res2.allowed, true);
   const refunded = settleInMemoryQuota('u_test', 'flamingo', 900, 0, true, cfg, now);
-  assert.equal(refunded.userUsedTokens, 2_900);
-  assert.equal(refunded.flamingoCalls, 0);
+  assert.equal(refunded.usedPercent, settled.usedPercent);
 });
 
 test('computeEffectiveUserTokenLimit clamps dynamically when >100 active users arrive', () => {

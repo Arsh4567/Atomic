@@ -4,107 +4,88 @@ export interface AiModelMeta {
   id: AiModelId;
   label: string;
   tagline: string;
-  shortTag: string;
   description: string;
-  tokenBadge: string;
-  speedNote: string;
-  estimatedTokens: number;
-  defaultDailyLimit: number;
+  usageNote: string;
   canExecuteActions: boolean;
   starterPrompts: Array<{ title: string; subtitle: string; prompt: string }>;
-  workingSteps: string[];
+  thinkingSteps: string[];
 }
 
 export const AI_MODEL_ORDER: readonly AiModelId[] = ['flamingo', 'comeback'];
-
-export const AI_DEFAULT_USER_DAILY_TOKENS = 25_000;
-export const AI_DEFAULT_TARGET_USERS = 100;
-export const AI_DEFAULT_POOL_TOKENS = 2_500_000;
 
 export const AI_MODELS_META: Record<AiModelId, AiModelMeta> = {
   flamingo: {
     id: 'flamingo',
     label: 'Flamingo',
-    tagline: 'Talks & planning',
-    shortTag: 'Fast · Low tokens',
-    description: 'Best for everyday talks, reflection, brainstorming, and planning your day or week.',
-    tokenBadge: '~900 tok/msg',
-    speedNote: 'Fast replies',
-    estimatedTokens: 900,
-    defaultDailyLimit: 25,
+    tagline: 'Fast for talks & planning',
+    description: 'Light, natural answers for daily planning, focus, and reflection.',
+    usageNote: 'Light usage',
     canExecuteActions: false,
     starterPrompts: [
       {
         title: 'Plan my day',
-        subtitle: 'Fit my habits into today calmly',
+        subtitle: 'Fit my habits calmly into today',
         prompt: 'Help me plan a realistic schedule for today around my active habits.',
       },
       {
-        title: 'Night scrolling help',
-        subtitle: 'Talk through why urges spike late',
+        title: 'Stop late scrolling',
+        subtitle: 'Make tonight easier to unwind',
         prompt: 'Why do I keep scrolling late at night, and how can I make tonight easier?',
       },
       {
-        title: 'Check my progress',
-        subtitle: 'Review my streak, Elo & next step',
+        title: 'Review my progress',
+        subtitle: 'See my momentum & next step',
         prompt: 'Give me an honest check-in on my streak, Elo rating, and best next step.',
       },
       {
-        title: 'Build a weekly reset',
-        subtitle: 'Simple Sunday planning ideas',
+        title: 'Weekly reset',
+        subtitle: 'A calm 10-minute Sunday plan',
         prompt: 'Help me design a simple 10-minute Sunday planning routine.',
       },
     ],
-    workingSteps: ['Thinking…', 'Drafting a calm plan…'],
+    thinkingSteps: [
+      'Reading your context',
+      'Weighing the simplest next step',
+      'Shaping a clear reply',
+    ],
   },
   comeback: {
     id: 'comeback',
     label: 'Comeback',
-    tagline: 'Actions & roadmaps',
-    shortTag: 'Deep · Higher tokens',
-    description: 'Takes more time and tokens to generate 90-day quit roadmaps and edit your habits directly.',
-    tokenBadge: '~3.8k tok/msg',
-    speedNote: 'Takes longer · executes actions',
-    estimatedTokens: 3_800,
-    defaultDailyLimit: 5,
+    tagline: 'Deeper thinking & actions',
+    description: 'Creates 90-day quit roadmaps and updates your habits right inside EloHabit.',
+    usageNote: 'Uses more allowance',
     canExecuteActions: true,
     starterPrompts: [
       {
-        title: 'Generate quit roadmap',
-        subtitle: 'Create a 90-day plan for scrolling',
+        title: 'Build a quit roadmap',
+        subtitle: '90-day plan for reels & feeds',
         prompt: 'Generate a personalized 90-day quit roadmap to stop doomscrolling reels and shorts.',
       },
       {
         title: 'Add a morning habit',
-        subtitle: 'Add 15m reading directly to Today',
+        subtitle: '15m reading directly on Today',
         prompt: 'Add a 15 minute morning reading habit to my daily list.',
       },
       {
         title: 'Organize my habits',
-        subtitle: 'View and audit my active list',
+        subtitle: 'Audit and refine my routine',
         prompt: 'Show all my active habits and suggest any tweaks to keep my routine balanced.',
       },
       {
         title: 'Swap a tough habit',
-        subtitle: 'Replace something with an easier win',
+        subtitle: 'Switch to a 5-minute win',
         prompt: 'Help me swap my hardest habit for a quick 5-minute alternative from the library.',
       },
     ],
-    workingSteps: [
-      'Understanding your goal…',
-      'Designing your plan & app actions…',
-      'Checking safety caps & structure…',
-      'Finalizing changes for EloHabit…',
+    thinkingSteps: [
+      'Understanding your goal',
+      'Mapping triggers and healthy swaps',
+      'Checking safety rules and habit balance',
+      'Preparing your app updates',
     ],
   },
 };
-
-export function formatTokenCount(n: number): string {
-  const safe = Math.max(0, Math.round(n));
-  if (safe >= 1_000_000) return `${(safe / 1_000_000).toFixed(safe % 1_000_000 === 0 ? 0 : 1)}M`;
-  if (safe >= 1_000) return `${(safe / 1_000).toFixed(safe % 1_000 === 0 ? 0 : 1)}k`;
-  return String(safe);
-}
 
 export function formatResetCountdown(resetAtIso?: string, nowMs: number = Date.now()): string {
   const targetMs = resetAtIso ? Date.parse(resetAtIso) : NaN;

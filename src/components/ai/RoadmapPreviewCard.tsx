@@ -20,7 +20,7 @@ export function RoadmapPreviewCard({
     <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] overflow-hidden shadow-[var(--shadow-card)]">
       <div className="px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--inset-well)] flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="w-7 h-7 rounded-lg ai-model-tile-comeback inline-flex items-center justify-center shrink-0">
+          <span className="w-8 h-8 rounded-full bg-[var(--ai-accent-soft)] border border-[var(--ai-accent-border)] text-[var(--ai-accent)] inline-flex items-center justify-center shrink-0">
             <Compass className="w-4 h-4" aria-hidden="true" />
           </span>
           <div className="min-w-0">

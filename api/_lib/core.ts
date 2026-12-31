@@ -182,57 +182,32 @@ function supabaseHeaders(session: VerifiedSession): Record<string, string> {
 function parseRpcQuotaSnapshot(raw: unknown, fallback: AiQuotaSnapshot): AiQuotaSnapshot {
   if (!raw || typeof raw !== 'object') return fallback;
   const o = raw as Record<string, unknown>;
-  const num = (k: string, fb: number) => {
+  const pct = (k: string, fb: number) => {
     const n = Number(o[k]);
-    return Number.isFinite(n) ? Math.max(0, Math.round(n)) : fb;
+    return Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : fb;
   };
+  const usedPercent = pct('usedPercent', fallback.usedPercent);
+  const remainingPercent = pct('remainingPercent', Math.max(0, 100 - usedPercent));
   return {
     day: typeof o.day === 'string' && o.day ? o.day : fallback.day,
     resetAt: typeof o.resetAt === 'string' && o.resetAt ? o.resetAt : fallback.resetAt,
-    targetUsers: Math.max(1, num('targetUsers', fallback.targetUsers)),
-    poolLimitTokens: num('poolLimitTokens', fallback.poolLimitTokens),
-    poolUsedTokens: num('poolUsedTokens', fallback.poolUsedTokens),
-    poolRemainingTokens: num('poolRemainingTokens', fallback.poolRemainingTokens),
-    activeUsersToday: num('activeUsersToday', fallback.activeUsersToday),
-    userDailyLimitTokens: num('userDailyLimitTokens', fallback.userDailyLimitTokens),
-    userEffectiveLimitTokens: num('userEffectiveLimitTokens', fallback.userEffectiveLimitTokens),
-    userUsedTokens: num('userUsedTokens', fallback.userUsedTokens),
-    userRemainingTokens: num('userRemainingTokens', fallback.userRemainingTokens),
-    userCalls: num('userCalls', fallback.userCalls),
-    totalDailyCallLimit: num('totalDailyCallLimit', fallback.totalDailyCallLimit),
-    flamingoCalls: num('flamingoCalls', fallback.flamingoCalls),
-    flamingoDailyLimit: num('flamingoDailyLimit', fallback.flamingoDailyLimit),
-    flamingoRemaining: num('flamingoRemaining', fallback.flamingoRemaining),
-    comebackCalls: num('comebackCalls', fallback.comebackCalls),
-    comebackDailyLimit: num('comebackDailyLimit', fallback.comebackDailyLimit),
-    comebackRemaining: num('comebackRemaining', fallback.comebackRemaining),
+    usedPercent,
+    remainingPercent,
+    flamingoAvailable: typeof o.flamingoAvailable === 'boolean' ? o.flamingoAvailable : remainingPercent > 0,
+    comebackAvailable: typeof o.comebackAvailable === 'boolean' ? o.comebackAvailable : remainingPercent >= 15,
     poolExhausted: Boolean(o.poolExhausted),
     source: 'supabase',
   };
 }
 
 export function buildDefaultQuotaFallback(source: 'fallback' = 'fallback'): AiQuotaSnapshot {
-  const cfg = getAiQuotaConfig();
   return {
     day: getUtcDayKey(),
     resetAt: getNextUtcMidnightIso(),
-    targetUsers: cfg.targetUsers,
-    poolLimitTokens: cfg.dailyPoolTokens,
-    poolUsedTokens: 0,
-    poolRemainingTokens: cfg.dailyPoolTokens,
-    activeUsersToday: 0,
-    userDailyLimitTokens: cfg.userDailyTokens,
-    userEffectiveLimitTokens: cfg.userDailyTokens,
-    userUsedTokens: 0,
-    userRemainingTokens: cfg.userDailyTokens,
-    userCalls: 0,
-    totalDailyCallLimit: cfg.totalDailyCalls,
-    flamingoCalls: 0,
-    flamingoDailyLimit: cfg.flamingoDailyLimit,
-    flamingoRemaining: cfg.flamingoDailyLimit,
-    comebackCalls: 0,
-    comebackDailyLimit: cfg.comebackDailyLimit,
-    comebackRemaining: cfg.comebackDailyLimit,
+    usedPercent: 0,
+    remainingPercent: 100,
+    flamingoAvailable: true,
+    comebackAvailable: true,
     poolExhausted: false,
     source,
   };
@@ -311,8 +286,8 @@ export async function reserveModelQuota(
         return {
           ok: false,
           code: 429,
-          error: 'You have reached today’s AI limit. It resets at midnight UTC.',
-          reason: 'daily_calls',
+          error: "You've reached 100% of your daily allowance. It refreshes at midnight UTC.",
+          reason: 'user_tokens',
         };
       }
       return { ok: true, reservedTokens: model.reserveTokens, quota: buildDefaultQuotaFallback(), usedLegacyRpc: true };

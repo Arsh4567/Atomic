@@ -340,10 +340,30 @@ function publicModelSummary(m: AiModelConfig) {
     tagline: m.tagline,
     description: m.description,
     tier: m.tier,
-    estimatedTokens: m.reserveTokens,
-    dailyCallLimit: m.dailyCallLimit,
     canExecuteActions: m.canExecuteActions,
   };
+}
+
+function extractNativeThoughtSummary(interaction: unknown): string | undefined {
+  if (!interaction || typeof interaction !== 'object') return undefined;
+  const steps = (interaction as { steps?: unknown }).steps;
+  if (!Array.isArray(steps)) return undefined;
+  const chunks: string[] = [];
+  for (const step of steps) {
+    if (!step || typeof step !== 'object') continue;
+    const s = step as { type?: unknown; summary?: unknown };
+    if (s.type !== 'thought' || !Array.isArray(s.summary)) continue;
+    for (const part of s.summary) {
+      if (part && typeof part === 'object') {
+        const p = part as { type?: unknown; text?: unknown };
+        if (p.type === 'text' && typeof p.text === 'string' && p.text.trim()) {
+          chunks.push(p.text.trim());
+        }
+      }
+    }
+  }
+  const combined = chunks.join('\n').trim();
+  return combined ? cleanMarkdownText(combined, 900) : undefined;
 }
 
 export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
@@ -428,6 +448,7 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
           store: true,
           generation_config: {
             thinking_level: modelCfg.thinkingLevel,
+            ...(modelCfg.canExecuteActions ? { thinking_summaries: 'auto' as const } : {}),
             max_output_tokens: modelCfg.maxOutputTokens,
           },
           response_format: {
@@ -483,6 +504,9 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
       return;
     }
 
+    const nativeThought = extractNativeThoughtSummary(result.interaction);
+    const thinkingSummary = nativeThought || parsed.thinkingSummary;
+
     const usageRaw = (result.interaction as { usage?: InteractionUsageLike }).usage;
     const usage = estimateTokenUsage(usageRaw, systemInstruction + result.inputText, outputText);
     settled = true;
@@ -498,14 +522,12 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
 
     res.status(200).json({
       reply: parsed.reply,
-      ...(parsed.thinkingSummary ? { thinkingSummary: parsed.thinkingSummary } : {}),
+      ...(thinkingSummary ? { thinkingSummary } : {}),
       actions: parsed.actions,
       source: 'gemini',
       model: modelId,
       modelLabel: modelCfg.label,
-      providerModel: modelCfg.geminiModel,
       interactionId: result.interaction.id ?? null,
-      usage,
       latencyMs: Math.max(0, Date.now() - startedAt),
       quota: updatedQuota,
     });

@@ -600,23 +600,10 @@ export interface AiUsageInfo {
 export interface AiQuotaSnapshot {
   day: string;
   resetAt: string;
-  targetUsers: number;
-  poolLimitTokens: number;
-  poolUsedTokens: number;
-  poolRemainingTokens: number;
-  activeUsersToday: number;
-  userDailyLimitTokens: number;
-  userEffectiveLimitTokens: number;
-  userUsedTokens: number;
-  userRemainingTokens: number;
-  userCalls: number;
-  totalDailyCallLimit: number;
-  flamingoCalls: number;
-  flamingoDailyLimit: number;
-  flamingoRemaining: number;
-  comebackCalls: number;
-  comebackDailyLimit: number;
-  comebackRemaining: number;
+  usedPercent: number;
+  remainingPercent: number;
+  flamingoAvailable: boolean;
+  comebackAvailable: boolean;
   poolExhausted: boolean;
   source: 'supabase' | 'memory' | 'fallback';
 }
