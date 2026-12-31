@@ -421,12 +421,28 @@ export function SettingsView({
             title="Install EloHabit"
             text={
               pwa.canPromptInstall
-                ? 'Opens full screen and works offline.'
-                : 'In your browser menu, choose “Install app” or “Add to Home Screen”.'
+                ? 'Opens full screen, works offline, and uses the latest icon.'
+                : pwa.iosGuideAvailable
+                  ? 'Tap Share in Safari, then choose “Add to Home Screen”.'
+                  : 'Tap your browser menu (⋮) and choose “Install app” or “Add to Home Screen”.'
             }
           >
             {pwa.canPromptInstall && (
-              <button type="button" onClick={() => void pwa.promptInstall()} className={`${BUTTON} calm-btn-secondary`}>
+              <button
+                type="button"
+                onClick={() => {
+                  void pwa.promptInstall().then((outcome) => {
+                    if (outcome === 'accepted') {
+                      setNotice('EloHabit installed.');
+                    } else if (outcome === 'dismissed') {
+                      setNotice('Install cancelled. You can install anytime from here or your browser menu.');
+                    } else {
+                      setNotice('Use your browser menu → “Install app” or “Add to Home Screen”.');
+                    }
+                  });
+                }}
+                className={`${BUTTON} calm-btn-primary`}
+              >
                 Install
               </button>
             )}

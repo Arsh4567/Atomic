@@ -5,6 +5,9 @@ import '@fontsource-variable/familjen-grotesk';
 import App from './App.tsx';
 import './index.css';
 import { cacheAppForOffline } from './services/reminders';
+import { initPwaInstallListeners } from './hooks/usePwaInstall';
+
+initPwaInstallListeners();
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
