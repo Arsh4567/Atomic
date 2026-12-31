@@ -11,13 +11,15 @@ import { ViewErrorBoundary } from './components/ui/ViewErrorBoundary';
 
 /** One place for the code of every screen, so it can be fetched before someone taps on it. */
 const loadScreen = {
-  roadmap: () => import('./components/quit/RoadmapView'),
+  roadmap: () => import('./components/RoadmapPlaceholderView'),
   sos: () => import('./components/UrgeSosView'),
   focus: () => import('./components/FocusView'),
   setup: () => import('./components/quit/QuitSetup'),
   wave: () => import('./components/quit/UrgeWave'),
 };
-const RoadmapView = lazy(() => loadScreen.roadmap().then((m) => ({ default: m.RoadmapView })));
+const RoadmapPlaceholderView = lazy(() =>
+  loadScreen.roadmap().then((m) => ({ default: m.RoadmapPlaceholderView }))
+);
 const QuitSetup = lazy(() => loadScreen.setup().then((m) => ({ default: m.QuitSetup })));
 const UrgeWave = lazy(() => loadScreen.wave().then((m) => ({ default: m.UrgeWave })));
 const MorningMoment = lazy(() => import('./components/quit/MorningMoment').then((m) => ({ default: m.MorningMoment })));
@@ -1018,7 +1020,7 @@ export default function App() {
         id="main-content"
         tabIndex={-1}
         className={`relative z-[1] flex-1 mx-auto w-full px-3 sm:px-6 pt-4 sm:pt-6 pb-28 md:py-6 focus:outline-none ${
-          route.tab === 'roadmap' ? 'max-w-5xl' : 'max-w-3xl'
+          route.tab === 'sos' ? 'max-w-5xl' : 'max-w-3xl'
         } ${isMonkActive ? 'monk-desaturate' : ''}`}
       >
         {route.tab !== 'focus' && (
@@ -1030,14 +1032,10 @@ export default function App() {
         <ViewErrorBoundary resetKey={`${route.tab}-${route.isIntercept}`}>
           <Suspense fallback={<ViewFallback />}>
             {route.tab === 'roadmap' && (
-              <RoadmapView
-                quit={quit}
-                today={state.today.date}
-                onUrge={openWave}
-                onPractice={openPractice}
-                onNewPlan={openSetup}
-                onGoToFocus={() => handleSelectTab('focus')}
-                onOpenAssistant={openAssistant}
+              <RoadmapPlaceholderView
+                onOpenNeuron={() => handleSelectTab('sos')}
+                onOpenFocus={() => handleSelectTab('focus')}
+                onOpenManifestation={() => handleSelectTab('voice')}
               />
             )}
 
@@ -1055,13 +1053,17 @@ export default function App() {
 
             {route.tab === 'sos' && (
               <UrgeSosView
+                quit={quit}
                 logs={state.urgeLogs}
                 voiceNotes={state.voiceNotes}
                 userId={auth.user?.id ?? null}
                 todayDate={state.today.date}
                 initialTrigger={sosInitialTrigger}
                 onLogUrge={handleLogUrge}
+                onPractice={openPractice}
+                onNewPlan={openSetup}
                 onGoToFocus={() => handleSelectTab('focus')}
+                onOpenAssistant={openAssistant}
                 onOpenManifestation={() => handleSelectTab('voice')}
                 onExit={() => handleSelectTab('roadmap')}
                 onOpenInterceptor={handleOpenInterceptor}
@@ -1092,7 +1094,7 @@ export default function App() {
                 role={auth.role}
                 syncStatus={cloud.status}
                 onSignIn={openAuthModal}
-                onOpenRoadmap={() => handleSelectTab('roadmap')}
+                onOpenRoadmap={() => handleSelectTab('sos')}
                 onSaveProfile={handleSaveProfile}
                 onUnlockCosmetic={handleUnlockCosmetic}
               />
@@ -1130,7 +1132,7 @@ export default function App() {
             onDone={(plan) => {
               setSetup(null);
               quit.actions.start(plan);
-              handleSelectTab('roadmap');
+              handleSelectTab('sos');
             }}
           />
         </Suspense>
@@ -1161,7 +1163,7 @@ export default function App() {
         <SlipDialog plan={quit.plan} stats={quit.stats} onSave={quit.actions.slip} onClose={() => setSlipOpen(false)} />
       )}
 
-      {quit.moment !== null && !wave && !setup && !slipOpen && route.tab === 'roadmap' && (
+      {quit.moment !== null && !wave && !setup && !slipOpen && route.tab === 'sos' && (
         <Suspense fallback={null}>
           <MorningMoment
             key={quit.moment}

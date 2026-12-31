@@ -48,7 +48,7 @@ test('the evening check-in asks about the roadmap day once and never names the h
     assert.equal(await checkAndFireSmartReminders(true, '2026-12-27', new Date(2026, 11, 27, 12, 0, 0)), null);
     // Roadmap day has no answer yet
     assert.equal(await checkAndFireSmartReminders(true, '2026-12-27', evening), 'evening');
-    assert.deepEqual(sent, [{ title: 'How was today?', body: "One tap lights today's lamp.", url: '/roadmap' }]);
+    assert.deepEqual(sent, [{ title: 'How was today?', body: "One tap lights today's lamp.", url: '/neuron' }]);
     // Only once a day
     assert.equal(await checkAndFireSmartReminders(true, '2026-12-27', evening), null);
     assert.equal(sent.length, 1);

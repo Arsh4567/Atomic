@@ -254,7 +254,7 @@ export async function sendHabitNotification(
     data: { url: extra.url || '/' },
     vibrate: extra.urgent ? [180, 80, 180, 80, 180] : [120, 60, 120],
     actions: extra.actions ?? [
-      { action: 'open-roadmap', title: 'Open roadmap' },
+      { action: 'open-neuron', title: 'Open Neuron' },
       { action: 'open-urge', title: 'Neuron' },
     ],
   };
@@ -324,11 +324,11 @@ export async function checkAndFireSmartReminders(
     isTimeReached(prefs.eveningTime, now)
   ) {
     const res = await sendHabitNotification('How was today?', "One tap lights today's lamp.", {
-      url: '/roadmap',
+      url: '/neuron',
       tag: 'elohabit-evening-streak',
       actions: [
-        { action: 'open-roadmap', title: 'Open roadmap' },
-        { action: 'open-urge', title: 'Neuron' },
+        { action: 'open-neuron', title: 'Open Neuron' },
+        { action: 'open-manifestation', title: 'Manifestation' },
       ],
     });
     if (res.ok) {
@@ -343,10 +343,10 @@ export async function checkAndFireSmartReminders(
       'New day on your road',
       'Check your next step and keep the lamps moving toward morning.',
       {
-        url: '/',
+        url: '/neuron',
         tag: 'elohabit-morning-kickoff',
         actions: [
-          { action: 'open-roadmap', title: 'Open roadmap' },
+          { action: 'open-neuron', title: 'Open Neuron' },
           { action: 'open-focus', title: 'Start Focus' },
         ],
       }

@@ -1,6 +1,6 @@
 /* EloHabit service worker: offline app files, notification taps, evening reminder on installed Android apps. */
 
-const CACHE_NAME = 'elohabit-shell-v18';
+const CACHE_NAME = 'elohabit-shell-v19';
 // Written by src/services/reminders.ts
 const REMINDER_CACHE = 'reminder-status-v1';
 const REMINDER_STATUS_URL = '/__reminder-status.json';
@@ -169,7 +169,7 @@ async function eveningReminder() {
     icon: '/icons/app-icon-192.png',
     badge: '/icons/app-icon-192.png',
     tag: 'elohabit-evening-streak',
-    data: { url: '/' },
+    data: { url: '/neuron' },
   });
   await cache.put(REMINDER_STATUS_URL, new Response(JSON.stringify({ ...status, sentDate: today })));
 }
