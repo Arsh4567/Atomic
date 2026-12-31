@@ -139,13 +139,13 @@ export const WindowBadge = memo(function WindowBadge({
 export const BrandMark = memo(function BrandMark({ size = 28 }: { size?: number }) {
   return (
     <img
-      src="/icons/brand-logo.webp"
+      src="/icons/brand-logo.webp?v=2"
       alt=""
       aria-hidden="true"
       width={size}
       height={size}
       style={{ width: size, height: size }}
-      className="shrink-0 object-contain select-none"
+      className="shrink-0 object-cover select-none rounded-[22%] ring-1 ring-white/15 shadow-sm"
     />
   );
 });
