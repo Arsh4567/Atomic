@@ -96,7 +96,7 @@ function Switch({ checked, label, onToggle }: { checked: boolean; label: string;
       <span
         className={`h-7 w-12 rounded-full border p-0.5 flex items-center transition-colors duration-150 ${
           checked
-            ? 'bg-[var(--sage-strong)] border-[var(--sage-strong)]'
+            ? 'bg-[var(--amber)] border-[var(--amber)]'
             : 'bg-[var(--elevated)] border-[var(--ink-muted)]'
         }`}
       >
@@ -241,7 +241,7 @@ export function SettingsView({
         isLight === light ? 'segment-active' : 'border-transparent text-[var(--ink-secondary)]'
       }`}
     >
-      {light ? <SunMedium className="w-4 h-4" aria-hidden="true" /> : <Moon className="w-4 h-4" aria-hidden="true" />}
+      {light ? <SunMedium className={`w-4 h-4 ${isLight === light ? "text-[var(--amber)]" : ""}`} aria-hidden="true" /> : <Moon className={`w-4 h-4 ${isLight === light ? "text-[var(--amber)]" : ""}`} aria-hidden="true" />}
       {light ? 'Light' : 'Dark'}
     </button>
   );
@@ -471,7 +471,7 @@ export function SettingsView({
           <button
             type="button"
             onClick={() => setConfirm('reset')}
-            className={`${BUTTON} calm-btn-secondary !text-[var(--terracotta)]`}
+            className={`${BUTTON} calm-btn-danger`}
           >
             Reset
           </button>
@@ -481,7 +481,7 @@ export function SettingsView({
             <button
               type="button"
               onClick={() => setConfirm('delete')}
-              className={`${BUTTON} calm-btn-secondary !text-[var(--terracotta)]`}
+              className={`${BUTTON} calm-btn-danger`}
             >
               Delete
             </button>

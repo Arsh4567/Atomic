@@ -135,7 +135,7 @@ export function useCircadianTheme(
     document.documentElement.setAttribute('data-theme', info.resolvedTheme);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute('content', info.resolvedTheme === 'daylight' ? '#F8F9FA' : '#0B0C0F');
+      meta.setAttribute('content', info.resolvedTheme === 'daylight' ? '#FBF8F3' : '#070914');
     }
   }, [info.resolvedTheme]);
 

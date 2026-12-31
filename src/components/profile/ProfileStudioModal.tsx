@@ -388,7 +388,7 @@ export const ProfileStudioModal = memo(function ProfileStudioModal({
                           {banner.rarity}
                         </span>
                         {selected && (
-                          <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[var(--sage)] text-white flex items-center justify-center shadow">
+                          <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[var(--sage)] text-[var(--ink-on-accent)] flex items-center justify-center shadow">
                             <Check className="w-3.5 h-3.5" />
                           </span>
                         )}
@@ -504,7 +504,7 @@ export const ProfileStudioModal = memo(function ProfileStudioModal({
                           {effect.rarity}
                         </span>
                         {selected && (
-                          <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[var(--sage)] text-white flex items-center justify-center">
+                          <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[var(--sage)] text-[var(--ink-on-accent)] flex items-center justify-center">
                             <Check className="w-3.5 h-3.5" />
                           </span>
                         )}

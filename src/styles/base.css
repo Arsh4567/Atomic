@@ -30,11 +30,11 @@
     overscroll-behavior-y: none;
     scrollbar-width: thin;
     scrollbar-color: var(--border-strong) transparent;
-    transition: background-color 200ms ease, color 200ms ease;
+    transition: background-color 220ms ease, color 220ms ease;
   }
 
   body {
-    line-height: 1.5;
+    line-height: 1.52;
   }
 
   h1,
@@ -42,12 +42,12 @@
   h3 {
     font-family: var(--font-display);
     letter-spacing: -0.028em;
-    line-height: 1.2;
+    line-height: 1.18;
     text-wrap: balance;
   }
 
   ::selection {
-    background-color: var(--sage-soft);
+    background-color: var(--amber-soft);
     color: var(--ink);
   }
 
@@ -89,9 +89,9 @@
   [role="button"]:focus-visible,
   [role="switch"]:focus-visible,
   [role="tab"]:focus-visible {
-    outline: 2px solid var(--sage-strong);
+    outline: 2px solid var(--amber);
     outline-offset: 2px;
-    box-shadow: 0 0 0 4px var(--sage-soft);
+    box-shadow: 0 0 0 4px var(--amber-soft);
   }
 
   .skip-to-content {
@@ -100,7 +100,7 @@
     left: 16px;
     z-index: 100;
     padding: 10px 16px;
-    border-radius: 12px;
+    border-radius: 14px;
     background-color: var(--btn-primary-bg);
     color: var(--btn-primary-fg);
     font-size: 13px;
@@ -119,24 +119,22 @@
   }
 }
 
-/* Dynamic subtle Google-AI-style ambient washes behind crisp white/charcoal cards */
+/* Compositor-friendly Warm Dawn / Midnight Lantern ambient canvas (NO background-attachment: fixed) */
 .obsidian-canvas {
   background-color: var(--canvas);
   background-image:
-    radial-gradient(ellipse 68% 42% at 14% -6%, rgba(16, 185, 129, 0.085) 0%, transparent 62%),
-    radial-gradient(ellipse 58% 38% at 88% 4%, rgba(56, 189, 248, 0.075) 0%, transparent 60%),
-    radial-gradient(ellipse 50% 34% at 50% 100%, rgba(16, 185, 129, 0.045) 0%, transparent 65%);
-  background-attachment: fixed;
+    radial-gradient(ellipse 72% 38% at 14% 0%, rgba(217, 119, 6, 0.085) 0%, transparent 64%),
+    radial-gradient(ellipse 62% 34% at 88% 2%, rgba(67, 56, 202, 0.055) 0%, transparent 62%);
   color: var(--ink);
   position: relative;
-  transition: background-color 200ms ease, color 200ms ease;
+  transition: background-color 220ms ease, color 220ms ease;
 }
 
 html[data-theme='dusk'] .obsidian-canvas,
 html[data-theme='monk'] .obsidian-canvas {
   background-image:
-    radial-gradient(ellipse 65% 40% at 16% -8%, rgba(16, 185, 129, 0.11) 0%, transparent 62%),
-    radial-gradient(ellipse 55% 36% at 86% 6%, rgba(59, 130, 246, 0.08) 0%, transparent 60%);
+    radial-gradient(ellipse 70% 36% at 16% 0%, rgba(245, 185, 81, 0.11) 0%, transparent 62%),
+    radial-gradient(ellipse 60% 34% at 86% 4%, rgba(99, 102, 241, 0.10) 0%, transparent 60%);
 }
 
 .obsidian-canvas[data-ambient='complete'] {
@@ -148,7 +146,7 @@ html[data-theme='monk'] .obsidian-canvas {
   display: none;
 }
 
-/* Crisp Notion/Linear style cards */
+/* Unified elevated cards with crisp 1px top highlight */
 .obsidian-card,
 .calm-card,
 .bento-tile,
@@ -190,8 +188,8 @@ html[data-theme='monk'] .obsidian-canvas {
 
 .obsidian-row-done {
   background-color: var(--surface);
-  background-image: linear-gradient(90deg, var(--sage-soft) 0%, transparent 72%);
-  border: 1px solid var(--sage-border);
+  background-image: linear-gradient(90deg, var(--amber-soft) 0%, transparent 72%);
+  border: 1px solid var(--amber-border);
 }
 
 .calm-well {
@@ -199,12 +197,14 @@ html[data-theme='monk'] .obsidian-canvas {
   border: 1px solid var(--border-subtle);
 }
 
+/* Unified Button System: Primary (Lantern Amber), Secondary (Frosted), Ghost, Danger, Icon-Circle */
 .calm-btn-primary {
   background-color: var(--btn-primary-bg);
   color: var(--btn-primary-fg);
   box-shadow: var(--btn-primary-shadow);
   position: relative;
   overflow: hidden;
+  font-weight: 600;
   transition:
     background-color 150ms ease,
     box-shadow 180ms ease,
@@ -225,7 +225,7 @@ html[data-theme='monk'] .obsidian-canvas {
   background: linear-gradient(
     115deg,
     transparent 20%,
-    rgba(255, 255, 255, 0.16) 50%,
+    rgba(255, 255, 255, 0.22) 50%,
     transparent 80%
   );
   transform: translateX(-110%);
@@ -245,6 +245,7 @@ html[data-theme='monk'] .obsidian-canvas {
   background-color: var(--elevated);
   color: var(--ink);
   border: 1px solid var(--border);
+  box-shadow: 0 1px 0 var(--hairline-top) inset;
   transition:
     background-color 150ms ease,
     border-color 150ms ease,
@@ -261,13 +262,27 @@ html[data-theme='monk'] .obsidian-canvas {
   transform: scale3d(0.98, 0.98, 1);
 }
 
-.segment-active {
-  background-color: var(--segment-active-bg);
-  color: var(--segment-active-fg);
-  border: 1px solid var(--segment-active-border);
-  box-shadow: var(--segment-active-shadow);
+.calm-btn-ghost {
+  background-color: transparent;
+  color: var(--ink-secondary);
+  border: 1px solid transparent;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    border-color 150ms ease,
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+.calm-btn-ghost:hover:not(:disabled) {
+  background-color: var(--elevated);
+  color: var(--ink);
+}
+
+.calm-btn-ghost:active:not(:disabled) {
+  transform: scale3d(0.97, 0.97, 1);
+}
+
+.calm-btn-danger,
 .calm-btn-sos {
   background-color: var(--surface);
   color: var(--terracotta);
@@ -279,17 +294,53 @@ html[data-theme='monk'] .obsidian-canvas {
     transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+.calm-btn-danger:hover:not(:disabled),
 .calm-btn-sos:hover:not(:disabled) {
   background-color: var(--terracotta-soft);
   border-color: var(--terracotta);
   color: var(--terracotta-strong);
 }
 
+.calm-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 9999px;
+  background-color: var(--elevated);
+  border: 1px solid var(--border);
+  color: var(--ink-secondary);
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.calm-icon-btn:hover:not(:disabled) {
+  background-color: var(--surface-hover);
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.calm-icon-btn:active:not(:disabled) {
+  transform: scale3d(0.94, 0.94, 1);
+}
+
+.segment-active {
+  background-color: var(--segment-active-bg);
+  color: var(--segment-active-fg);
+  border: 1px solid var(--segment-active-border);
+  box-shadow: var(--segment-active-shadow);
+}
+
 /* Custom range slider for Focus audio */
 .focus-range {
   -webkit-appearance: none;
   appearance: none;
-  height: 4px;
+  height: 5px;
   border-radius: 9999px;
   background: var(--elevated);
   border: 1px solid var(--border-subtle);
@@ -299,27 +350,27 @@ html[data-theme='monk'] .obsidian-canvas {
 .focus-range::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   border-radius: 9999px;
-  background: var(--sage);
+  background: var(--amber);
   border: 2px solid var(--canvas);
-  box-shadow: 0 0 0 1px var(--sage-border);
+  box-shadow: 0 0 0 2px var(--amber-border);
   cursor: pointer;
   transition: transform 140ms ease;
 }
 
 .focus-range::-webkit-slider-thumb:hover {
-  transform: scale(1.12);
+  transform: scale(1.14);
 }
 
 .focus-range::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   border-radius: 9999px;
-  background: var(--sage);
+  background: var(--amber);
   border: 2px solid var(--canvas);
-  box-shadow: 0 0 0 1px var(--sage-border);
+  box-shadow: 0 0 0 2px var(--amber-border);
   cursor: pointer;
 }
 
@@ -327,6 +378,7 @@ html[data-theme='monk'] .obsidian-canvas {
   background-color: var(--inset-well);
   color: var(--ink);
   border: 1px solid var(--border);
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
 }
 
 .calm-input::placeholder {
@@ -334,11 +386,12 @@ html[data-theme='monk'] .obsidian-canvas {
 }
 
 .calm-input:focus {
-  border-color: var(--border-strong);
+  border-color: var(--amber-border);
+  box-shadow: 0 0 0 3px var(--amber-soft);
 }
 
 .calm-input:focus-visible {
-  outline: 2px solid var(--sage);
+  outline: 2px solid var(--amber);
   outline-offset: 2px;
 }
 
@@ -376,8 +429,10 @@ html[data-theme='monk'] .obsidian-canvas {
 }
 
 .mobile-dock-surface {
-  background-color: var(--surface-solid);
+  background-color: var(--dock-surface);
   border-top: 1px solid var(--border);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   box-shadow: var(--shadow-dock);
 }
 
@@ -395,20 +450,15 @@ html[data-theme='monk'] .obsidian-canvas {
   display: none;
 }
 
-/* Minimalist deeper Clock-app Focus Stage */
+/* Atmospheric Deep-Work Lantern Chamber (Focus Stage) */
 .focus-stage {
   position: relative;
   overflow: hidden;
-  background-color: #ffffff;
-  background-image: radial-gradient(
-    ellipse 85% 65% at 50% 42%,
-    rgba(241, 245, 249, 0.9) 0%,
-    rgba(255, 255, 255, 1) 72%
-  );
-  border: 1px solid rgba(17, 24, 39, 0.09);
-  box-shadow:
-    0 1px 2px rgba(17, 24, 39, 0.04),
-    0 12px 32px rgba(17, 24, 39, 0.06);
+  background-color: #FFFFFF;
+  background-image:
+    radial-gradient(ellipse 85% 65% at 50% 38%, rgba(251, 240, 220, 0.72) 0%, rgba(255, 255, 255, 1) 72%);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
   transition:
     border-color 320ms cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -417,20 +467,20 @@ html[data-theme='monk'] .obsidian-canvas {
 
 html[data-theme='dusk'] .focus-stage,
 html[data-theme='monk'] .focus-stage {
-  background-color: #07080c;
-  background-image: radial-gradient(
-    ellipse 90% 70% at 50% 42%,
-    rgba(20, 24, 34, 0.96) 0%,
-    rgba(7, 8, 12, 1) 74%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.075);
+  background-color: #090C1B;
+  background-image:
+    radial-gradient(ellipse 92% 72% at 50% 38%, rgba(28, 34, 68, 0.92) 0%, rgba(9, 12, 27, 1) 74%);
+  border: 1px solid rgba(255, 255, 255, 0.10);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.04),
-    0 20px 52px rgba(0, 0, 0, 0.52);
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 24px 56px -14px rgba(2, 4, 14, 0.72);
 }
 
 .focus-stage[data-running='true'] {
-  border-color: var(--sage-border);
+  border-color: var(--amber-border);
+  box-shadow:
+    inset 0 1px 0 var(--hairline-top),
+    0 18px 46px -14px var(--amber-glow);
 }
 
 .focus-stage-aura {
@@ -438,9 +488,10 @@ html[data-theme='monk'] .focus-stage {
   position: absolute;
   inset: -18%;
   background: radial-gradient(
-    circle at 50% 46%,
-    var(--sage-soft) 0%,
-    transparent 56%
+    circle at 50% 44%,
+    var(--amber-soft) 0%,
+    rgba(245, 185, 81, 0.04) 36%,
+    transparent 62%
   );
   opacity: 0;
   transform: scale(0.92);
@@ -448,24 +499,24 @@ html[data-theme='monk'] .focus-stage {
 }
 
 .focus-stage[data-running='true'] .focus-stage-aura {
-  opacity: 0.72;
+  opacity: 0.85;
   animation: focusAuraBreath 5.6s ease-in-out infinite;
 }
 
 html[data-theme='dusk'] .focus-stage[data-running='true'] .focus-stage-aura,
 html[data-theme='monk'] .focus-stage[data-running='true'] .focus-stage-aura {
-  opacity: 0.9;
+  opacity: 1;
 }
 
 @keyframes focusAuraBreath {
   0%,
   100% {
     transform: scale(0.92);
-    opacity: 0.6;
+    opacity: 0.62;
   }
   50% {
     transform: scale(1.06);
-    opacity: 0.95;
+    opacity: 1;
   }
 }
 
@@ -505,7 +556,7 @@ html[data-theme='monk'] .focus-stage[data-running='true'] .focus-stage-aura {
 @keyframes focusCompletePulse {
   0% {
     transform: scale(0.92);
-    opacity: 0.75;
+    opacity: 0.78;
   }
   100% {
     transform: scale(1.16);
@@ -538,18 +589,18 @@ html[data-theme='monk'] .focus-stage[data-running='true'] .focus-stage-aura {
 .focus-digit-input:focus {
   outline: none;
   background-color: var(--elevated);
-  border-color: var(--sage-border);
-  box-shadow: 0 0 0 3px var(--sage-soft);
+  border-color: var(--amber-border);
+  box-shadow: 0 0 0 3px var(--amber-soft);
 }
 
 html[data-theme='dusk'] .focus-digit-input:hover,
 html[data-theme='monk'] .focus-digit-input:hover,
 html[data-theme='dusk'] .focus-digit-input:focus,
 html[data-theme='monk'] .focus-digit-input:focus {
-  background-color: rgba(255, 255, 255, 0.055);
+  background-color: rgba(255, 255, 255, 0.06);
 }
 
-/* Enhanced Dashboard Hero Greeting & 3D Navbar Icons */
+/* Dashboard Hero Typography & 3D Navbar Icons */
 .dashboard-hero-title {
   font-family: var(--font-display);
   letter-spacing: -0.035em;
@@ -557,7 +608,7 @@ html[data-theme='monk'] .focus-digit-input:focus {
 }
 
 .dashboard-name-gradient {
-  background: linear-gradient(120deg, #047857 0%, #10b981 52%, #0f766e 100%);
+  background: linear-gradient(120deg, #9A3F06 0%, #D97706 52%, #B45309 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -565,42 +616,41 @@ html[data-theme='monk'] .focus-digit-input:focus {
 
 html[data-theme='dusk'] .dashboard-name-gradient,
 html[data-theme='monk'] .dashboard-name-gradient {
-  background: linear-gradient(120deg, #34d399 0%, #10b981 55%, #2dd4bf 100%);
+  background: linear-gradient(120deg, #FFD68A 0%, #F5B951 55%, #F59E0B 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
 .nav-icon-3d {
-  filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.14));
+  filter: drop-shadow(0 2px 4px rgba(17, 22, 41, 0.14));
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), filter 220ms ease;
 }
 
 html[data-theme='dusk'] .nav-icon-3d,
 html[data-theme='monk'] .nav-icon-3d {
-  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.45));
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55));
 }
 
 .nav-tab-btn:hover .nav-icon-3d {
   transform: translate3d(0, -1.5px, 0) scale(1.09);
 }
 
-/* Tap-to-complete circle on Today: the tick previews on hover, fills on press */
 .habit-check-ring {
   color: transparent;
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
 .habit-check:active .habit-check-ring {
-  background-color: var(--sage-strong);
-  border-color: var(--sage-strong);
+  background-color: var(--amber);
+  border-color: var(--amber);
   color: var(--ink-on-accent);
 }
 
 @media (hover: hover) {
   .habit-check:hover .habit-check-ring {
-    border-color: var(--sage-strong);
-    color: var(--sage-strong);
+    border-color: var(--amber);
+    color: var(--amber);
   }
 }
 
@@ -610,8 +660,8 @@ html[data-theme='monk'] .nav-icon-3d {
 
 .today-card-done {
   background-color: var(--surface);
-  background-image: linear-gradient(var(--sage-soft), var(--sage-soft));
-  border-color: var(--sage-border);
+  background-image: linear-gradient(var(--amber-soft), var(--amber-soft));
+  border-color: var(--amber-border);
 }
 
 /* Tactile Micro-Animations & Spring Physics */
@@ -687,8 +737,8 @@ html[data-theme='monk'] .nav-icon-3d {
   }
   30% {
     transform: scale(1.08);
-    border-color: var(--sage);
-    box-shadow: 0 0 0 4px var(--sage-soft);
+    border-color: var(--amber);
+    box-shadow: 0 0 0 4px var(--amber-soft);
   }
   100% {
     transform: scale(1);
@@ -733,11 +783,11 @@ html[data-theme='monk'] .nav-icon-3d {
   pointer-events: none;
 }
 
-/* ChatGPT-style collapsible slide-out sidebar */
+/* Collapsible slide-out sidebar */
 .chatgpt-sidebar-backdrop {
-  background-color: rgba(15, 17, 23, 0.34);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
+  background-color: rgba(12, 16, 36, 0.38);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   opacity: 0;
   transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -748,15 +798,15 @@ html[data-theme='monk'] .nav-icon-3d {
 
 html[data-theme='dusk'] .chatgpt-sidebar-backdrop,
 html[data-theme='monk'] .chatgpt-sidebar-backdrop {
-  background-color: rgba(0, 0, 0, 0.56);
+  background-color: rgba(3, 5, 14, 0.62);
 }
 
 .chatgpt-sidebar {
-  background-color: #fbfcfd;
-  border-right: 1px solid rgba(17, 24, 39, 0.08);
+  background-color: #FAF6EF;
+  border-right: 1px solid var(--border);
   box-shadow:
-    0 20px 60px rgba(17, 24, 39, 0.16),
-    0 2px 10px rgba(17, 24, 39, 0.06);
+    0 24px 64px rgba(17, 22, 41, 0.16),
+    0 2px 10px rgba(17, 22, 41, 0.06);
   transform: translate3d(-100%, 0, 0);
   transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
@@ -768,11 +818,11 @@ html[data-theme='monk'] .chatgpt-sidebar-backdrop {
 
 html[data-theme='dusk'] .chatgpt-sidebar,
 html[data-theme='monk'] .chatgpt-sidebar {
-  background-color: #111318;
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  background-color: #0B0E1D;
+  border-right: 1px solid rgba(255, 255, 255, 0.09);
   box-shadow:
-    0 24px 64px rgba(0, 0, 0, 0.62),
-    inset -1px 0 0 rgba(255, 255, 255, 0.025);
+    0 28px 72px rgba(2, 4, 14, 0.76),
+    inset -1px 0 0 rgba(255, 255, 255, 0.04);
 }
 
 .chatgpt-sidebar-item {
@@ -804,8 +854,8 @@ html[data-theme='monk'] .chatgpt-sidebar {
 
 .chatgpt-sidebar-coach-btn {
   background-color: var(--surface);
-  border: 1px solid var(--border-strong);
-  box-shadow: 0 1px 3px rgba(17, 24, 39, 0.05);
+  border: 1px solid var(--amber-border);
+  box-shadow: 0 1px 0 var(--hairline-top) inset, 0 6px 18px -8px var(--amber-glow);
   transition:
     background-color 150ms ease,
     border-color 150ms ease,
@@ -815,8 +865,8 @@ html[data-theme='monk'] .chatgpt-sidebar {
 
 .chatgpt-sidebar-coach-btn:hover {
   background-color: var(--elevated);
-  border-color: var(--sage-border);
-  box-shadow: 0 2px 10px var(--sage-soft);
+  border-color: var(--amber);
+  box-shadow: 0 1px 0 var(--hairline-top) inset, 0 8px 24px -6px var(--amber-glow);
 }
 
 .chatgpt-sidebar-coach-btn:active {

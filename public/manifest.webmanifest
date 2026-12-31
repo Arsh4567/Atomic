@@ -10,8 +10,8 @@
     "standalone",
     "minimal-ui"
   ],
-  "background_color": "#F8F9FA",
-  "theme_color": "#F8F9FA",
+  "background_color": "#070914",
+  "theme_color": "#070914",
   "orientation": "portrait-primary",
   "launch_handler": {
     "client_mode": "navigate-existing"

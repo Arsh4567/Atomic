@@ -765,8 +765,8 @@
   bottom: 8px;
   width: 2px;
   border-radius: 9999px;
-  background-color: var(--sage);
-  box-shadow: 0 0 8px rgba(52, 211, 153, 0.45);
+  background-color: var(--amber);
+  box-shadow: 0 0 8px var(--amber-glow);
 }
 
 /* ============================================================================
@@ -774,14 +774,14 @@
    ============================================================================ */
 @keyframes actionPulseRing {
   0% {
-    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.52);
+    box-shadow: 0 0 0 0 rgba(245, 185, 81, 0.52);
     transform: scale3d(0.93, 0.93, 1);
   }
   45% {
     transform: scale3d(1.03, 1.03, 1);
   }
   100% {
-    box-shadow: 0 0 0 12px rgba(52, 211, 153, 0);
+    box-shadow: 0 0 0 12px rgba(245, 185, 81, 0);
     transform: scale3d(1, 1, 1);
   }
 }
@@ -1054,7 +1054,7 @@
   transform: scale(1);
 }
 
-/* Trust Emerald-Blue "guided step by step roadmap" */
+/* Warm Lantern-Indigo "guided step by step roadmap" */
 .aaa-trust-highlight {
   display: inline-block;
   font-weight: 800;

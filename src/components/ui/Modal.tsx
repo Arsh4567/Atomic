@@ -43,7 +43,7 @@ export const Modal = memo(function Modal({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      className="fixed inset-0 z-[70] bg-[var(--backdrop-scrim)] backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 overscroll-contain-sheet"
+      className="fixed inset-0 z-[70] bg-[var(--backdrop-scrim)] backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overscroll-contain-sheet"
       onClick={onClose}
     >
       <div
@@ -51,12 +51,12 @@ export const Modal = memo(function Modal({
         tabIndex={-1}
         data-testid={testId}
         onClick={(e) => e.stopPropagation()}
-        className={`calm-card w-full ${maxWidthClass} rounded-t-3xl sm:rounded-3xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-6 max-h-[90dvh] overflow-y-auto space-y-5 outline-none`}
+        className={`calm-card w-full ${maxWidthClass} rounded-t-3xl sm:rounded-3xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-6 max-h-[90dvh] overflow-y-auto space-y-5 outline-none shadow-[var(--shadow-modal)]`}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             {eyebrow && (
-              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--sage-strong)]">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--amber)]">
                 {eyebrow}
               </p>
             )}

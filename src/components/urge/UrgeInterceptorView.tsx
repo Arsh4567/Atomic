@@ -361,7 +361,7 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
                     onClick={() => handleSetBaseDuration(sec)}
                     className={`min-h-[40px] rounded-lg border text-[13px] font-medium num transition-colors cursor-pointer ${
                       active
-                        ? 'border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage-strong)]'
+                        ? 'border-[var(--urge-border)] bg-[var(--urge-soft)] text-[var(--urge)] font-semibold'
                         : 'border-[var(--border)] bg-[var(--inset-well)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
                     }`}
                   >
@@ -534,7 +534,7 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
                         isLastOdd ? 'col-span-2 sm:col-span-1' : ''
                       } ${
                         active
-                          ? 'segment-active text-[var(--sage-strong)]'
+                          ? 'segment-active text-[var(--urge)]'
                           : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
                       }`}
                     >
@@ -571,7 +571,7 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
                   onClick={() => setForceFull60((v) => !v)}
                   className={`min-h-[36px] px-3 rounded-lg border font-medium transition-colors cursor-pointer ${
                     forceFull60
-                      ? 'border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage-strong)]'
+                      ? 'border-[var(--urge-border)] bg-[var(--urge-soft)] text-[var(--urge)] font-semibold'
                       : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
                   }`}
                 >
@@ -722,7 +722,7 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
                 type="button"
                 onClick={handleUrgeSurfed}
                 data-testid="urge-surfed-btn"
-                className="w-full min-h-[54px] px-5 rounded-xl border border-[var(--sage-border)] bg-[var(--sage-strong)] text-[var(--ink-on-accent)] text-[14px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-opacity hover:opacity-95"
+                className="w-full min-h-[54px] px-5 rounded-xl calm-btn-primary text-[14px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-ui"
               >
                 <Check className="w-4 h-4" strokeWidth={2.4} aria-hidden="true" />
                 <span>I&apos;m Good — Return to Real Life (+Urge Surfed)</span>

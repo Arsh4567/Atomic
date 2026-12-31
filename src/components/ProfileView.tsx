@@ -205,7 +205,7 @@ export const ProfileView = memo(function ProfileView({
             >
               {copiedRank ? (
                 <>
-                  <Check className="w-3.5 h-3.5 text-emerald-300" />
+                  <Check className="w-3.5 h-3.5 text-[var(--amber)]" />
                   <span>Copied</span>
                 </>
               ) : (
@@ -219,7 +219,7 @@ export const ProfileView = memo(function ProfileView({
       {/* Friends & Direct Messages Hub Card */}
       <section className="calm-card rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-[var(--sage-soft)] text-[var(--sage-strong)] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[var(--amber)] flex items-center justify-center shrink-0">
             <Users className="w-5 h-5" />
           </div>
           <div className="min-w-0">
@@ -228,7 +228,7 @@ export const ProfileView = memo(function ProfileView({
                 Friends & Messages
               </p>
               {friendBundle.incoming.length > 0 && (
-                <span className="px-2 py-0.5 rounded-full bg-[var(--sage-strong)] text-[var(--ink-on-accent)] text-[10.5px] font-bold">
+                <span className="px-2 py-0.5 rounded-full bg-[var(--amber)] text-[var(--ink-on-accent)] text-[10.5px] font-bold">
                   {friendBundle.incoming.length} new request
                 </span>
               )}
@@ -346,7 +346,7 @@ export const ProfileView = memo(function ProfileView({
                 title={day.date}
                 className={`h-9 rounded-xl border flex items-center justify-center text-[11.5px] font-medium num transition-ui ${
                   day.status === 'done'
-                    ? 'bg-[var(--sage-strong)] border-[var(--sage-strong)] text-[var(--ink-on-accent)] font-semibold'
+                    ? 'bg-[var(--amber)] border-[var(--amber)] text-[var(--ink-on-accent)] font-semibold shadow-[0_0_8px_var(--amber-glow)]'
                     : day.status === 'missed'
                     ? 'bg-[var(--terracotta-soft)] border-[var(--terracotta-border)] text-[var(--terracotta)]'
                     : 'bg-[var(--inset-well)] border-[var(--border-subtle)] text-[var(--ink-muted)]'
@@ -362,7 +362,7 @@ export const ProfileView = memo(function ProfileView({
       {/* Active Comeback Roadmap */}
       <section className="calm-card rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3 min-w-0">
-          <Target className="w-5 h-5 text-[var(--sage-strong)] shrink-0 mt-0.5" />
+          <Target className="w-5 h-5 text-[var(--amber)] shrink-0 mt-0.5" />
           <div className="min-w-0">
             <p className="text-[12px] font-medium text-[var(--ink-muted)]">Your comeback focus</p>
             <p className="text-[14.5px] font-semibold text-[var(--ink)] mt-0.5">

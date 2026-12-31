@@ -84,7 +84,7 @@ export const Navigation = memo(function Navigation({
 
   const desktopTab = (active: boolean) =>
     `nav-tab-btn relative min-h-[38px] px-3.5 rounded-lg text-[13.5px] font-medium inline-flex items-center gap-1.5 transition-ui cursor-pointer whitespace-nowrap ${
-      active ? 'text-[var(--ink)]' : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+      active ? 'text-[var(--ink)] font-semibold' : 'text-[var(--ink-secondary)] hover:text-[var(--ink)]'
     }`;
   const mobileTab = (active: boolean) =>
     `relative min-h-[54px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11.5px] transition-ui cursor-pointer ${
@@ -106,9 +106,9 @@ export const Navigation = memo(function Navigation({
               aria-expanded={sidebarOpen}
               aria-label={sidebarOpen ? 'Close menu' : 'Open menu'}
               title="Menu (Ctrl+B)"
-              className={`relative w-9 h-9 rounded-xl flex items-center justify-center border transition-ui active:scale-95 cursor-pointer ${
+              className={`relative w-11 h-11 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center border transition-ui active:scale-95 cursor-pointer ${
                 sidebarOpen
-                  ? 'bg-[var(--elevated)] border-[var(--border-strong)] text-[var(--ink)]'
+                  ? 'bg-[var(--elevated)] border-[var(--amber-border)] text-[var(--ink)]'
                   : 'border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--elevated)]'
               }`}
             >
@@ -128,7 +128,7 @@ export const Navigation = memo(function Navigation({
           <nav
             ref={desktopNavRef}
             aria-label="Main"
-            className="relative hidden md:flex items-center gap-1 p-1 rounded-xl bg-[var(--inset-well)] border border-[var(--border)]"
+            className="relative hidden md:flex items-center gap-1 p-1 rounded-xl bg-[var(--inset-well)] border border-[var(--border)] shadow-[inset_0_1px_0_var(--hairline-top)]"
           >
             {marker && (
               <span
@@ -155,7 +155,7 @@ export const Navigation = memo(function Navigation({
                 src={outstandWelcome}
                 alt=""
                 aria-hidden="true"
-                className="w-[24px] h-[24px] object-contain drop-shadow-[0_2px_6px_rgba(249,115,22,0.45)]"
+                className="w-[24px] h-[24px] object-contain drop-shadow-[0_2px_6px_rgba(245,185,81,0.45)]"
               />
               Coach
             </button>
@@ -170,7 +170,7 @@ export const Navigation = memo(function Navigation({
               data-tour="elo"
               onClick={onOpenEloLedger}
               aria-label={`Rating ${elo} Elo, ${streak}-day streak. Open history`}
-              className={`min-h-[36px] px-3 rounded-full bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] inline-flex items-center gap-2 text-[13px] text-[var(--ink)] transition-ui cursor-pointer whitespace-nowrap ${
+              className={`min-h-[38px] px-3 rounded-full bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--amber-border)] shadow-[inset_0_1px_0_var(--hairline-top)] inline-flex items-center gap-2 text-[13px] text-[var(--ink)] transition-ui cursor-pointer whitespace-nowrap ${
                 eloPulse === 'up' ? 'animate-elo-bump-up' : eloPulse === 'down' ? 'animate-elo-bump-down' : ''
               }`}
             >
@@ -187,8 +187,10 @@ export const Navigation = memo(function Navigation({
                 onClick={() => onSelectTab('profile')}
                 aria-label="Your profile"
                 aria-current={activeTab === 'profile' ? 'page' : undefined}
-                className={`w-10 h-10 rounded-full border overflow-hidden flex items-center justify-center bg-[var(--elevated)] text-[var(--ink-secondary)] cursor-pointer ${
-                  activeTab === 'profile' ? 'border-[var(--ink)]' : 'border-[var(--border)]'
+                className={`w-10 h-10 rounded-full border overflow-hidden flex items-center justify-center bg-[var(--elevated)] text-[var(--ink-secondary)] transition-ui cursor-pointer ${
+                  activeTab === 'profile'
+                    ? 'border-[var(--amber)] ring-2 ring-[var(--amber-soft)]'
+                    : 'border-[var(--border)] hover:border-[var(--border-strong)]'
                 }`}
               >
                 {avatarUrl ? (
@@ -201,7 +203,7 @@ export const Navigation = memo(function Navigation({
               <button
                 type="button"
                 onClick={onSignIn}
-                className="min-h-[36px] px-3.5 rounded-full calm-btn-primary text-[13px] font-semibold cursor-pointer whitespace-nowrap"
+                className="min-h-[38px] px-3.5 rounded-full calm-btn-primary text-[13px] font-semibold cursor-pointer whitespace-nowrap"
               >
                 Sign in
               </button>
@@ -225,7 +227,7 @@ export const Navigation = memo(function Navigation({
                 <button
                   type="button"
                   onClick={onRetrySync}
-                  className="min-h-[36px] px-2 font-semibold underline underline-offset-2 cursor-pointer shrink-0"
+                  className="min-h-[36px] px-2 font-semibold text-[var(--amber)] underline underline-offset-2 cursor-pointer shrink-0"
                 >
                   Try again
                 </button>
@@ -242,7 +244,7 @@ export const Navigation = memo(function Navigation({
             className="nav-pill left-0 top-0 w-1/3 flex justify-center"
             style={{ transform: `translateX(${Math.max(0, tabIndex) * 100}%)`, opacity: tabIndex < 0 ? 0 : 1 }}
           >
-            <span className="w-9 h-[3px] rounded-b-full bg-[var(--sage-strong)]" />
+            <span className="w-10 h-[3px] rounded-b-full bg-[var(--amber)] shadow-[0_2px_10px_var(--amber-glow)]" />
           </span>
           {CORE_TABS.map((item) => {
             const active = activeTab === item.id;
@@ -258,7 +260,7 @@ export const Navigation = memo(function Navigation({
                 <img
                   src={item.iconSrc}
                   alt=""
-                  className={`w-[26px] h-[26px] object-contain nav-icon-3d ${active ? '' : 'opacity-70'}`}
+                  className={`w-[26px] h-[26px] object-contain nav-icon-3d transition-opacity ${active ? 'opacity-100' : 'opacity-65'}`}
                 />
                 {item.label}
               </button>

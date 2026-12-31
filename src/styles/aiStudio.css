@@ -1,81 +1,79 @@
 /* ============================================================================
-   EloHabit AI Studio — Luminous, minimal Gemini & ChatGPT-inspired workspace
-   Dynamic soft pastel ambient canvas on light mode + deep atmospheric dark mode.
-   Model accents stay refined and typography-first (no loud icon boxes):
-     - Flamingo: airy rose / peach / pearl
-     - Comeback: airy lavender / periwinkle / sky
+   EloHabit AI Studio — Harmonized with Midnight Lantern -> Warm Dawn tokens
+   - Flamingo: warm dawn peach / lantern amber
+   - Comeback: twilight indigo / starlight amber
    ============================================================================ */
 
 .ai-studio-shell {
-  --ai-canvas-base: #fbfbfd;
-  --ai-orb-a: rgba(251, 113, 133, 0.19);
-  --ai-orb-b: rgba(253, 186, 116, 0.19);
-  --ai-orb-c: rgba(244, 114, 182, 0.12);
+  --ai-canvas-base: #FBF8F3;
+  --ai-orb-a: rgba(245, 185, 81, 0.22);
+  --ai-orb-b: rgba(251, 146, 60, 0.16);
+  --ai-orb-c: rgba(232, 130, 111, 0.12);
 
-  --ai-accent: #e11d48;
-  --ai-accent-2: #f97316;
-  --ai-accent-soft: rgba(244, 63, 94, 0.08);
-  --ai-accent-border: rgba(244, 63, 94, 0.22);
+  --ai-accent: #B45309;
+  --ai-accent-2: #D97706;
+  --ai-accent-soft: rgba(217, 119, 6, 0.10);
+  --ai-accent-border: rgba(180, 83, 9, 0.26);
 
-  --ai-bubble-bg: linear-gradient(135deg, rgba(255, 241, 242, 0.92) 0%, rgba(255, 237, 213, 0.85) 100%);
-  --ai-bubble-border: rgba(251, 113, 133, 0.24);
-  --ai-glass: rgba(255, 255, 255, 0.72);
-  --ai-glass-strong: rgba(255, 255, 255, 0.86);
-  --ai-glass-border: rgba(15, 23, 42, 0.075);
+  --ai-bubble-bg: linear-gradient(135deg, rgba(255, 248, 235, 0.96) 0%, rgba(254, 240, 215, 0.90) 100%);
+  --ai-bubble-border: rgba(217, 119, 6, 0.24);
+  --ai-glass: rgba(255, 253, 249, 0.78);
+  --ai-glass-strong: rgba(255, 253, 249, 0.92);
+  --ai-glass-border: rgba(17, 22, 41, 0.09);
 
-  --ai-dot-flamingo: linear-gradient(135deg, #fb7185 0%, #fb923c 100%);
-  --ai-dot-comeback: linear-gradient(135deg, #8b5cf6 0%, #38bdf8 100%);
+  --ai-dot-flamingo: linear-gradient(135deg, #F59E0B 0%, #EA580C 100%);
+  --ai-dot-comeback: linear-gradient(135deg, #6366F1 0%, #F5B951 100%);
 
   background: var(--ai-canvas-base);
   color: var(--ink);
 }
 
 .ai-studio-shell[data-model='comeback'] {
-  --ai-orb-a: rgba(167, 139, 250, 0.22);
-  --ai-orb-b: rgba(125, 211, 252, 0.20);
-  --ai-orb-c: rgba(129, 140, 248, 0.14);
+  --ai-orb-a: rgba(99, 102, 241, 0.18);
+  --ai-orb-b: rgba(245, 185, 81, 0.16);
+  --ai-orb-c: rgba(129, 140, 248, 0.12);
 
-  --ai-accent: #6366f1;
-  --ai-accent-2: #0ea5e9;
-  --ai-accent-soft: rgba(99, 102, 241, 0.09);
-  --ai-accent-border: rgba(99, 102, 241, 0.24);
+  --ai-accent: #4338CA;
+  --ai-accent-2: #B45309;
+  --ai-accent-soft: rgba(67, 56, 202, 0.10);
+  --ai-accent-border: rgba(67, 56, 202, 0.26);
 
-  --ai-bubble-bg: linear-gradient(135deg, rgba(245, 243, 255, 0.94) 0%, rgba(224, 242, 254, 0.86) 100%);
-  --ai-bubble-border: rgba(129, 140, 248, 0.24);
+  --ai-bubble-bg: linear-gradient(135deg, rgba(238, 242, 255, 0.94) 0%, rgba(254, 243, 199, 0.80) 100%);
+  --ai-bubble-border: rgba(99, 102, 241, 0.24);
 }
 
 html[data-theme='dusk'] .ai-studio-shell,
 html[data-theme='monk'] .ai-studio-shell {
-  --ai-canvas-base: #0b0c10;
-  --ai-orb-a: rgba(244, 63, 94, 0.18);
-  --ai-orb-b: rgba(251, 146, 60, 0.12);
-  --ai-orb-c: rgba(192, 132, 252, 0.10);
+  --ai-canvas-base: #070914;
+  --ai-orb-a: rgba(245, 185, 81, 0.18);
+  --ai-orb-b: rgba(232, 130, 111, 0.12);
+  --ai-orb-c: rgba(129, 140, 248, 0.10);
 
-  --ai-accent: #fb7185;
-  --ai-accent-2: #fdba74;
-  --ai-accent-soft: rgba(251, 113, 133, 0.12);
-  --ai-accent-border: rgba(251, 113, 133, 0.28);
+  --ai-accent: #F5B951;
+  --ai-accent-2: #FFD68A;
+  --ai-accent-soft: rgba(245, 185, 81, 0.14);
+  --ai-accent-border: rgba(245, 185, 81, 0.32);
 
-  --ai-bubble-bg: linear-gradient(135deg, rgba(244, 63, 94, 0.14) 0%, rgba(251, 146, 60, 0.10) 100%);
-  --ai-bubble-border: rgba(251, 113, 133, 0.24);
-  --ai-glass: rgba(18, 20, 26, 0.72);
-  --ai-glass-strong: rgba(22, 25, 32, 0.88);
-  --ai-glass-border: rgba(255, 255, 255, 0.09);
+  --ai-bubble-bg: linear-gradient(135deg, rgba(245, 185, 81, 0.16) 0%, rgba(232, 130, 111, 0.10) 100%);
+  --ai-bubble-border: rgba(245, 185, 81, 0.26);
+  --ai-glass: rgba(15, 19, 38, 0.78);
+  --ai-glass-strong: rgba(15, 19, 38, 0.92);
+  --ai-glass-border: rgba(255, 255, 255, 0.10);
 }
 
 html[data-theme='dusk'] .ai-studio-shell[data-model='comeback'],
 html[data-theme='monk'] .ai-studio-shell[data-model='comeback'] {
-  --ai-orb-a: rgba(139, 92, 246, 0.22);
-  --ai-orb-b: rgba(56, 189, 248, 0.14);
+  --ai-orb-a: rgba(129, 140, 248, 0.22);
+  --ai-orb-b: rgba(245, 185, 81, 0.14);
   --ai-orb-c: rgba(99, 102, 241, 0.12);
 
-  --ai-accent: #a78bfa;
-  --ai-accent-2: #38bdf8;
-  --ai-accent-soft: rgba(167, 139, 250, 0.14);
-  --ai-accent-border: rgba(167, 139, 250, 0.30);
+  --ai-accent: #A5B4FC;
+  --ai-accent-2: #F5B951;
+  --ai-accent-soft: rgba(129, 140, 248, 0.15);
+  --ai-accent-border: rgba(129, 140, 248, 0.32);
 
-  --ai-bubble-bg: linear-gradient(135deg, rgba(139, 92, 246, 0.16) 0%, rgba(56, 189, 248, 0.10) 100%);
-  --ai-bubble-border: rgba(167, 139, 250, 0.26);
+  --ai-bubble-bg: linear-gradient(135deg, rgba(129, 140, 248, 0.18) 0%, rgba(245, 185, 81, 0.11) 100%);
+  --ai-bubble-border: rgba(129, 140, 248, 0.28);
 }
 
 /* Soft, living ambient gradient mesh behind the chat canvas */
@@ -90,7 +88,6 @@ html[data-theme='monk'] .ai-studio-shell[data-model='comeback'] {
 .ai-ambient-orb {
   position: absolute;
   border-radius: 9999px;
-  filter: blur(72px);
   will-change: transform;
   transition: background 600ms ease;
 }
@@ -100,7 +97,7 @@ html[data-theme='monk'] .ai-studio-shell[data-model='comeback'] {
   height: min(68vw, 560px);
   top: -18%;
   left: -12%;
-  background: radial-gradient(circle, var(--ai-orb-a) 0%, transparent 72%);
+  background: radial-gradient(circle, var(--ai-orb-a) 0%, transparent 68%);
 }
 
 .ai-ambient-orb-b {
@@ -108,7 +105,7 @@ html[data-theme='monk'] .ai-studio-shell[data-model='comeback'] {
   height: min(70vw, 580px);
   top: 8%;
   right: -18%;
-  background: radial-gradient(circle, var(--ai-orb-b) 0%, transparent 72%);
+  background: radial-gradient(circle, var(--ai-orb-b) 0%, transparent 68%);
 }
 
 .ai-ambient-orb-c {
@@ -116,7 +113,7 @@ html[data-theme='monk'] .ai-studio-shell[data-model='comeback'] {
   height: min(62vw, 500px);
   bottom: -16%;
   left: 22%;
-  background: radial-gradient(circle, var(--ai-orb-c) 0%, transparent 72%);
+  background: radial-gradient(circle, var(--ai-orb-c) 0%, transparent 68%);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -153,7 +150,7 @@ html[data-theme='monk'] .ai-studio-shell[data-model='comeback'] {
   border: 1px solid var(--ai-glass-border);
   backdrop-filter: blur(16px) saturate(140%);
   -webkit-backdrop-filter: blur(16px) saturate(140%);
-  box-shadow: 0 4px 20px -12px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 1px 0 var(--hairline-top) inset, 0 4px 20px -12px rgba(17, 22, 41, 0.12);
   transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
 }
 
@@ -161,7 +158,7 @@ html[data-theme='monk'] .ai-studio-shell[data-model='comeback'] {
   background: var(--ai-glass-strong);
   border-color: var(--ai-accent-border);
   transform: translateY(-1px);
-  box-shadow: 0 10px 26px -14px rgba(15, 23, 42, 0.14);
+  box-shadow: 0 1px 0 var(--hairline-top) inset, 0 10px 26px -14px rgba(17, 22, 41, 0.18);
 }
 
 .ai-glass-card:active {
@@ -173,32 +170,31 @@ html[data-theme='monk'] .ai-studio-shell[data-model='comeback'] {
   background: var(--ai-bubble-bg);
   border: 1px solid var(--ai-bubble-border);
   color: var(--ink);
-  box-shadow: 0 4px 18px -10px rgba(15, 23, 42, 0.10);
+  box-shadow: 0 4px 18px -10px rgba(17, 22, 41, 0.10);
 }
 
 .ai-user-bubble[data-model='flamingo'] {
-  background: linear-gradient(135deg, rgba(255, 241, 242, 0.94) 0%, rgba(255, 237, 213, 0.88) 100%);
-  border-color: rgba(251, 113, 133, 0.25);
+  background: linear-gradient(135deg, rgba(255, 248, 235, 0.96) 0%, rgba(254, 240, 215, 0.90) 100%);
+  border-color: rgba(217, 119, 6, 0.24);
 }
 
 .ai-user-bubble[data-model='comeback'] {
-  background: linear-gradient(135deg, rgba(245, 243, 255, 0.95) 0%, rgba(224, 242, 254, 0.88) 100%);
-  border-color: rgba(129, 140, 248, 0.26);
+  background: linear-gradient(135deg, rgba(238, 242, 255, 0.95) 0%, rgba(254, 243, 199, 0.82) 100%);
+  border-color: rgba(99, 102, 241, 0.26);
 }
 
 html[data-theme='dusk'] .ai-user-bubble[data-model='flamingo'],
 html[data-theme='monk'] .ai-user-bubble[data-model='flamingo'] {
-  background: linear-gradient(135deg, rgba(244, 63, 94, 0.16) 0%, rgba(251, 146, 60, 0.11) 100%);
-  border-color: rgba(251, 113, 133, 0.24);
+  background: linear-gradient(135deg, rgba(245, 185, 81, 0.16) 0%, rgba(232, 130, 111, 0.10) 100%);
+  border-color: rgba(245, 185, 81, 0.26);
 }
 
 html[data-theme='dusk'] .ai-user-bubble[data-model='comeback'],
 html[data-theme='monk'] .ai-user-bubble[data-model='comeback'] {
-  background: linear-gradient(135deg, rgba(139, 92, 246, 0.18) 0%, rgba(56, 189, 248, 0.12) 100%);
-  border-color: rgba(167, 139, 250, 0.28);
+  background: linear-gradient(135deg, rgba(129, 140, 248, 0.18) 0%, rgba(245, 185, 81, 0.11) 100%);
+  border-color: rgba(129, 140, 248, 0.28);
 }
 
-/* Tiny status dot replacing bulky square logo tiles */
 .ai-model-dot {
   width: 8px;
   height: 8px;
@@ -209,15 +205,14 @@ html[data-theme='monk'] .ai-user-bubble[data-model='comeback'] {
 
 .ai-model-dot-flamingo {
   background: var(--ai-dot-flamingo);
-  box-shadow: 0 0 0 3px rgba(251, 113, 133, 0.16);
+  box-shadow: 0 0 0 3px rgba(245, 185, 81, 0.20);
 }
 
 .ai-model-dot-comeback {
   background: var(--ai-dot-comeback);
-  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.18);
+  box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.22);
 }
 
-/* Subtle Gemini-style animated hero gradient text */
 .ai-hero-title {
   background: linear-gradient(120deg, var(--ai-accent) 0%, var(--ai-accent-2) 55%, var(--ink) 120%);
   background-size: 160% 100%;
@@ -226,7 +221,6 @@ html[data-theme='monk'] .ai-user-bubble[data-model='comeback'] {
   color: transparent;
 }
 
-/* Left collapsible conversation sidebar */
 .ai-studio-sidebar {
   background: var(--ai-glass-strong);
   border-right: 1px solid var(--ai-glass-border);
@@ -260,7 +254,6 @@ html[data-theme='monk'] .ai-user-bubble[data-model='comeback'] {
   }
 }
 
-/* Viewport-safe popover sheets (fixes mobile left-edge clipping) */
 .ai-header-popover {
   position: fixed;
   left: 12px;
@@ -271,12 +264,12 @@ html[data-theme='monk'] .ai-user-bubble[data-model='comeback'] {
   border: 1px solid var(--ai-glass-border);
   backdrop-filter: blur(24px) saturate(160%);
   -webkit-backdrop-filter: blur(24px) saturate(160%);
-  box-shadow: 0 20px 50px -16px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(255, 255, 255, 0.4) inset;
+  box-shadow: 0 20px 50px -16px rgba(17, 22, 41, 0.24), 0 1px 0 var(--hairline-top) inset;
 }
 
 html[data-theme='dusk'] .ai-header-popover,
 html[data-theme='monk'] .ai-header-popover {
-  box-shadow: 0 24px 60px -16px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+  box-shadow: 0 24px 60px -16px rgba(2, 4, 14, 0.78), 0 1px 0 rgba(255, 255, 255, 0.08) inset;
 }
 
 @media (min-width: 640px) {
@@ -295,27 +288,25 @@ html[data-theme='monk'] .ai-header-popover {
   }
 }
 
-/* Floating translucent composer pill */
 .ai-composer-box {
   background: var(--ai-glass-strong);
   border: 1px solid var(--ai-glass-border);
   backdrop-filter: blur(24px) saturate(150%);
   -webkit-backdrop-filter: blur(24px) saturate(150%);
-  box-shadow: 0 10px 34px -14px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.05);
+  box-shadow: 0 1px 0 var(--hairline-top) inset, 0 10px 34px -14px rgba(17, 22, 41, 0.16);
   transition: border-color 180ms ease, box-shadow 180ms ease;
 }
 
 html[data-theme='dusk'] .ai-composer-box,
 html[data-theme='monk'] .ai-composer-box {
-  box-shadow: 0 14px 36px -14px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 14px 36px -14px rgba(2, 4, 14, 0.72);
 }
 
 .ai-composer-box:focus-within {
   border-color: var(--ai-accent-border);
-  box-shadow: 0 0 0 3px var(--ai-accent-soft), 0 14px 36px -14px rgba(15, 23, 42, 0.18);
+  box-shadow: 0 0 0 3px var(--ai-accent-soft), 0 14px 36px -14px rgba(17, 22, 41, 0.20);
 }
 
-/* Auto-growing textarea using modern CSS field-sizing with graceful fallback */
 .ai-composer-textarea {
   field-sizing: content;
   width: 100%;
@@ -335,7 +326,6 @@ html[data-theme='monk'] .ai-composer-box {
   color: var(--ink-muted);
 }
 
-/* Google Gemini-style animated thinking star & shimmer */
 .ai-thinking-star {
   display: inline-flex;
   align-items: center;

@@ -143,7 +143,7 @@ export const AppSidebar = memo(function AppSidebar({
         aria-modal="true"
         aria-label="Navigation sidebar"
         data-open={entered ? 'true' : 'false'}
-        className="chatgpt-sidebar relative z-10 h-full w-[280px] max-w-[84vw] flex flex-col"
+        className="chatgpt-sidebar relative z-10 h-full w-[284px] max-w-[84vw] flex flex-col"
         style={{ paddingTop: 'env(safe-area-inset-top, 0px)', paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
       >
         {/* Top Row: Brand + Collapse */}
@@ -165,7 +165,7 @@ export const AppSidebar = memo(function AppSidebar({
             onClick={onClose}
             aria-label="Close sidebar"
             title="Close sidebar (Ctrl+B)"
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] active:scale-95 transition-ui cursor-pointer"
+            className="w-10 h-10 rounded-xl flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] active:scale-95 transition-ui cursor-pointer"
           >
             <PanelLeftClose className="w-[19px] h-[19px]" strokeWidth={1.8} />
           </button>
@@ -179,14 +179,14 @@ export const AppSidebar = memo(function AppSidebar({
           <button
             type="button"
             onClick={navigate(onOpenAssistant)}
-            className="chatgpt-sidebar-coach-btn w-full min-h-[42px] px-3.5 rounded-xl flex items-center gap-2.5 text-[13.5px] font-medium text-[var(--ink)] cursor-pointer"
+            className="chatgpt-sidebar-coach-btn w-full min-h-[44px] px-3.5 rounded-xl flex items-center gap-2.5 text-[13.5px] font-semibold text-[var(--ink)] cursor-pointer"
           >
-            <span className="w-7 h-7 rounded-lg bg-[radial-gradient(circle,rgba(251,146,60,0.30),rgba(234,88,12,0.10))] border border-orange-400/35 flex items-center justify-center shrink-0 overflow-hidden">
+            <span className="w-7 h-7 rounded-lg bg-[var(--amber-soft)] border border-[var(--amber-border)] flex items-center justify-center shrink-0 overflow-hidden">
               <img
                 src={outstandWelcome}
                 alt=""
                 aria-hidden="true"
-                className="w-6 h-6 object-contain drop-shadow-[0_2px_4px_rgba(234,88,12,0.45)]"
+                className="w-6 h-6 object-contain drop-shadow-[0_2px_4px_rgba(245,185,81,0.45)]"
               />
             </span>
             <span className="flex-1 text-left">Outstand Coach</span>
@@ -200,7 +200,7 @@ export const AppSidebar = memo(function AppSidebar({
         >
           {groups.map((group) => (
             <div key={group.title} className="space-y-0.5">
-              <p className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+              <p className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-muted)]">
                 {group.title}
               </p>
               {group.items.map((item) => {
@@ -215,16 +215,16 @@ export const AppSidebar = memo(function AppSidebar({
                     onClick={item.onClick}
                     aria-current={active ? 'page' : undefined}
                     style={{ '--sb-i': Math.min(staggerCounter, 10) } as CSSProperties}
-                    className={`chatgpt-sidebar-item chatgpt-sidebar-reveal group relative w-full min-h-[40px] px-2.5 rounded-xl flex items-center gap-3 text-[13.5px] text-left cursor-pointer ${
+                    className={`chatgpt-sidebar-item chatgpt-sidebar-reveal group relative w-full min-h-[44px] px-3 rounded-xl flex items-center gap-3 text-[13.5px] text-left cursor-pointer border ${
                       active
-                        ? 'bg-[var(--elevated)] text-[var(--ink)] font-semibold'
-                        : 'text-[var(--ink-secondary)] hover:bg-[var(--elevated)]/70 hover:text-[var(--ink)] font-medium'
+                        ? 'bg-[var(--elevated)] border-[var(--amber-border)] text-[var(--ink)] font-semibold'
+                        : 'border-transparent text-[var(--ink-secondary)] hover:bg-[var(--elevated)]/75 hover:text-[var(--ink)] font-medium'
                     }`}
                   >
                     {active && (
                       <span
                         aria-hidden="true"
-                        className="absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-[var(--sage-strong)]"
+                        className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-full bg-[var(--amber)] shadow-[0_0_8px_var(--amber-glow)]"
                       />
                     )}
 
@@ -239,7 +239,7 @@ export const AppSidebar = memo(function AppSidebar({
                     ) : Icon ? (
                       <Icon
                         className={`w-[18px] h-[18px] shrink-0 transition-colors ${
-                          active ? 'text-[var(--ink)]' : 'text-[var(--ink-muted)] group-hover:text-[var(--ink)]'
+                          active ? 'text-[var(--amber)]' : 'text-[var(--ink-muted)] group-hover:text-[var(--ink)]'
                         }`}
                         strokeWidth={1.8}
                         aria-hidden="true"
@@ -285,7 +285,7 @@ export const AppSidebar = memo(function AppSidebar({
                 onClick={navigate(onOpenEloLedger)}
                 aria-label="Open Elo ledger"
                 title="Elo ledger"
-                className="w-9 h-9 rounded-xl flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] transition-ui cursor-pointer shrink-0"
+                className="w-10 h-10 rounded-xl flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--amber)] hover:bg-[var(--elevated)] transition-ui cursor-pointer shrink-0"
               >
                 <img src="/icons/streak-flame.webp" alt="" className="w-4 h-4 object-contain" />
               </button>
@@ -301,7 +301,7 @@ export const AppSidebar = memo(function AppSidebar({
               <button
                 type="button"
                 onClick={navigate(onSignIn)}
-                className="min-h-[34px] px-3 rounded-xl calm-btn-primary text-[12px] font-semibold cursor-pointer whitespace-nowrap"
+                className="min-h-[38px] px-3.5 rounded-xl calm-btn-primary text-[12px] font-semibold cursor-pointer whitespace-nowrap"
               >
                 Sign in
               </button>

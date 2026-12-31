@@ -31,8 +31,8 @@ function formatEntryTime(iso: string): string {
 }
 
 function getEntryIcon(type: EloLedgerEntry['type']) {
-  if (type === 'focus') return <Timer className="w-3.5 h-3.5 text-[var(--slate)]" />;
-  if (type === 'rewire') return <Shield className="w-3.5 h-3.5 text-[var(--terracotta)]" />;
+  if (type === 'focus') return <Timer className="w-3.5 h-3.5 text-[var(--amber)]" />;
+  if (type === 'rewire') return <Shield className="w-3.5 h-3.5 text-[var(--urge)]" />;
   if (type === 'shield') return <Shield className="w-3.5 h-3.5 text-[var(--amber)]" />;
   if (type === 'habit') return <Sparkles className="w-3.5 h-3.5 text-[var(--sage-strong)]" />;
   return <TrendingUp className="w-3.5 h-3.5 text-[var(--ink-muted)]" />;
@@ -96,7 +96,7 @@ export const EloLedgerModal = memo(function EloLedgerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--backdrop-scrim)] animate-fade-in"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--backdrop-scrim)] backdrop-blur-sm animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="elo-ledger-title"
@@ -104,7 +104,11 @@ export const EloLedgerModal = memo(function EloLedgerModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div ref={panelRef} tabIndex={-1} className="outline-none animate-sheet-in w-full sm:max-w-lg max-h-[88dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-[var(--surface-solid)] border border-[var(--border-strong)] shadow-[var(--shadow-modal)] overflow-hidden">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className="outline-none animate-sheet-in w-full sm:max-w-lg max-h-[88dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-[var(--surface-solid)] border border-[var(--border-strong)] shadow-[var(--shadow-modal)] overflow-hidden"
+      >
         {/* Header */}
         <div className="px-5 pt-5 pb-4 border-b border-[var(--border)] flex items-center justify-between gap-3">
           <div>
@@ -115,7 +119,7 @@ export const EloLedgerModal = memo(function EloLedgerModal({
               Your Elo rating
             </h2>
             <p className="text-[12px] text-[var(--ink-muted)] mt-0.5">
-              Habits you do add points. Habits you miss take some away.
+              Clean days, focus sessions, and urge wins build your rating.
             </p>
           </div>
           <button
@@ -131,14 +135,14 @@ export const EloLedgerModal = memo(function EloLedgerModal({
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto overscroll-contain-sheet p-5 space-y-5">
           {/* Top Rating Hero + Rank Progress */}
-          <div className="rounded-2xl p-4 bg-[var(--inset-well)] border border-[var(--border)] space-y-3.5">
+          <div className="rounded-2xl p-4 bg-[var(--inset-well)] border border-[var(--border)] shadow-[inset_0_1px_0_var(--hairline-top)] space-y-3.5">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="flex items-baseline gap-2.5 flex-wrap">
                   <span className="num text-[34px] font-bold tracking-[-0.04em] text-[var(--ink)] leading-none">
                     {roundedElo}
                   </span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--sage-soft)] border border-[var(--sage-border)] text-[var(--sage-strong)] text-[11.5px] font-semibold">
+                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[var(--amber)] text-[11.5px] font-semibold">
                     {tier.title}
                   </span>
                   {todayNetDelta !== 0 && (
@@ -164,7 +168,7 @@ export const EloLedgerModal = memo(function EloLedgerModal({
               </div>
 
               <div className="text-right shrink-0">
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--amber-soft)] text-[var(--amber)] text-[12px] font-semibold num">
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[var(--amber)] text-[12px] font-semibold num">
                   <Flame className="w-3.5 h-3.5" />
                   {state.streak}d
                 </span>
@@ -181,7 +185,7 @@ export const EloLedgerModal = memo(function EloLedgerModal({
               className="h-2 w-full rounded-full bg-[var(--surface)] border border-[var(--border-subtle)] overflow-hidden"
             >
               <div
-                className="progress-bar-fill h-full rounded-full bg-gradient-to-r from-[#047857] to-[#10B981]"
+                className="progress-bar-fill h-full rounded-full bg-gradient-to-r from-[var(--amber)] to-[var(--lantern-bright)]"
                 style={{ width: `${tier.progressPct}%` }}
               />
             </div>
@@ -196,14 +200,14 @@ export const EloLedgerModal = memo(function EloLedgerModal({
                 >
                   <defs>
                     <linearGradient id="eloSparkFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="var(--sage)" stopOpacity="0.24" />
-                      <stop offset="100%" stopColor="var(--sage)" stopOpacity="0" />
+                      <stop offset="0%" stopColor="var(--amber)" stopOpacity="0.26" />
+                      <stop offset="100%" stopColor="var(--amber)" stopOpacity="0" />
                     </linearGradient>
                   </defs>
                   <polygon points={sparkline.area} fill="url(#eloSparkFill)" />
                   <polyline
                     fill="none"
-                    stroke="var(--sage)"
+                    stroke="var(--amber)"
                     strokeWidth="2.2"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -213,7 +217,9 @@ export const EloLedgerModal = memo(function EloLedgerModal({
                     cx={sparkline.last[0]}
                     cy={sparkline.last[1]}
                     r="3.5"
-                    fill="var(--sage-strong)"
+                    fill="var(--lantern-bright)"
+                    stroke="var(--amber)"
+                    strokeWidth="1.5"
                   />
                 </svg>
               </div>
@@ -222,17 +228,17 @@ export const EloLedgerModal = memo(function EloLedgerModal({
             {/* Fair System Telemetry Strip */}
             <div className="grid grid-cols-3 gap-2 pt-1">
               <div className="rounded-xl bg-[var(--surface)] border border-[var(--border-subtle)] px-2.5 py-2 text-center">
-                <p className="text-[12px] text-[var(--ink-muted)] font-medium">Speed</p>
+                <p className="text-[11.5px] text-[var(--ink-muted)] font-medium">Speed</p>
                 <p className="num text-[14px] font-semibold text-[var(--ink)]">{activeK}</p>
               </div>
               <div className="rounded-xl bg-[var(--surface)] border border-[var(--border-subtle)] px-2.5 py-2 text-center">
-                <p className="text-[12px] text-[var(--ink-muted)] font-medium">Consistency</p>
+                <p className="text-[11.5px] text-[var(--ink-muted)] font-medium">Consistency</p>
                 <p className="num text-[14px] font-semibold text-[var(--ink)]">
                   {Math.round(state.honor)}%
                 </p>
               </div>
               <div className="rounded-xl bg-[var(--surface)] border border-[var(--border-subtle)] px-2.5 py-2 text-center">
-                <p className="text-[12px] text-[var(--ink-muted)] font-medium">Shields</p>
+                <p className="text-[11.5px] text-[var(--ink-muted)] font-medium">Shields</p>
                 <p className="num text-[14px] font-semibold text-[var(--ink)]">{state.freezes}</p>
               </div>
             </div>
@@ -264,7 +270,7 @@ export const EloLedgerModal = memo(function EloLedgerModal({
                 {(
                   [
                     { id: 'all', label: 'All' },
-                    { id: 'habit', label: 'Habits' },
+                    { id: 'habit', label: 'Check-ins' },
                     { id: 'focus', label: 'Focus' },
                     { id: 'rewire', label: 'Rewire' },
                   ] as const
@@ -290,7 +296,7 @@ export const EloLedgerModal = memo(function EloLedgerModal({
               <div className="rounded-2xl p-5 text-center bg-[var(--inset-well)] border border-[var(--border-subtle)]">
                 <p className="text-[13px] text-[var(--ink-secondary)]">
                   {ledger.length === 0
-                    ? 'Finish a habit to see your first points here.'
+                    ? 'Complete a focus block or roadmap check-in to see your first points here.'
                     : 'Nothing here yet.'}
                 </p>
               </div>

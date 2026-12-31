@@ -47,7 +47,7 @@ export const FramedAvatar = memo(function FramedAvatar({
       }
     >
       {/* Inner Circular Photo or Initials */}
-      <div className="w-full h-full rounded-full overflow-hidden bg-gradient-to-br from-emerald-500/90 via-teal-600/90 to-slate-900 border-2 border-[var(--elevated)] shadow-md flex items-center justify-center">
+      <div className="w-full h-full rounded-full overflow-hidden bg-gradient-to-br from-[#D97706]/90 via-[#9A3F06]/85 to-[#0F1326] border-2 border-[var(--elevated)] shadow-md flex items-center justify-center">
         {avatarUrl ? (
           <img
             src={avatarUrl}
@@ -296,7 +296,7 @@ export const ProfileBannerCard = memo(function ProfileBannerCard({
     <div className="calm-card rounded-3xl overflow-hidden border border-[var(--border-subtle)] shadow-sm">
       {/* 16:9 Banner Header + Live Effect */}
       <div
-        className={`relative w-full overflow-hidden bg-slate-900 ${
+        className={`relative w-full overflow-hidden bg-[#070914] ${
           compact ? 'h-32 sm:h-36' : 'h-40 sm:h-48'
         }`}
       >
@@ -334,11 +334,11 @@ export const ProfileBannerCard = memo(function ProfileBannerCard({
 
           {/* Compact Elo + Streak Badges on the right */}
           <div className="flex items-center gap-1.5 flex-wrap justify-end pt-12">
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--sage-soft)] text-[var(--sage-strong)] text-[11.5px] font-semibold num">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[var(--amber)] text-[11.5px] font-semibold num">
               <Trophy className="w-3.5 h-3.5" />
               {roundedElo} {rankTitle}
             </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--amber-soft)] text-[var(--amber)] text-[11.5px] font-semibold num">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[var(--amber)] text-[11.5px] font-semibold num">
               <Flame className="w-3.5 h-3.5" />
               {streak}d
             </span>

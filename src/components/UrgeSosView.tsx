@@ -125,13 +125,13 @@ export const UrgeSosView = memo(function UrgeSosView({
       />
 
       {/* Optional 26-Second Full-Screen Cinema Experience Card */}
-      <section className="relative overflow-hidden rounded-2xl bg-[#07070b] text-white p-5 sm:p-6 border border-white/12 shadow-xl">
+      <section className="relative overflow-hidden rounded-2xl bg-[#070914] text-white p-5 sm:p-6 border border-white/12 shadow-xl">
         <div
           aria-hidden="true"
           className="absolute inset-0 pointer-events-none"
           style={{
             background:
-              'radial-gradient(circle at 85% 20%, rgba(255, 90, 60, 0.34), transparent 55%), radial-gradient(circle at 15% 85%, rgba(251, 191, 36, 0.2), transparent 50%)',
+              'radial-gradient(circle at 85% 20%, rgba(129, 140, 248, 0.32), transparent 55%), radial-gradient(circle at 15% 85%, rgba(245, 185, 81, 0.24), transparent 52%)',
           }}
         />
 
@@ -159,7 +159,7 @@ export const UrgeSosView = memo(function UrgeSosView({
           <button
             type="button"
             onClick={() => setFilmOpen(true)}
-            className="min-h-[46px] px-5 rounded-full bg-white text-black hover:bg-white/90 text-[13px] font-extrabold tracking-wide uppercase inline-flex items-center gap-2 transition-transform active:scale-95 cursor-pointer"
+            className="min-h-[46px] px-5 rounded-full calm-btn-primary text-[13px] font-bold tracking-wide uppercase inline-flex items-center gap-2 transition-transform active:scale-95 cursor-pointer"
           >
             <Play className="w-4 h-4 fill-current" />
             Watch 26s Film
@@ -178,7 +178,7 @@ export const UrgeSosView = memo(function UrgeSosView({
               key={rule.num}
               className="flex items-start gap-3 p-3 rounded-xl bg-[var(--inset-well)] border border-[var(--border-subtle)]"
             >
-              <span className="text-[11px] font-bold text-[var(--terracotta)] mt-0.5 shrink-0 num">
+              <span className="text-[11px] font-bold text-[var(--amber)] mt-0.5 shrink-0 num">
                 {rule.num}
               </span>
               <div className="min-w-0">
@@ -241,7 +241,7 @@ export const UrgeSosView = memo(function UrgeSosView({
                   onClick={() => setSelectedLoop(loop)}
                   className={`min-h-[34px] px-3 rounded-full text-[12.5px] font-medium border transition-ui cursor-pointer ${
                     active
-                      ? 'bg-[var(--terracotta-soft)] border-[var(--terracotta-border)] text-[var(--terracotta)]'
+                      ? 'bg-[var(--urge-soft)] border-[var(--urge-border)] text-[var(--urge)] font-semibold'
                       : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
                   }`}
                 >
@@ -253,7 +253,7 @@ export const UrgeSosView = memo(function UrgeSosView({
           <button
             type="button"
             onClick={handleLogWin}
-            className="w-full min-h-[46px] px-4 rounded-xl bg-[var(--sage-strong)] hover:bg-[var(--sage-strong)] text-[var(--ink-on-accent)] text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-ui cursor-pointer"
+            className="w-full min-h-[46px] px-4 rounded-xl calm-btn-primary text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-ui cursor-pointer"
           >
             <Check className="w-4 h-4" strokeWidth={2.5} />
             I Broke The Loop

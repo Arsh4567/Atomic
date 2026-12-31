@@ -414,7 +414,7 @@ export function AuthPanel({
           }}
           className={`min-h-[38px] rounded-lg text-[12.5px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer transition-ui ${
             tab === 'email'
-              ? 'bg-[var(--elevated)] text-[var(--ink)] border border-[var(--border-strong)] shadow-xs'
+              ? 'segment-active'
               : 'text-[var(--ink-secondary)] hover:text-[var(--ink)] border border-transparent'
           }`}
         >
@@ -432,7 +432,7 @@ export function AuthPanel({
           }}
           className={`min-h-[38px] rounded-lg text-[12.5px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer transition-ui ${
             tab === 'phone'
-              ? 'bg-[var(--elevated)] text-[var(--ink)] border border-[var(--border-strong)] shadow-xs'
+              ? 'segment-active'
               : 'text-[var(--ink-secondary)] hover:text-[var(--ink)] border border-transparent'
           }`}
         >
@@ -465,7 +465,7 @@ export function AuthPanel({
                   }}
                   className={`px-2.5 py-1 rounded-full border cursor-pointer transition-ui whitespace-nowrap ${
                     emailMode === m.id
-                      ? 'border-[var(--sage-border)] bg-[var(--sage-soft)] text-[var(--sage-strong)] font-medium'
+                      ? 'border-[var(--amber-border)] bg-[var(--amber-soft)] text-[var(--amber)] font-semibold'
                       : 'border-[var(--border)] bg-transparent text-[var(--ink-muted)] hover:text-[var(--ink)]'
                   }`}
                 >
@@ -544,7 +544,7 @@ export function AuthPanel({
                   setEmailMode('forgot');
                   clearFeedback();
                 }}
-                className="text-[11.5px] text-[var(--ink-secondary)] hover:text-[var(--sage-strong)] cursor-pointer transition-colors"
+                className="text-[11.5px] text-[var(--ink-secondary)] hover:text-[var(--amber)] cursor-pointer transition-colors"
               >
                 Forgot password?
               </button>
@@ -579,7 +579,7 @@ export function AuthPanel({
                   type="button"
                   disabled={resendCooldown > 0 || busy}
                   onClick={() => void onRequestEmailOtp(email.trim()).then((r) => !r.error && setResendCooldown(30))}
-                  className="hover:text-[var(--sage-strong)] disabled:opacity-50 cursor-pointer"
+                  className="hover:text-[var(--amber)] disabled:opacity-50 cursor-pointer"
                 >
                   {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend code'}
                 </button>
@@ -625,7 +625,7 @@ export function AuthPanel({
               className="calm-input min-h-[44px] rounded-xl px-2.5 text-[12.5px] num shrink-0 cursor-pointer disabled:opacity-60"
             >
               {COUNTRY_CODES.map((c) => (
-                <option key={c.code} value={c.code} className="bg-[#121826] text-[#F1F5F9]">
+                <option key={c.code} value={c.code} className="bg-[var(--surface-solid)] text-[var(--ink)]">
                   {c.label}
                 </option>
               ))}
@@ -675,7 +675,7 @@ export function AuthPanel({
                   onClick={() =>
                     void onRequestPhoneOtp(fullPhoneE164()).then((r) => !r.error && setResendCooldown(30))
                   }
-                  className="hover:text-[var(--sage-strong)] disabled:opacity-50 cursor-pointer"
+                  className="hover:text-[var(--amber)] disabled:opacity-50 cursor-pointer"
                 >
                   {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend SMS'}
                 </button>

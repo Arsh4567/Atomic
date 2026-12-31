@@ -162,8 +162,8 @@ export function StepSheet({ step, plan, onComplete, onStartWave, onGoToFocus, on
                 onClick={() => setSwap(idea)}
                 className={`min-h-[44px] px-4 rounded-full border text-[14px] font-medium cursor-pointer transition-ui ${
                   swap === idea
-                    ? 'bg-[var(--ink)] border-[var(--ink)] text-[var(--canvas)]'
-                    : 'border-[var(--border-strong)] text-[var(--ink)]'
+                    ? 'bg-[var(--amber-soft)] border-[var(--amber-border)] text-[var(--amber)] font-semibold'
+                    : 'border-[var(--border)] bg-[var(--inset-well)] text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:border-[var(--border-strong)]'
                 }`}
               >
                 {idea}

@@ -448,7 +448,7 @@ export const ManifestationView = memo(function ManifestationView({
                 type="button"
                 onClick={() => void handlePlay(activeDayOneVoice)}
                 aria-label={playingId === activeDayOneVoice.id ? 'Stop Me on day one' : 'Play Me on day one'}
-                className="w-9 h-9 rounded-full bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[var(--amber)] flex items-center justify-center shrink-0 cursor-pointer"
+                className="w-11 h-11 rounded-full bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[var(--amber)] hover:brightness-110 flex items-center justify-center shrink-0 cursor-pointer transition-ui"
               >
                 {playingId === activeDayOneVoice.id ? (
                   <Square className="w-3.5 h-3.5 fill-current" />

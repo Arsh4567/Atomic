@@ -60,7 +60,7 @@ export function AuthModal({
             type="button"
             onClick={onClose}
             aria-label="Close sign in"
-            className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] cursor-pointer transition-ui"
+            className="w-10 h-10 rounded-xl flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] cursor-pointer transition-ui"
           >
             <X className="w-4 h-4" />
           </button>

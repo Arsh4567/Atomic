@@ -146,7 +146,7 @@ function TimeColumn({
         disabled={disabled}
         onClick={() => onStep(1)}
         aria-label={`Increase ${label}`}
-        className="w-11 h-8 rounded-xl flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] active:scale-90 transition-ui disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+        className="w-11 h-9 rounded-xl flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] active:scale-90 transition-ui disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
       >
         <ChevronUp className="w-4 h-4" strokeWidth={2.2} />
       </button>
@@ -186,7 +186,7 @@ function TimeColumn({
         disabled={disabled}
         onClick={() => onStep(-1)}
         aria-label={`Decrease ${label}`}
-        className="w-11 h-8 rounded-xl flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] active:scale-90 transition-ui disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+        className="w-11 h-9 rounded-xl flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] active:scale-90 transition-ui disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
       >
         <ChevronDown className="w-4 h-4" strokeWidth={2.2} />
       </button>
@@ -283,7 +283,7 @@ export const FocusView = memo(function FocusView({
 
   return (
     <div className="space-y-5 animate-panel-in">
-      {/* Minimalist Deeper Timer Stage */}
+      {/* Deep-Work Lantern Chamber */}
       <section
         className="focus-stage rounded-3xl p-5 sm:p-7 space-y-5"
         data-running={running ? 'true' : 'false'}
@@ -299,7 +299,7 @@ export const FocusView = memo(function FocusView({
               placeholder="What are you focusing on?"
               value={taskName}
               onChange={(e) => setTaskName(e.target.value)}
-              className="calm-input w-full min-h-[40px] rounded-full px-4 text-[13px] text-center bg-transparent"
+              className="calm-input w-full min-h-[42px] rounded-full px-4 text-[13.5px] text-center bg-transparent"
             />
           </div>
 
@@ -385,9 +385,9 @@ export const FocusView = memo(function FocusView({
                       key={p.seconds}
                       type="button"
                       onClick={() => setDurationSeconds(p.seconds)}
-                      className={`min-h-[34px] px-3 rounded-full text-[12px] font-medium num border transition-ui active:scale-95 cursor-pointer ${
+                      className={`min-h-[36px] px-3.5 rounded-full text-[12.5px] font-medium num border transition-ui active:scale-95 cursor-pointer ${
                         active
-                          ? 'bg-[var(--sage-soft)] border-[var(--sage-border)] text-[var(--sage-strong)]'
+                          ? 'bg-[var(--amber-soft)] border-[var(--amber-border)] text-[var(--amber)] font-semibold'
                           : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:border-[var(--border-strong)]'
                       }`}
                     >
@@ -405,7 +405,7 @@ export const FocusView = memo(function FocusView({
                     type="button"
                     disabled={isMaxed24}
                     onClick={() => addSeconds(q.delta)}
-                    className="min-h-[30px] px-2.5 rounded-full text-[11.5px] font-medium num border border-[var(--border-subtle)] text-[var(--ink-muted)] hover:text-[var(--ink)] hover:border-[var(--border-strong)] transition-ui active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                    className="min-h-[32px] px-2.5 rounded-full text-[11.5px] font-medium num border border-[var(--border-subtle)] text-[var(--ink-muted)] hover:text-[var(--ink)] hover:border-[var(--border-strong)] transition-ui active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                   >
                     {q.label}
                   </button>
@@ -414,7 +414,7 @@ export const FocusView = memo(function FocusView({
                   <button
                     type="button"
                     onClick={() => setDurationSeconds(0)}
-                    className="min-h-[30px] px-2.5 rounded-full text-[11.5px] font-medium border border-transparent text-[var(--ink-muted)] hover:text-[var(--ink)] transition-ui active:scale-95 cursor-pointer"
+                    className="min-h-[32px] px-2.5 rounded-full text-[11.5px] font-medium border border-transparent text-[var(--ink-muted)] hover:text-[var(--ink)] transition-ui active:scale-95 cursor-pointer"
                   >
                     Clear
                   </button>
@@ -422,21 +422,28 @@ export const FocusView = memo(function FocusView({
               </div>
             </div>
           ) : (
-            /* Active Minimalist Clock Dial Mode */
+            /* Active Minimalist Lantern Clock Dial Mode */
             <div key="dial" className="focus-stage-swap flex flex-col items-center py-2">
-              <div className="relative w-56 h-56 sm:w-60 sm:h-60 flex items-center justify-center">
+              <div className="relative w-56 h-56 sm:w-64 sm:h-64 flex items-center justify-center">
                 {justFinished && (
                   <span
                     aria-hidden="true"
-                    className="focus-complete-pulse absolute inset-2 rounded-full border-2 border-[var(--sage)]"
+                    className="focus-complete-pulse absolute inset-2 rounded-full border-2 border-[var(--amber)]"
                   />
                 )}
 
                 <svg
-                  className="w-full h-full"
+                  className="w-full h-full overflow-visible"
                   viewBox="0 0 224 224"
                   aria-hidden="true"
                 >
+                  <defs>
+                    <linearGradient id="focusLanternArc" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stopColor="var(--amber)" />
+                      <stop offset="100%" stopColor="var(--lantern-bright)" />
+                    </linearGradient>
+                  </defs>
+
                   {/* Subtle clock ticks */}
                   <g className="text-[var(--ink)]">
                     {DIAL_TICKS.map((tick) => {
@@ -454,7 +461,7 @@ export const FocusView = memo(function FocusView({
                           stroke="currentColor"
                           strokeWidth={isMajor ? 1.5 : 1}
                           strokeLinecap="round"
-                          opacity={isMajor ? 0.16 : 0.06}
+                          opacity={isMajor ? 0.18 : 0.07}
                         />
                       );
                     })}
@@ -467,33 +474,46 @@ export const FocusView = memo(function FocusView({
                     r={DIAL_RADIUS}
                     fill="none"
                     stroke="var(--ring-track)"
-                    strokeWidth="4.5"
+                    strokeWidth="5"
                   />
 
-                  {/* Progress arc */}
+                  {/* Warm lantern progress arc */}
                   <circle
                     cx="112"
                     cy="112"
                     r={DIAL_RADIUS}
                     fill="none"
-                    stroke="var(--sage)"
-                    strokeWidth="4.5"
+                    stroke="url(#focusLanternArc)"
+                    strokeWidth="5"
                     strokeLinecap="round"
                     strokeDasharray={DIAL_CIRCUMFERENCE}
                     strokeDashoffset={strokeDashoffset}
                     transform="rotate(-90 112 112)"
                     className="transition-[stroke-dashoffset] duration-500 ease-linear"
+                    style={running ? { filter: 'drop-shadow(0 0 6px var(--amber-glow))' } : undefined}
                   />
 
-                  {/* Minimalist leading bead on the arc */}
+                  {/* Glowing leading lantern bead on the arc */}
                   {progress > 0.002 && progress < 1 && (
-                    <circle
-                      cx={dotX}
-                      cy={dotY}
-                      r={running ? 4.5 : 3.5}
-                      fill="var(--sage)"
-                      className="transition-[cx,cy] duration-500 ease-linear"
-                    />
+                    <g className="transition-[transform] duration-500 ease-linear">
+                      {running && (
+                        <circle
+                          cx={dotX}
+                          cy={dotY}
+                          r={9}
+                          fill="var(--amber)"
+                          opacity="0.24"
+                        />
+                      )}
+                      <circle
+                        cx={dotX}
+                        cy={dotY}
+                        r={running ? 4.8 : 3.6}
+                        fill="var(--lantern-bright)"
+                        stroke="var(--amber)"
+                        strokeWidth="1.5"
+                      />
+                    </g>
                   )}
                 </svg>
 
@@ -625,7 +645,7 @@ export const FocusView = memo(function FocusView({
             {soundPreset === 'none' ? (
               <VolumeX className="w-4 h-4 text-[var(--ink-muted)]" />
             ) : (
-              <Volume2 className="w-4 h-4 text-[var(--sage-strong)]" />
+              <Volume2 className="w-4 h-4 text-[var(--amber)]" />
             )}
             Focus Sound
           </h2>
@@ -642,10 +662,10 @@ export const FocusView = memo(function FocusView({
                 key={opt.id}
                 type="button"
                 onClick={() => setSoundPreset(opt.id)}
-                className={`min-h-[36px] px-3 rounded-xl text-[12.5px] font-medium border transition-ui active:scale-[0.97] cursor-pointer ${
+                className={`min-h-[40px] px-3 rounded-xl text-[12.5px] font-medium border transition-ui active:scale-[0.97] cursor-pointer ${
                   active
-                    ? 'bg-[var(--sage-soft)] border-[var(--sage-border)] text-[var(--sage-strong)]'
-                    : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
+                    ? 'bg-[var(--amber-soft)] border-[var(--amber-border)] text-[var(--amber)] font-semibold'
+                    : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:border-[var(--border-strong)]'
                 }`}
               >
                 {opt.label}

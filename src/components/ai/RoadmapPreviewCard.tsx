@@ -32,7 +32,7 @@ export function RoadmapPreviewCard({
             </p>
           </div>
         </div>
-        <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--sage-soft)] text-[var(--sage-strong)] border border-[var(--sage-border)] shrink-0">
+        <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--amber-soft)] text-[var(--amber)] border border-[var(--amber-border)] shrink-0">
           Active
         </span>
       </div>

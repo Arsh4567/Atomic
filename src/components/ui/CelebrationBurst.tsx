@@ -18,7 +18,7 @@ interface Particle {
   alpha: number;
 }
 
-const COLORS = ['#3B8256', '#52A373', '#D97706', '#2563EB', '#8B5CF6', '#10B981'];
+const COLORS = ['#F5B951', '#FFD68A', '#D97706', '#818CF8', '#5EC49D', '#E8826F'];
 
 export function CelebrationBurst({ burstSeq }: CelebrationBurstProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
