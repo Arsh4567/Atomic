@@ -32,12 +32,14 @@ export const RoadmapPlaceholderView = memo(function RoadmapPlaceholderView({
             <Compass className="w-3.5 h-3.5" aria-hidden="true" />
             Roadmap · Rebuild in progress
           </span>
-          <h1 className="font-display text-[30px] sm:text-[42px] font-semibold leading-[1.08] tracking-[-0.03em] text-[var(--ink)]">
-            Your quit-habit roadmap now lives in Neuron.
+          <h1 className="font-display text-[32px] sm:text-[46px] font-bold leading-[1.06] tracking-[-0.036em] text-[var(--ink)]">
+            Your quit-habit roadmap now lives in <span className="type-accent-amber">Neuron</span>.
           </h1>
-          <p className="text-[15px] sm:text-[16px] leading-relaxed text-[var(--ink-secondary)]">
-            The interactive 90-day night-lamp road, check-ins, and neuroscience reset tools are all together under{' '}
-            <span className="font-semibold text-[var(--ink)]">/neuron</span>. This space is cleared and ready for your new 2027 Roadmap logic.
+          <p className="text-[15.5px] sm:text-[16.5px] leading-relaxed text-[var(--ink-secondary)]">
+            The <strong className="type-accent-amber">90-day night-lamp road</strong>, daily check-ins, and{' '}
+            <strong className="type-accent-indigo">neuroscience reset tools</strong> are now together under{' '}
+            <span className="font-semibold text-[var(--ink)]">/neuron</span>. This canvas is ready for your new{' '}
+            <strong className="text-[var(--ink)]">2027 Roadmap</strong> logic.
           </p>
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <button

@@ -41,9 +41,27 @@
   h2,
   h3 {
     font-family: var(--font-display);
-    letter-spacing: -0.028em;
-    line-height: 1.18;
+    font-optical-sizing: auto;
+    letter-spacing: -0.032em;
+    line-height: 1.12;
     text-wrap: balance;
+  }
+
+  h1 {
+    font-weight: 700;
+    letter-spacing: -0.038em;
+    line-height: 1.06;
+  }
+
+  h2 {
+    font-weight: 650;
+    letter-spacing: -0.03em;
+  }
+
+  strong,
+  b {
+    font-weight: 650;
+    color: var(--ink);
   }
 
   ::selection {
@@ -116,6 +134,26 @@
   .num {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
+  }
+
+  .type-accent-amber {
+    color: var(--amber);
+    font-weight: 700;
+  }
+
+  .type-accent-indigo {
+    color: var(--urge);
+    font-weight: 700;
+  }
+
+  .type-accent-sage {
+    color: var(--sage-strong);
+    font-weight: 700;
+  }
+
+  .type-accent-terracotta {
+    color: var(--terracotta);
+    font-weight: 700;
   }
 }
 

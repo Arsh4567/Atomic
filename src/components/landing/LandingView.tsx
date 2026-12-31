@@ -113,13 +113,13 @@ export function LandingView({ onOpenAuth, onStart }: LandingViewProps) {
               I want to quit
             </span>
             <span aria-hidden="true" className="landing-word">
-              <span key={shownTarget.id} className="landing-word-in">
+              <span key={shownTarget.id} className="landing-word-in text-[#ffd68a]">
                 {shownTarget.id === 'custom' ? 'this' : shownTarget.name}
               </span>
             </span>
           </h1>
           <p className="landing-lead rise-in" style={{ animationDelay: '160ms' }}>
-            Get a road of {QUIT_STEP_COUNT} small steps, from the urge you feel tonight to your 90th clean day.
+            Get a road of <strong className="text-[#ffd68a] font-bold">{QUIT_STEP_COUNT} small steps</strong>, from the urge you feel tonight to your <strong className="text-white font-bold">90th clean day</strong>.
           </p>
           <div className="rise-in flex flex-wrap items-center gap-x-5 gap-y-3" style={{ animationDelay: '280ms' }}>
             <button type="button" data-testid="start-journey-btn" onClick={() => onStart(picked)} className="sky-btn px-8">
@@ -203,10 +203,10 @@ export function LandingView({ onOpenAuth, onStart }: LandingViewProps) {
             <div className="landing-panel grid lg:grid-cols-2 gap-8 lg:gap-14 items-center">
               <div className="space-y-4">
                 <h2 id="wave-heading" className="sky-title text-[34px] sm:text-[48px]">
-                  An urge is a wave. You can let it pass.
+                  An urge is a <span className="text-[#a5b4fc]">wave</span>. You can let it <span className="text-[#ffd68a]">pass</span>.
                 </h2>
                 <p className="text-[17px] leading-relaxed text-white/95">
-                  It rises, it peaks, and it falls, even when you do nothing. When one comes, open the app and ride it: three minutes, slow breathing, one line at a time.
+                  It rises, it peaks, and it falls, even when you do nothing. When one comes, open <strong className="text-[#a5b4fc] font-bold">Neuron</strong> and ride it: <strong className="text-white font-semibold">three minutes</strong>, slow breathing, one line at a time.
                 </p>
                 <button type="button" onClick={() => setWaveOpen(true)} className="sky-btn px-7" data-testid="try-wave">
                   <Waves className="w-5 h-5" aria-hidden="true" />
@@ -223,10 +223,10 @@ export function LandingView({ onOpenAuth, onStart }: LandingViewProps) {
             <div className="landing-panel space-y-7">
               <div className="space-y-4 max-w-2xl">
                 <h2 id="slip-heading" className="sky-title text-[34px] sm:text-[48px]">
-                  A slip is one day. Not the end.
+                  A slip is <span className="text-[#ffd68a]">one day</span>. <span className="text-[#fda4af]">Not the end.</span>
                 </h2>
                 <p className="text-[17px] leading-relaxed text-white/95">
-                  A streak counter goes back to zero and tells you that nothing counted. Here, every clean day keeps its lamp. You note what set the slip off, change one thing, and walk on.
+                  A streak counter goes back to zero and tells you that nothing counted. Here, <strong className="text-[#ffd68a] font-bold">every clean day keeps its lamp</strong>. You note what set the slip off, change one thing, and walk on.
                 </p>
               </div>
               <SlipCompare />
@@ -238,10 +238,10 @@ export function LandingView({ onOpenAuth, onStart }: LandingViewProps) {
           <ScrollReveal>
             <div className="landing-panel is-day space-y-6">
               <h2 id="end-heading" className="sky-title text-[42px] sm:text-[72px]">
-                It gets light.
+                It gets <span className="text-[#b45309]">light</span>.
               </h2>
               <p className="text-[18px] leading-relaxed max-w-xl">
-                Everything here is free for your 2027 comeback: the interactive night-lamp roadmap, the 3-minute Urge Wave, the Focus Chamber, and your AI Comeback Coach. It works offline, and your plan stays on your device until you choose to sign in.
+                Everything here is free for your <strong className="font-bold text-[#9a3412]">2027 comeback</strong>: the interactive night-lamp quit road &amp; neuroscience lab in <strong className="font-bold text-[#111629]">Neuron</strong>, your <strong className="font-bold text-[#111629]">Manifestation</strong> voice capsule, the <strong className="font-bold text-[#111629]">Focus Chamber</strong>, and your <strong className="font-bold text-[#111629]">AI Comeback Coach</strong>.
               </p>
               <div className="flex flex-wrap gap-3">
                 <button type="button" data-testid="auth-guest-btn" onClick={() => onStart(picked)} className="sky-btn is-dark px-8">

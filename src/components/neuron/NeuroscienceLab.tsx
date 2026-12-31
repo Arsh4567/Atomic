@@ -171,8 +171,9 @@ export const NeuroscienceLab = memo(function NeuroscienceLab({
           <p className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[var(--urge)]">
             Neuroscience toolkit
           </p>
-          <h2 className="text-[22px] sm:text-[26px] font-semibold text-[var(--ink)] leading-tight mt-0.5">
-            Break any habit loop in real time
+          <h2 className="text-[24px] sm:text-[30px] font-bold tracking-[-0.032em] text-[var(--ink)] leading-[1.1] mt-0.5">
+            Break any <span className="type-accent-indigo">habit loop</span> in{' '}
+            <span className="type-accent-amber">real time</span>
           </h2>
         </div>
         <span className="num px-3 py-1 rounded-full bg-[var(--urge-soft)] border border-[var(--urge-border)] text-[12px] font-semibold text-[var(--urge)]">

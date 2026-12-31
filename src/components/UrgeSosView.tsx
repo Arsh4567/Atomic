@@ -65,8 +65,8 @@ export const UrgeSosView = memo(function UrgeSosView({
           <p className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[var(--amber)]">
             Quit any habit
           </p>
-          <h1 className="text-[28px] sm:text-[32px] font-bold leading-tight text-[var(--ink)]">
-            Neuron
+          <h1 className="text-[32px] sm:text-[38px] font-bold tracking-[-0.036em] leading-[1.05] text-[var(--ink)]">
+            Neuron <span className="type-accent-amber">Rewire</span>
           </h1>
         </div>
         {wonToday > 0 && (
