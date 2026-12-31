@@ -111,7 +111,7 @@ export const AppSidebar = memo(function AppSidebar({
       title: 'Core',
       items: [
         { key: 'roadmap', label: 'Roadmap', tab: 'roadmap', iconSrc: '/icons/nav-roadmap.webp?v=1', onClick: navigate(() => onSelectTab('roadmap')) },
-        { key: 'sos', label: 'Urge help', tab: 'sos', iconSrc: '/icons/urge-shield.webp?v=4', onClick: navigate(() => onSelectTab('sos')) },
+        { key: 'sos', label: 'Neuron', tab: 'sos', iconSrc: '/icons/urge-shield.webp?v=4', onClick: navigate(() => onSelectTab('sos')) },
         { key: 'focus', label: 'Focus', tab: 'focus', iconSrc: '/icons/focus-timer.webp?v=4', onClick: navigate(() => onSelectTab('focus')) },
       ],
     },
@@ -119,9 +119,9 @@ export const AppSidebar = memo(function AppSidebar({
       title: 'Tools',
       items: [
         { key: 'intercept', label: 'Pause before an app', icon: Timer, onClick: navigate(onOpenInterceptor) },
-        { key: 'voice', label: 'Journal', tab: 'voice', icon: BookOpen, onClick: navigate(() => onSelectTab('voice')) },
         { key: 'profile', label: 'Profile', tab: 'profile', icon: User, onClick: navigate(() => onSelectTab('profile')) },
         { key: 'settings', label: 'Settings', tab: 'settings', icon: Settings, onClick: navigate(() => onSelectTab('settings')) },
+        { key: 'voice', label: 'Manifestation', tab: 'voice', icon: BookOpen, onClick: navigate(() => onSelectTab('voice')) },
       ],
     },
   ];

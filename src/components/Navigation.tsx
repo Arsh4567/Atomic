@@ -32,7 +32,7 @@ interface NavigationProps {
 
 const CORE_TABS: { id: AppTab; label: string; iconSrc: string }[] = [
   { id: 'roadmap', label: 'Roadmap', iconSrc: '/icons/nav-roadmap.webp?v=1' },
-  { id: 'sos', label: 'Urge help', iconSrc: '/icons/urge-shield.webp?v=4' },
+  { id: 'sos', label: 'Neuron', iconSrc: '/icons/urge-shield.webp?v=4' },
   { id: 'focus', label: 'Focus', iconSrc: '/icons/focus-timer.webp?v=4' },
 ];
 

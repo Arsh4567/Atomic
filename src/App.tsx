@@ -49,8 +49,8 @@ const SettingsView = lazy(() =>
 const UrgeSosView = lazy(() =>
   loadScreen.sos().then((m) => ({ default: m.UrgeSosView }))
 );
-const VoiceJournalView = lazy(() =>
-  import('./components/VoiceJournalView').then((m) => ({ default: m.VoiceJournalView }))
+const ManifestationView = lazy(() =>
+  import('./components/ManifestationView').then((m) => ({ default: m.ManifestationView }))
 );
 
 function ViewFallback() {
@@ -165,8 +165,11 @@ function parseRoute(path: string): ResolvedRoute {
   if (segment === 'intercept') {
     return { tab: 'sos', isIntercept: true };
   }
-  if (segment === 'rewire' || segment === 'urge' || segment === 'urge-sos') {
+  if (segment === 'neuron' || segment === 'sos' || segment === 'rewire' || segment === 'urge' || segment === 'urge-sos') {
     return { tab: 'sos', isIntercept: false };
+  }
+  if (segment === 'manifestation' || segment === 'voice') {
+    return { tab: 'voice', isIntercept: false };
   }
   // Legacy daily-habit routes redirect cleanly to the Roadmap home screen
   if (
@@ -190,7 +193,10 @@ function parseRoute(path: string): ResolvedRoute {
 function getPathForRoute(route: ResolvedRoute): string {
   if (route.isWelcome) return '/welcome';
   if (route.isIntercept) return '/intercept';
-  return route.tab === 'roadmap' ? '/' : `/${route.tab}`;
+  if (route.tab === 'roadmap') return '/';
+  if (route.tab === 'sos') return '/neuron';
+  if (route.tab === 'voice') return '/manifestation';
+  return `/${route.tab}`;
 }
 
 /** Left to right order of the core tabs, so a screen slides in from the side it lives on. */
@@ -456,12 +462,12 @@ export default function App() {
     const titleMap: Record<AppTab, string> = {
       roadmap: 'Roadmap',
       focus: 'Focus',
-      sos: 'Urge help',
-      voice: 'Voice Journal',
+      sos: 'Neuron',
+      voice: 'Manifestation',
       profile: 'Profile',
       settings: 'Settings',
     };
-    const label = route.isIntercept ? 'Urge help' : titleMap[route.tab] ?? 'Roadmap';
+    const label = route.isIntercept ? 'Neuron' : titleMap[route.tab] ?? 'Roadmap';
     document.title = `${label} · EloHabit`;
   }, [route.tab, route.isIntercept]);
 
@@ -1050,10 +1056,13 @@ export default function App() {
             {route.tab === 'sos' && (
               <UrgeSosView
                 logs={state.urgeLogs}
+                voiceNotes={state.voiceNotes}
+                userId={auth.user?.id ?? null}
                 todayDate={state.today.date}
                 initialTrigger={sosInitialTrigger}
                 onLogUrge={handleLogUrge}
                 onGoToFocus={() => handleSelectTab('focus')}
+                onOpenManifestation={() => handleSelectTab('voice')}
                 onExit={() => handleSelectTab('roadmap')}
                 onOpenInterceptor={handleOpenInterceptor}
                 onStartWave={openWave}
@@ -1061,13 +1070,16 @@ export default function App() {
             )}
 
             {route.tab === 'voice' && (
-              <VoiceJournalView
+              <ManifestationView
                 notes={state.voiceNotes}
+                roadmapDay={quit.stats ? quit.stats.cleanTotal : null}
+                roadmapStage={quit.stats ? quit.stats.stage.name : null}
                 userId={auth.user?.id ?? null}
                 role={auth.role}
                 onSignIn={openAuthModal}
                 onAddNote={handleAddVoiceNote}
                 onDeleteNote={handleDeleteVoiceNote}
+                onOpenNeuron={() => handleSelectTab('sos')}
               />
             )}
 
@@ -1128,6 +1140,8 @@ export default function App() {
         <Suspense fallback={null}>
           <UrgeWave
             plan={quit.plan}
+            voiceNotes={state.voiceNotes}
+            userId={auth.user?.id ?? null}
             practice={wave === 'practice'}
             onPassed={handleWavePassed}
             onSlip={

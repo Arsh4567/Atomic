@@ -50,10 +50,10 @@
   ],
   "shortcuts": [
     {
-      "name": "I feel an urge",
-      "short_name": "Urge help",
-      "description": "Ride out an urge right now",
-      "url": "/sos",
+      "name": "Neuron",
+      "short_name": "Neuron",
+      "description": "Ride out an urge and hear Me on day one",
+      "url": "/neuron",
       "icons": [
         {
           "src": "/icons/shortcuts/urge-sos.png",

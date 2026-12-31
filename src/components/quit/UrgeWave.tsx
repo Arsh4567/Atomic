@@ -4,13 +4,17 @@ import { Volume2, VolumeX, X } from 'lucide-react';
 import { useBarColor } from '../../hooks/useBarColor';
 import { useDialog } from '../../hooks/useDialog';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
+import { pickDayOneVoice, pickLetterFromPast } from '../../services/manifestation';
 import { WaveSound } from '../../services/waveSound';
-import type { QuitPlan } from '../../types';
+import type { QuitPlan, VoiceNoteMeta } from '../../types';
 import { triggerHaptic } from '../../utils/haptics';
+import { PastSelfCard } from '../manifestation/PastSelfCard';
 import { SkyScene } from '../sky/SkyScene';
 
 interface UrgeWaveProps {
   plan: QuitPlan | null;
+  voiceNotes?: VoiceNoteMeta[];
+  userId?: string | null;
   /** Practice does not count as a beaten urge */
   practice?: boolean;
   /** The urge passed. Called once, when the person confirms it */
@@ -40,7 +44,7 @@ const CUES: Array<{ from: number; text: string }> = [
  * "Ride the wave": three minutes that show an urge rising, peaking and falling, with slow breathing.
  * The water height follows the same curve as the text, so the picture is the lesson.
  */
-export function UrgeWave({ plan, practice = false, onPassed, onSlip, onClose }: UrgeWaveProps) {
+export function UrgeWave({ plan, voiceNotes = [], userId = null, practice = false, onPassed, onSlip, onClose }: UrgeWaveProps) {
   useBarColor('#0a1030');
   const panelRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -50,6 +54,8 @@ export function UrgeWave({ plan, practice = false, onPassed, onSlip, onClose }: 
   const [soundOn, setSoundOn] = useState(false);
   const [phase, setPhase] = useState<'ride' | 'passed'>('ride');
   const reducedMotion = usePrefersReducedMotion();
+  const dayOneVoice = pickDayOneVoice(voiceNotes);
+  const letterFromPast = pickLetterFromPast(voiceNotes);
   useDialog(true, panelRef, onClose);
 
   const pass = useCallback(() => {
@@ -220,6 +226,12 @@ export function UrgeWave({ plan, practice = false, onPassed, onSlip, onClose }: 
           </div>
 
           <div className="relative z-10 px-5 pb-[calc(env(safe-area-inset-bottom)+20px)] mx-auto w-full max-w-md space-y-3">
+            <PastSelfCard
+              dayOneVoice={dayOneVoice}
+              letter={letterFromPast}
+              userId={userId}
+              compact
+            />
             {(plan?.swap || plan?.why) && (
               <p className="text-center text-[14.5px] text-white/90">
                 {plan.swap ? `Your swap: ${plan.swap}` : `Your reason: ${plan.why}`}

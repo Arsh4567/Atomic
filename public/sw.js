@@ -1,6 +1,6 @@
 /* EloHabit service worker: offline app files, notification taps, evening reminder on installed Android apps. */
 
-const CACHE_NAME = 'elohabit-shell-v16';
+const CACHE_NAME = 'elohabit-shell-v17';
 // Written by src/services/reminders.ts
 const REMINDER_CACHE = 'reminder-status-v1';
 const REMINDER_STATUS_URL = '/__reminder-status.json';
@@ -122,7 +122,8 @@ self.addEventListener('notificationclick', (event) => {
   const data = (event.notification && event.notification.data) || {};
   let targetUrl = data.url || '/';
 
-  if (event.action === 'open-urge') targetUrl = '/sos';
+  if (event.action === 'open-urge' || event.action === 'open-neuron') targetUrl = '/neuron';
+  else if (event.action === 'open-manifestation') targetUrl = '/manifestation';
   else if (event.action === 'open-roadmap') targetUrl = '/roadmap';
   else if (event.action === 'open-focus') targetUrl = '/focus';
   else if (event.action === 'open-today') targetUrl = '/';

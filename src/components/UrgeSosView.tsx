@@ -3,16 +3,21 @@ import { ArrowRight, Check, Play, Sparkles, Waves } from 'lucide-react';
 import { formatDateKey } from '../engine/eloEngine';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 import { REWIRE_LOOPS } from '../data/rewireContent';
-import type { UrgeLogEntry } from '../types';
+import { pickDayOneVoice, pickLetterFromPast } from '../services/manifestation';
+import type { UrgeLogEntry, VoiceNoteMeta } from '../types';
+import { PastSelfCard } from './manifestation/PastSelfCard';
 import { RewireCinemaFilm } from './rewire/RewireCinemaFilm';
 import { SkyScene } from './sky/SkyScene';
 
 interface UrgeSosViewProps {
   logs: UrgeLogEntry[];
+  voiceNotes?: VoiceNoteMeta[];
+  userId?: string | null;
   todayDate?: string;
   initialTrigger?: string;
   onLogUrge: (entry: UrgeLogEntry) => void;
   onGoToFocus: () => void;
+  onOpenManifestation?: () => void;
   onExit?: () => void;
   onOpenInterceptor?: () => void;
   onStartWave: () => void;
@@ -41,16 +46,22 @@ const MOON = [0.87, 0.98] as const;
 
 export const UrgeSosView = memo(function UrgeSosView({
   logs,
+  voiceNotes = [],
+  userId = null,
   todayDate,
   initialTrigger = '',
   onLogUrge,
   onGoToFocus,
+  onOpenManifestation,
   onStartWave,
 }: UrgeSosViewProps) {
   const [filmOpen, setFilmOpen] = useState(false);
   const [selectedLoop, setSelectedLoop] = useState<string>(initialTrigger || REWIRE_LOOPS[0]);
   const [loggedWin, setLoggedWin] = useState(false);
   const prefersReducedMotion = usePrefersReducedMotion();
+
+  const dayOneVoice = useMemo(() => pickDayOneVoice(voiceNotes), [voiceNotes]);
+  const letterFromPast = useMemo(() => pickLetterFromPast(voiceNotes), [voiceNotes]);
 
   const activeDate = todayDate ?? formatDateKey();
   const wonToday = useMemo(() => {
@@ -79,7 +90,7 @@ export const UrgeSosView = memo(function UrgeSosView({
   return (
     <div className="space-y-5 animate-panel-in">
       <header className="flex items-end justify-between gap-3">
-        <h1 className="text-[28px] sm:text-[32px] font-bold leading-tight text-[var(--ink)]">Urge help</h1>
+        <h1 className="text-[28px] sm:text-[32px] font-bold leading-tight text-[var(--ink)]">Neuron</h1>
         {wonToday > 0 && (
           <p className="text-[14px] font-semibold text-[var(--sage-strong)] num shrink-0">
             {wonToday} beaten today
@@ -105,6 +116,13 @@ export const UrgeSosView = memo(function UrgeSosView({
           </button>
         </div>
       </section>
+
+      <PastSelfCard
+        dayOneVoice={dayOneVoice}
+        letter={letterFromPast}
+        userId={userId}
+        onOpenManifestation={onOpenManifestation}
+      />
 
       {/* Optional 26-Second Full-Screen Cinema Experience Card */}
       <section className="relative overflow-hidden rounded-2xl bg-[#07070b] text-white p-5 sm:p-6 border border-white/12 shadow-xl">

@@ -255,7 +255,7 @@ export async function sendHabitNotification(
     vibrate: extra.urgent ? [180, 80, 180, 80, 180] : [120, 60, 120],
     actions: extra.actions ?? [
       { action: 'open-roadmap', title: 'Open roadmap' },
-      { action: 'open-urge', title: 'Urge help' },
+      { action: 'open-urge', title: 'Neuron' },
     ],
   };
 
@@ -328,7 +328,7 @@ export async function checkAndFireSmartReminders(
       tag: 'elohabit-evening-streak',
       actions: [
         { action: 'open-roadmap', title: 'Open roadmap' },
-        { action: 'open-urge', title: 'Urge help' },
+        { action: 'open-urge', title: 'Neuron' },
       ],
     });
     if (res.ok) {
