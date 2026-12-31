@@ -432,7 +432,38 @@ export function SettingsView({
             )}
           </Row>
         )}
-        <Row title="Start a new roadmap" text="Pick a new quit target and build a fresh 90-day road">
+        <Row
+          title="Refresh app &amp; icons"
+          text="Updates EloHabit and clears old cached icons without touching your saved data."
+        >
+          <button
+            type="button"
+            onClick={() => {
+              void (async () => {
+                setNotice('Refreshing app…');
+                try {
+                  if ('caches' in window) {
+                    const keys = await caches.keys();
+                    await Promise.all(
+                      keys.filter((k) => k.startsWith('elohabit-shell')).map((k) => caches.delete(k))
+                    );
+                  }
+                  if ('serviceWorker' in navigator) {
+                    const regs = await navigator.serviceWorker.getRegistrations();
+                    await Promise.all(regs.map((r) => r.update().catch(() => undefined)));
+                  }
+                } catch {
+                  // Ignore cache/SW cleanup errors and reload anyway
+                }
+                window.location.reload();
+              })();
+            }}
+            className={`${BUTTON} calm-btn-secondary`}
+          >
+            Refresh
+          </button>
+        </Row>
+        <Row title="Start a new quit road" text="Pick a new quit target and build a fresh 90-day road in Neuron">
           <button type="button" onClick={onRerunOnboarding} className={`${BUTTON} calm-btn-secondary`}>
             Start
           </button>
