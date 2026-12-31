@@ -1,6 +1,6 @@
 /* EloHabit service worker: offline app files, notification taps, evening reminder on installed Android apps. */
 
-const CACHE_NAME = 'elohabit-shell-v14';
+const CACHE_NAME = 'elohabit-shell-v16';
 // Written by src/services/reminders.ts
 const REMINDER_CACHE = 'reminder-status-v1';
 const REMINDER_STATUS_URL = '/__reminder-status.json';
@@ -10,7 +10,6 @@ const SHELL_PRECACHE = [
   '/icons/app-icon-192.png',
   '/icons/app-icon-512.png',
   '/icons/brand-logo.webp',
-  '/icons/nav-today.webp?v=4',
   '/icons/nav-roadmap.webp?v=1',
   '/icons/urge-shield.webp?v=4',
   '/icons/focus-timer.webp?v=4',
@@ -121,12 +120,12 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
   const data = (event.notification && event.notification.data) || {};
-  let targetUrl = data.url || '/today';
+  let targetUrl = data.url || '/';
 
   if (event.action === 'open-urge') targetUrl = '/sos';
   else if (event.action === 'open-roadmap') targetUrl = '/roadmap';
   else if (event.action === 'open-focus') targetUrl = '/focus';
-  else if (event.action === 'open-today') targetUrl = '/today';
+  else if (event.action === 'open-today') targetUrl = '/';
   else if (event.action === 'open-profile') targetUrl = '/profile';
 
   const fullTarget = new URL(targetUrl, self.location.origin).href;
@@ -161,21 +160,15 @@ async function eveningReminder() {
   const time = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
   if (!status.enabled || status.sentDate === today || time < status.time) return;
   const sameDay = status.date === today;
-  if (sameDay && status.pending <= 0 && !status.roadOpen) return;
+  if (sameDay && !status.roadOpen) return;
 
   // Never names what someone is quitting: other people can see a lock screen
-  const askDay = Boolean(status.roadOpen) && (!sameDay || status.pending <= 0);
-  await self.registration.showNotification(askDay ? 'How was today?' : 'Habits still open today', {
-    body:
-      askDay
-        ? "One tap lights today's lamp."
-        : sameDay
-          ? `${status.pending} left. There is still time before midnight.`
-          : 'You have not opened EloHabit today.',
+  await self.registration.showNotification('How was today?', {
+    body: "One tap lights today's lamp.",
     icon: '/icons/app-icon-192.png',
     badge: '/icons/app-icon-192.png',
     tag: 'elohabit-evening-streak',
-    data: { url: askDay ? '/roadmap' : '/today' },
+    data: { url: '/' },
   });
   await cache.put(REMINDER_STATUS_URL, new Response(JSON.stringify({ ...status, sentDate: today })));
 }

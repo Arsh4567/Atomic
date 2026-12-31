@@ -913,6 +913,358 @@ button.road-row:hover {
   transition: transform 420ms cubic-bezier(0.22, 1.2, 0.36, 1), width 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
 }
 
+
+/* ---- Interactive Living Roadmap Stage & Milestone Lanterns ---- */
+
+.quit-sky-stage {
+  min-height: clamp(540px, 82svh, 800px);
+  height: clamp(540px, 82svh, 800px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 28px 64px -24px rgba(5, 8, 24, 0.72);
+}
+
+@media (max-width: 639px) {
+  .quit-sky-stage {
+    min-height: clamp(520px, 78svh, 660px);
+    height: clamp(520px, 78svh, 660px);
+    border-radius: 26px;
+  }
+}
+
+.roadmap-glass-pill {
+  border-radius: 20px;
+  background: rgba(9, 13, 36, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 12px 32px -12px rgba(4, 7, 22, 0.65);
+}
+
+.roadmap-glass-card {
+  border-radius: 20px;
+  background: rgba(11, 15, 42, 0.86);
+  border: 1px solid rgba(255, 224, 160, 0.34);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 20px 48px -16px rgba(4, 7, 24, 0.82);
+}
+
+/* Zero-jitter docked lantern preview slot:
+   - Mobile (<640px): compact bar floating directly above the Mission Deck
+   - Desktop (>=640px): docked top-right below Share/Edit buttons, leaving center road unobstructed */
+.roadmap-preview-slot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 20;
+}
+@media (min-width: 640px) {
+  .roadmap-preview-slot {
+    left: auto;
+    right: 20px;
+    top: 76px;
+    bottom: auto;
+    width: 292px;
+  }
+}
+
+.roadmap-mission-deck {
+  border-radius: 22px;
+  background: rgba(9, 13, 36, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 18px 46px -14px rgba(4, 7, 22, 0.75);
+}
+
+/* Keep glass overlays legible even when the sky reaches bright sunrise */
+.quit-sky.is-bright .roadmap-glass-pill,
+.quit-sky.is-bright .roadmap-glass-card,
+.quit-sky.is-bright .roadmap-mission-deck {
+  background: rgba(11, 18, 42, 0.8);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+.quit-sky.is-bright .roadmap-mission-deck .sky-btn-ghost {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.34);
+  color: #ffffff;
+}
+.quit-sky.is-bright .roadmap-mission-deck .sky-btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.roadmap-directive-btn {
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  transition: background-color 180ms ease, border-color 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+button.roadmap-directive-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 224, 160, 0.45);
+  transform: translateY(-1px);
+}
+
+.roadmap-tactical-btn {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  transition: background-color 180ms ease, border-color 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.roadmap-tactical-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.36);
+}
+.roadmap-tactical-btn:active {
+  transform: scale(0.96);
+}
+.roadmap-tactical-btn.is-urge {
+  background: linear-gradient(150deg, rgba(84, 70, 168, 0.88) 0%, rgba(44, 50, 119, 0.92) 100%);
+  border-color: rgba(167, 155, 255, 0.42);
+}
+.roadmap-tactical-btn.is-urge:hover {
+  filter: brightness(1.14);
+}
+
+/* Illuminated spline + weathered side-cairns + preview lamps + ignition bloom */
+.lamp-road-spline {
+  transition: stroke-opacity 240ms ease, stroke-width 240ms ease;
+}
+.lamp-road-spline.is-igniting {
+  animation: splineBloom 1.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes splineBloom {
+  0% { stroke-opacity: 0.98; stroke-width: 4.5; }
+  45% { stroke-opacity: 0.88; stroke-width: 3.4; }
+  100% { stroke-opacity: 0.62; stroke-width: 2.2; }
+}
+
+.lamp.is-preview-lamp .lamp-core {
+  fill: rgba(255, 224, 156, 0.58);
+  transform: scale(0.86);
+}
+.lamp.is-preview-lamp .lamp-halo {
+  opacity: 0.55;
+  transform: scale(0.84);
+}
+
+.cairn-stone-base {
+  fill: rgba(148, 163, 184, 0.42);
+  stroke: rgba(226, 232, 240, 0.34);
+  stroke-width: 0.8;
+}
+.cairn-stone-top {
+  fill: rgba(203, 213, 225, 0.46);
+  stroke: rgba(241, 245, 249, 0.36);
+  stroke-width: 0.7;
+}
+
+.lamp-ignite-ring {
+  fill: none;
+  stroke: #ffe3a8;
+  stroke-width: 2.2;
+  opacity: 0;
+  animation: lampIgnite 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes lampIgnite {
+  0% { opacity: 0.96; transform: scale(0.25); }
+  100% { opacity: 0; transform: scale(2.05); }
+}
+.lamp-beacon,
+.lantern-beam {
+  animation: beaconBreath 3s ease-in-out infinite;
+}
+@keyframes beaconBreath {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.92; }
+}
+
+/* Accessible 44x44+ sculpted milestone lanterns along the perspective road */
+.lantern-btn {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 999px;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.lantern-btn:focus-visible {
+  outline: 2px solid #ffe3a8;
+  outline-offset: 2px;
+  background: rgba(255, 227, 168, 0.14);
+}
+.lantern-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.lantern-cap {
+  width: calc(var(--lantern-size, 14px) * 0.78);
+  height: 3px;
+  border-radius: 999px 999px 1px 1px;
+  margin-bottom: -1px;
+  background: rgba(226, 232, 240, 0.48);
+  z-index: 2;
+  transition: background-color 240ms ease;
+}
+.lantern-orb {
+  position: relative;
+  width: var(--lantern-size, 14px);
+  height: var(--lantern-size, 14px);
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+  transition: background-color 260ms ease, box-shadow 260ms ease, border-color 260ms ease;
+}
+.lantern-flame {
+  width: 44%;
+  height: 44%;
+  border-radius: 999px;
+  background: transparent;
+}
+.lantern-reflect {
+  width: calc(var(--lantern-size, 14px) * 1.15);
+  height: 4px;
+  margin-top: 2px;
+  border-radius: 999px;
+  background: radial-gradient(ellipse at center, rgba(255, 227, 168, 0.45) 0%, transparent 72%);
+  opacity: 0.25;
+  transition: opacity 260ms ease;
+}
+
+/* State 1: Completed (solid warm gold flame) */
+.lantern-btn.is-done .lantern-cap {
+  background: #d99b43;
+}
+.lantern-btn.is-done .lantern-orb {
+  background: #ffe3a8;
+  box-shadow: 0 0 0 3px rgba(255, 227, 168, 0.28), 0 0 18px 3px rgba(255, 190, 100, 0.68);
+}
+.lantern-btn.is-done .lantern-flame {
+  background: #fff9e6;
+}
+.lantern-btn.is-done .lantern-reflect {
+  opacity: 0.85;
+}
+
+/* State 2: Preview-only (scrubbed ahead past real clean days - dashed amber halo, distinct from done) */
+.lantern-btn.is-preview .lantern-cap {
+  background: rgba(255, 214, 138, 0.65);
+}
+.lantern-btn.is-preview .lantern-orb {
+  background: rgba(255, 220, 145, 0.24);
+  border: 1.5px dashed rgba(255, 224, 160, 0.85);
+  box-shadow: 0 0 14px 2px rgba(255, 196, 110, 0.36);
+}
+.lantern-btn.is-preview .lantern-flame {
+  background: rgba(255, 240, 200, 0.65);
+}
+.lantern-btn.is-preview .lantern-reflect {
+  opacity: 0.48;
+}
+
+/* State 3: Current active step (bright breathing beacon + vertical beam) */
+.lantern-btn.is-current .lantern-cap {
+  background: #fff2cc;
+}
+.lantern-btn.is-current .lantern-orb {
+  background: #ffcf75;
+  border: 2px solid #fff7e0;
+  box-shadow: 0 0 0 5px rgba(255, 214, 138, 0.34), 0 0 26px 6px rgba(255, 184, 82, 0.82);
+  animation: lanternPulse 2.4s ease-in-out infinite;
+}
+.lantern-btn.is-current .lantern-flame {
+  background: #ffffff;
+}
+.lantern-btn.is-current .lantern-reflect {
+  opacity: 1;
+}
+
+/* State 4: Ready / open */
+.lantern-btn.is-open .lantern-cap {
+  background: rgba(255, 227, 168, 0.72);
+}
+.lantern-btn.is-open .lantern-orb {
+  background: rgba(255, 227, 168, 0.35);
+  border: 2px solid #ffe3a8;
+  box-shadow: 0 0 14px rgba(255, 214, 138, 0.45);
+}
+.lantern-btn.is-open .lantern-reflect {
+  opacity: 0.55;
+}
+
+/* State 5: Locked (cool glass node) */
+.lantern-btn.is-locked .lantern-orb {
+  background: rgba(148, 179, 232, 0.22);
+  border: 1.5px solid rgba(203, 221, 255, 0.42);
+}
+.lantern-btn.is-locked .lantern-reflect {
+  background: radial-gradient(ellipse at center, rgba(147, 197, 253, 0.38) 0%, transparent 72%);
+  opacity: 0.22;
+}
+
+.lantern-btn:hover .lantern-body,
+.lantern-btn:focus-visible .lantern-body,
+.lantern-btn.is-selected .lantern-body {
+  transform: scale(1.26);
+}
+.lantern-btn.is-locked:hover .lantern-orb,
+.lantern-btn.is-locked:focus-visible .lantern-orb {
+  background: rgba(191, 219, 254, 0.48);
+  border-color: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 16px rgba(147, 197, 253, 0.55);
+}
+.lantern-btn.is-selected .lantern-orb {
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.52), 0 0 24px 6px rgba(255, 214, 138, 0.85);
+}
+
+.lantern-tag {
+  position: absolute;
+  bottom: calc(100% - 2px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(9, 13, 36, 0.88);
+  border: 1px solid rgba(255, 227, 168, 0.42);
+  color: #fff3d4;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.lantern-btn:hover .lantern-tag,
+.lantern-btn:focus-visible .lantern-tag,
+.lantern-btn.is-selected .lantern-tag,
+.lantern-btn.is-current .lantern-tag {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+@keyframes lanternPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.16); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sky-canvas,
   .lamp-core,
@@ -926,7 +1278,13 @@ button.road-row:hover {
   .curve-text,
   .sky-btn,
   .sky-chip,
-  .road-node {
+  .road-node,
+  .lamp-road-spline,
+  .lantern-body,
+  .lantern-orb,
+  .lantern-cap,
+  .lantern-reflect,
+  .lantern-tag {
     transition-duration: 0.01ms !important;
     transition-delay: 0s !important;
   }
@@ -942,7 +1300,12 @@ button.road-row:hover {
   .road-lit,
   .road-node::after,
   .excuse[open] > p,
-  .urge-btn:hover svg {
+  .urge-btn:hover svg,
+  .lamp-road-spline.is-igniting,
+  .lamp-ignite-ring,
+  .lamp-beacon,
+  .lantern-beam,
+  .lantern-btn.is-current .lantern-orb {
     animation: none !important;
   }
   .breath-orb::before,

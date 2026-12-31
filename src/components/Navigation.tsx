@@ -6,15 +6,10 @@ import type { SyncStatus } from '../types';
 import { BrandMark } from './habitVisuals';
 
 export type AppTab =
-  | 'today'
   | 'roadmap'
-  | 'systems'
   | 'focus'
   | 'sos'
   | 'voice'
-  | 'progress'
-  | 'guardrails'
-  | 'missions'
   | 'profile'
   | 'settings';
 
@@ -26,7 +21,6 @@ interface NavigationProps {
   syncError: string | null;
   elo: number;
   streak: number;
-  hasMoreBadge: boolean;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
   onSelectTab: (tab: AppTab) => void;
@@ -37,7 +31,6 @@ interface NavigationProps {
 }
 
 const CORE_TABS: { id: AppTab; label: string; iconSrc: string }[] = [
-  { id: 'today', label: 'Today', iconSrc: '/icons/nav-today.webp?v=4' },
   { id: 'roadmap', label: 'Roadmap', iconSrc: '/icons/nav-roadmap.webp?v=1' },
   { id: 'sos', label: 'Urge help', iconSrc: '/icons/urge-shield.webp?v=4' },
   { id: 'focus', label: 'Focus', iconSrc: '/icons/focus-timer.webp?v=4' },
@@ -51,7 +44,6 @@ export const Navigation = memo(function Navigation({
   syncError,
   elo,
   streak,
-  hasMoreBadge,
   sidebarOpen,
   onToggleSidebar,
   onSelectTab,
@@ -121,17 +113,11 @@ export const Navigation = memo(function Navigation({
               }`}
             >
               <PanelLeft className="w-[19px] h-[19px]" strokeWidth={1.8} aria-hidden="true" />
-              {hasMoreBadge && (
-                <span
-                  aria-hidden="true"
-                  className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[var(--sage-strong)] ring-2 ring-[var(--canvas)]"
-                />
-              )}
             </button>
 
             <button
               type="button"
-              onClick={() => onSelectTab('today')}
+              onClick={() => onSelectTab('roadmap')}
               className="flex items-center gap-2 cursor-pointer min-h-[44px] shrink-0"
             >
               <BrandMark size={24} />
@@ -250,10 +236,10 @@ export const Navigation = memo(function Navigation({
       </header>
 
       <nav aria-label="Main" className="app-dock md:hidden fixed inset-x-0 bottom-0 z-30 mobile-dock-surface pb-safe">
-        <div className="relative mx-auto max-w-md grid grid-cols-4 pt-1.5">
+        <div className="relative mx-auto max-w-md grid grid-cols-3 pt-1.5">
           <span
             aria-hidden="true"
-            className="nav-pill left-0 top-0 w-1/4 flex justify-center"
+            className="nav-pill left-0 top-0 w-1/3 flex justify-center"
             style={{ transform: `translateX(${Math.max(0, tabIndex) * 100}%)`, opacity: tabIndex < 0 ? 0 : 1 }}
           >
             <span className="w-9 h-[3px] rounded-b-full bg-[var(--sage-strong)]" />

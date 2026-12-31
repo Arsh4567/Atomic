@@ -241,7 +241,7 @@ export function LandingView({ onOpenAuth, onStart }: LandingViewProps) {
                 It gets light.
               </h2>
               <p className="text-[18px] leading-relaxed max-w-xl">
-                Everything here is free: the roadmap, the wave, daily habits and a focus timer for studying. It works offline, and your plan stays on your device until you choose to sign in.
+                Everything here is free for your 2027 comeback: the interactive night-lamp roadmap, the 3-minute Urge Wave, the Focus Chamber, and your AI Comeback Coach. It works offline, and your plan stays on your device until you choose to sign in.
               </p>
               <div className="flex flex-wrap gap-3">
                 <button type="button" data-testid="auth-guest-btn" onClick={() => onStart(picked)} className="sky-btn is-dark px-8">

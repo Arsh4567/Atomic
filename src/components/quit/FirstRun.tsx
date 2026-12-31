@@ -1,19 +1,15 @@
-import { fillPlan, runLocalFallbackOnboarding } from '../../services/aiOnboarding';
-import type { Habit, OnboardingAnswers, OnboardingResult, QuitPlan, QuitTargetId } from '../../types';
+import type { OnboardingAnswers, OnboardingResult, QuitPlan, QuitTargetId } from '../../types';
 import { QuitSetup } from './QuitSetup';
 
 interface FirstRunProps {
-  catalog: Habit[];
   today: string;
   initialTarget: QuitTargetId | null;
   onComplete: (plan: QuitPlan, result: OnboardingResult, answers: OnboardingAnswers) => void;
   onSkip: () => void;
 }
 
-const FIRST_HABITS = 3;
-
-/** First visit: the roadmap setup, plus three small habits chosen from the answers. */
-export function FirstRun({ catalog, today, initialTarget, onComplete, onSkip }: FirstRunProps) {
+/** First visit: build your 90-day comeback roadmap and launch straight into it. */
+export function FirstRun({ today, initialTarget, onComplete, onSkip }: FirstRunProps) {
   return (
     <QuitSetup
       today={today}
@@ -21,22 +17,22 @@ export function FirstRun({ catalog, today, initialTarget, onComplete, onSkip }: 
       firstRun
       onSkip={onSkip}
       onDone={(plan) => {
-        // The answers reach the AI coach later, so they stay general and never name the addiction
+        // Answers stay general and never name the specific addiction
         const answers: OnboardingAnswers = {
-          selfDescription: 'Quit a bad habit',
+          selfDescription: '2027 comeback roadmap',
           maxPushups: 5,
-          hobbiesOrSkills: 'Focus & deep work, Daily routine',
+          hobbiesOrSkills: 'Focus & deep work',
           strengths: 'Ready to improve',
           weaknesses: 'Distraction',
         };
-        const base = runLocalFallbackOnboarding(answers, catalog);
         onComplete(
           plan,
           {
-            ...base,
-            selectedHabitIds: fillPlan(base.selectedHabitIds, catalog, FIRST_HABITS),
-            primaryBottleneck: 'Quit a bad habit and fill the time with better ones.',
+            startingElo: 800,
+            selectedHabitIds: [],
+            primaryBottleneck: 'Follow the 90-day comeback roadmap one clean day at a time.',
             culprits: [],
+            source: 'local-fallback',
           },
           answers
         );

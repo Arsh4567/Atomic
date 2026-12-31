@@ -19,7 +19,7 @@ import { QUIT_ICONS } from './quitIcons';
 interface QuitSetupProps {
   today: string;
   initialTarget?: QuitTargetId | null;
-  /** First run: also mentions the small daily habits, and offers a way around the roadmap */
+  /** First run: introduces the 90-day night-lamp roadmap, Urge Wave, Focus Chamber, and Comeback Coach */
   firstRun?: boolean;
   onDone: (plan: QuitPlan) => void;
   onSkip?: () => void;
@@ -360,7 +360,7 @@ export function QuitSetup({ today, initialTarget = null, firstRun = false, onDon
               </fieldset>
               {firstRun && (
                 <p className="text-[14.5px] text-white/90">
-                  We also add 3 small daily habits to fill the free time. You can change them on the Today screen.
+                  Your 90-day night-lamp roadmap is ready, backed by the 3-minute Urge Wave, Focus Chamber, and Comeback Coach.
                 </p>
               )}
             </div>
@@ -381,7 +381,7 @@ export function QuitSetup({ today, initialTarget = null, firstRun = false, onDon
         </button>
         {page === 'what' && onSkip && (
           <button type="button" onClick={onSkip} data-testid="setup-skip" className="min-h-[44px] text-[14.5px] text-white/90 hover:text-white cursor-pointer">
-            I only want to build good habits
+            Skip for now, explore the app
           </button>
         )}
       </footer>

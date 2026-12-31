@@ -2,13 +2,9 @@ import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import {
   BookOpen,
-  LayoutGrid,
-  ListChecks,
-  Lock,
   PanelLeftClose,
   Settings,
   Timer,
-  Trophy,
   User,
   type LucideIcon,
 } from 'lucide-react';
@@ -25,7 +21,6 @@ interface AppSidebarProps {
   role: AuthRole;
   elo: number;
   streak: number;
-  readyMissions: number;
   onClose: () => void;
   onSelectTab: (tab: AppTab) => void;
   onOpenInterceptor: () => void;
@@ -40,7 +35,6 @@ interface SidebarRowItem {
   tab?: AppTab;
   iconSrc?: string;
   icon?: LucideIcon;
-  badge?: string;
   onClick: () => void;
 }
 
@@ -52,7 +46,6 @@ export const AppSidebar = memo(function AppSidebar({
   role,
   elo,
   streak,
-  readyMissions,
   onClose,
   onSelectTab,
   onOpenInterceptor,
@@ -115,40 +108,19 @@ export const AppSidebar = memo(function AppSidebar({
 
   const groups: Array<{ title: string; items: SidebarRowItem[] }> = [
     {
-      title: 'Daily',
+      title: 'Core',
       items: [
-        { key: 'today', label: 'Today', tab: 'today', iconSrc: '/icons/nav-today.webp?v=4', onClick: navigate(() => onSelectTab('today')) },
         { key: 'roadmap', label: 'Roadmap', tab: 'roadmap', iconSrc: '/icons/nav-roadmap.webp?v=1', onClick: navigate(() => onSelectTab('roadmap')) },
         { key: 'sos', label: 'Urge help', tab: 'sos', iconSrc: '/icons/urge-shield.webp?v=4', onClick: navigate(() => onSelectTab('sos')) },
         { key: 'focus', label: 'Focus', tab: 'focus', iconSrc: '/icons/focus-timer.webp?v=4', onClick: navigate(() => onSelectTab('focus')) },
       ],
     },
     {
-      title: 'Your plan',
-      items: [
-        { key: 'progress', label: 'Edit habits', tab: 'progress', icon: ListChecks, onClick: navigate(() => onSelectTab('progress')) },
-        { key: 'systems', label: 'Habit systems', tab: 'systems', icon: LayoutGrid, onClick: navigate(() => onSelectTab('systems')) },
-      ],
-    },
-    {
-      title: 'Control',
+      title: 'Tools',
       items: [
         { key: 'intercept', label: 'Pause before an app', icon: Timer, onClick: navigate(onOpenInterceptor) },
-        { key: 'guardrails', label: 'Rules and rest days', tab: 'guardrails', icon: Lock, onClick: navigate(() => onSelectTab('guardrails')) },
-      ],
-    },
-    {
-      title: 'Workspace',
-      items: [
         { key: 'voice', label: 'Journal', tab: 'voice', icon: BookOpen, onClick: navigate(() => onSelectTab('voice')) },
-        {
-          key: 'missions',
-          label: 'Missions and shop',
-          tab: 'missions',
-          icon: Trophy,
-          badge: readyMissions > 0 ? `${readyMissions}` : undefined,
-          onClick: navigate(() => onSelectTab('missions')),
-        },
+        { key: 'profile', label: 'Profile', tab: 'profile', icon: User, onClick: navigate(() => onSelectTab('profile')) },
         { key: 'settings', label: 'Settings', tab: 'settings', icon: Settings, onClick: navigate(() => onSelectTab('settings')) },
       ],
     },
@@ -178,7 +150,7 @@ export const AppSidebar = memo(function AppSidebar({
         <div className="h-14 px-3.5 flex items-center justify-between gap-2 shrink-0">
           <button
             type="button"
-            onClick={navigate(() => onSelectTab('today'))}
+            onClick={navigate(() => onSelectTab('roadmap'))}
             className="flex items-center gap-2.5 px-1.5 py-1.5 rounded-xl hover:bg-[var(--elevated)] transition-ui cursor-pointer"
           >
             <BrandMark size={24} />
@@ -199,7 +171,7 @@ export const AppSidebar = memo(function AppSidebar({
           </button>
         </div>
 
-        {/* Primary Quick Action (like ChatGPT's New Chat button) */}
+        {/* Primary Quick Action: Outstand Coach */}
         <div
           className="px-3 pb-3 shrink-0 chatgpt-sidebar-reveal"
           style={{ '--sb-i': 0 } as CSSProperties}
@@ -275,12 +247,6 @@ export const AppSidebar = memo(function AppSidebar({
                     ) : null}
 
                     <span className="min-w-0 flex-1 truncate">{item.label}</span>
-
-                    {item.badge && (
-                      <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[var(--sage-soft)] border border-[var(--sage-border)] text-[11px] font-semibold num text-[var(--sage-strong)] inline-flex items-center justify-center">
-                        {item.badge}
-                      </span>
-                    )}
                   </button>
                 );
               })}
@@ -288,7 +254,7 @@ export const AppSidebar = memo(function AppSidebar({
           ))}
         </nav>
 
-        {/* Bottom Sticky Account Card (ChatGPT-style footer) */}
+        {/* Bottom Sticky Account Card */}
         <div className="p-2.5 border-t border-[var(--border)] shrink-0">
           {role === 'member' ? (
             <div className="flex items-center gap-1.5">

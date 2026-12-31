@@ -311,7 +311,7 @@ export function SettingsView({
           </div>
         </Row>
         {supportsHaptics && (
-          <Row title="Vibration" text="A short buzz when you finish a habit">
+          <Row title="Vibration" text="A short buzz when you light a lamp or finish a focus block">
             <Switch
               checked={hapticsOn}
               label="Vibration"
@@ -345,14 +345,14 @@ export function SettingsView({
         {supportsNotifications() ? (
           <>
             <Row
-              title="Habit reminders"
+              title="Roadmap reminders"
               text="They only work reliably while EloHabit is open. Installed on Android, it may also remind you in the background."
             >
-              <Switch checked={prefs.enabled} label="Habit reminders" onToggle={() => void toggleReminders()} />
+              <Switch checked={prefs.enabled} label="Roadmap reminders" onToggle={() => void toggleReminders()} />
             </Row>
             {prefs.enabled && (
               <>
-                <Row title="Morning" text="What is planned for today">
+                <Row title="Morning" text="A calm nudge to start the day on your road">
                   <input
                     type="time"
                     aria-label="Morning reminder time"
@@ -361,7 +361,7 @@ export function SettingsView({
                     className="calm-input num rounded-xl px-3 min-h-[44px] text-[14px]"
                   />
                 </Row>
-                <Row title="Evening" text="Only if habits are still open">
+                <Row title="Evening" text="Only if today's check-in is still open">
                   <div className="flex items-center gap-3 shrink-0">
                     {prefs.eveningEnabled && (
                       <input
@@ -400,7 +400,7 @@ export function SettingsView({
           <Row title="Not available here" text="This browser does not support notifications." />
         )}
         {supportsAppBadge() && (
-          <Row title="Number on the app icon" text="Shows how many habits are left today">
+          <Row title="Number on the app icon" text="Shows when today's roadmap check-in is still open">
             <Switch
               checked={prefs.appBadgeEnabled}
               label="Number on the app icon"
@@ -432,7 +432,7 @@ export function SettingsView({
             )}
           </Row>
         )}
-        <Row title="Redo the setup" text="Change your goal or how many habits you do">
+        <Row title="Start a new roadmap" text="Pick a new quit target and build a fresh 90-day road">
           <button type="button" onClick={onRerunOnboarding} className={`${BUTTON} calm-btn-secondary`}>
             Start
           </button>

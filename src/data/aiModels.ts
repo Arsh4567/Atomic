@@ -17,30 +17,30 @@ export const AI_MODELS_META: Record<AiModelId, AiModelMeta> = {
   flamingo: {
     id: 'flamingo',
     label: 'Flamingo',
-    tagline: 'Fast for talks & planning',
-    description: 'Light, natural answers for daily planning, focus, and reflection.',
+    tagline: 'Fast for talks & coaching',
+    description: 'Light, natural answers for cravings, focus blocks, and daily reflection.',
     usageNote: 'Light usage',
     canExecuteActions: false,
     starterPrompts: [
-      {
-        title: 'Plan my day',
-        subtitle: 'Fit my habits calmly into today',
-        prompt: 'Help me plan a realistic schedule for today around my active habits.',
-      },
       {
         title: 'Stop late scrolling',
         subtitle: 'Make tonight easier to unwind',
         prompt: 'Why do I keep scrolling late at night, and how can I make tonight easier?',
       },
       {
-        title: 'Review my progress',
-        subtitle: 'See my momentum & next step',
-        prompt: 'Give me an honest check-in on my streak, Elo rating, and best next step.',
+        title: 'Handle a craving',
+        subtitle: 'Build a calm 3-minute urge plan',
+        prompt: 'Give me a practical 3-minute script for when a strong urge hits tonight.',
       },
       {
-        title: 'Weekly reset',
-        subtitle: 'A calm 10-minute Sunday plan',
-        prompt: 'Help me design a simple 10-minute Sunday planning routine.',
+        title: 'Review my progress',
+        subtitle: 'See my roadmap momentum & next step',
+        prompt: 'Give me an honest check-in on my roadmap progress, Elo rating, and best next step.',
+      },
+      {
+        title: 'Lock in a focus block',
+        subtitle: 'Beat distraction for 25 minutes',
+        prompt: 'Help me set up a clean 25-minute deep focus sprint right now.',
       },
     ],
     thinkingSteps: [
@@ -52,8 +52,8 @@ export const AI_MODELS_META: Record<AiModelId, AiModelMeta> = {
   comeback: {
     id: 'comeback',
     label: 'Comeback',
-    tagline: 'Deeper thinking & actions',
-    description: 'Creates 90-day quit roadmaps and updates your habits right inside EloHabit.',
+    tagline: 'Deeper thinking & roadmaps',
+    description: 'Creates personalized 90-day quit roadmaps and deep comeback strategies right inside EloHabit.',
     usageNote: 'Uses more allowance',
     canExecuteActions: true,
     starterPrompts: [
@@ -63,26 +63,26 @@ export const AI_MODELS_META: Record<AiModelId, AiModelMeta> = {
         prompt: 'Generate a personalized 90-day quit roadmap to stop doomscrolling reels and shorts.',
       },
       {
-        title: 'Add a morning habit',
-        subtitle: '15m reading directly on Today',
-        prompt: 'Add a 15 minute morning reading habit to my daily list.',
+        title: 'Quit gaming at night',
+        subtitle: '90-day evening reset plan',
+        prompt: 'Generate a 90-day quit roadmap to stop late-night gaming and protect my sleep.',
       },
       {
-        title: 'Organize my habits',
-        subtitle: 'Audit and refine my routine',
-        prompt: 'Show all my active habits and suggest any tweaks to keep my routine balanced.',
+        title: 'Design my bad-day plan',
+        subtitle: 'Stay steady under stress',
+        prompt: 'Help me design a bulletproof bad-day plan for exam weeks and high-stress nights.',
       },
       {
-        title: 'Swap a tough habit',
-        subtitle: 'Switch to a 5-minute win',
-        prompt: 'Help me swap my hardest habit for a quick 5-minute alternative from the library.',
+        title: 'Audit my triggers',
+        subtitle: 'Find my hidden urge loops',
+        prompt: 'Walk me through my top triggers and help me choose better swaps for my worst hour.',
       },
     ],
     thinkingSteps: [
       'Understanding your goal',
       'Mapping triggers and healthy swaps',
-      'Checking safety rules and habit balance',
-      'Preparing your app updates',
+      'Checking safety rules and stage pacing',
+      'Preparing your roadmap update',
     ],
   },
 };

@@ -21,7 +21,7 @@ test('isTimeReached evaluates HH:MM boundaries accurately', () => {
   assert.equal(isTimeReached('invalid', evening), false);
 });
 
-test('the evening check-in asks about the day once and never names the habit', async () => {
+test('the evening check-in asks about the roadmap day once and never names the habit', async () => {
   const sent: Array<{ title: string; body: string; url: string }> = [];
   class FakeNotification {
     static permission = 'granted';
@@ -42,15 +42,15 @@ test('the evening check-in asks about the day once and never names the habit', a
   });
   try {
     const evening = new Date(2026, 11, 27, 21, 45, 0);
-    // Nothing open at all
-    assert.equal(await checkAndFireSmartReminders(0, 3, '2026-12-27', evening, false), null);
-    // Too early
-    assert.equal(await checkAndFireSmartReminders(0, 3, '2026-12-27', new Date(2026, 11, 27, 12, 0, 0), true), null);
-    // Habits are done, the day has no answer yet
-    assert.equal(await checkAndFireSmartReminders(0, 3, '2026-12-27', evening, true), 'evening');
+    // Roadmap day already answered
+    assert.equal(await checkAndFireSmartReminders(false, '2026-12-27', evening), null);
+    // Too early for evening check-in (morning already sent)
+    assert.equal(await checkAndFireSmartReminders(true, '2026-12-27', new Date(2026, 11, 27, 12, 0, 0)), null);
+    // Roadmap day has no answer yet
+    assert.equal(await checkAndFireSmartReminders(true, '2026-12-27', evening), 'evening');
     assert.deepEqual(sent, [{ title: 'How was today?', body: "One tap lights today's lamp.", url: '/roadmap' }]);
     // Only once a day
-    assert.equal(await checkAndFireSmartReminders(0, 3, '2026-12-27', evening, true), null);
+    assert.equal(await checkAndFireSmartReminders(true, '2026-12-27', evening), null);
     assert.equal(sent.length, 1);
   } finally {
     g.window = saved.window;

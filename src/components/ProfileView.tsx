@@ -7,7 +7,6 @@ import {
   MessageCircle,
   Palette,
   Share2,
-  SlidersHorizontal,
   Target,
   UserPlus,
   Users,
@@ -33,8 +32,7 @@ interface ProfileViewProps {
   syncStatus?: SyncStatus;
   onSignIn?: () => void;
   onOpenDeepCalibration?: () => void;
-  onOpenHonorPage: () => void;
-  onEditPlan: () => void;
+  onOpenRoadmap: () => void;
   onSaveProfile: (next: ProfileCustomization) => Promise<{ ok: boolean; error?: string | null }>;
   onUnlockCosmetic: (
     unlockKey: string,
@@ -50,8 +48,7 @@ export const ProfileView = memo(function ProfileView({
   role = 'guest',
   syncStatus = 'guest',
   onSignIn,
-  onOpenHonorPage,
-  onEditPlan,
+  onOpenRoadmap,
   onSaveProfile,
   onUnlockCosmetic,
 }: ProfileViewProps) {
@@ -318,24 +315,17 @@ export const ProfileView = memo(function ProfileView({
           />
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenHonorPage}
-          className="calm-card card-hover-lift rounded-2xl p-4 text-left space-y-1 cursor-pointer"
-        >
-          <div className="flex items-center justify-between">
-            <p className="text-[11.5px] font-semibold uppercase tracking-[0.05em] text-[var(--ink-muted)]">
-              Consistency
-            </p>
-            <ChevronRight className="w-4 h-4 text-[var(--ink-muted)]" />
-          </div>
+        <div className="calm-card rounded-2xl p-4 text-left space-y-1">
+          <p className="text-[11.5px] font-semibold uppercase tracking-[0.05em] text-[var(--ink-muted)]">
+            Consistency
+          </p>
           <p className="num text-[28px] font-semibold text-[var(--ink)]">
             {Math.round(displayedHonor)}%
           </p>
           <p className="text-[12px] text-[var(--ink-muted)]">
-            Tap to view full ring
+            Steady comeback rating
           </p>
-        </button>
+        </div>
       </div>
 
       {/* Last 14 Days Visual Consistency Strip */}
@@ -369,28 +359,28 @@ export const ProfileView = memo(function ProfileView({
         </div>
       </section>
 
-      {/* Current Focus & Manage Habits */}
+      {/* Active Comeback Roadmap */}
       <section className="calm-card rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3 min-w-0">
           <Target className="w-5 h-5 text-[var(--sage-strong)] shrink-0 mt-0.5" />
           <div className="min-w-0">
-            <p className="text-[12px] font-medium text-[var(--ink-muted)]">Your current goal</p>
+            <p className="text-[12px] font-medium text-[var(--ink-muted)]">Your comeback focus</p>
             <p className="text-[14.5px] font-semibold text-[var(--ink)] mt-0.5">
-              {state.primaryBottleneck || 'Build steady daily habits'}
+              {state.primaryBottleneck || 'One clean day at a time toward morning'}
             </p>
             <p className="text-[12px] text-[var(--ink-secondary)] mt-0.5">
-              {state.assignedHabitIds.length} active daily habits
+              90-day interactive night-lamp roadmap
             </p>
           </div>
         </div>
 
         <button
           type="button"
-          onClick={onEditPlan}
+          onClick={onOpenRoadmap}
           className="min-h-[40px] px-4 rounded-xl calm-btn-secondary text-[13px] font-medium inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer"
         >
-          <SlidersHorizontal className="w-4 h-4" />
-          Manage habits
+          <ChevronRight className="w-4 h-4" />
+          Open roadmap
         </button>
       </section>
 

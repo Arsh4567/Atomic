@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { AI_MODELS_META, AI_MODEL_ORDER, formatResetCountdown } from '../data/aiModels';
 import { getProgression } from '../engine/missionsEngine';
+import { getActiveQuitPlan, getQuitStats, quitPlanName } from '../engine/quitEngine';
 import type { CircadianPhaseInfo } from '../hooks/useCircadianTheme';
 import { useDialog } from '../hooks/useDialog';
 import { getAccessToken } from '../lib/supabase';
@@ -27,9 +28,7 @@ import {
 } from '../services/aiChatStore';
 import {
   applyHabitActions,
-  buildCompactAssignedHabits,
   restoreHabitUndoSnapshot,
-  selectLibraryMatches,
   type AiHabitAction,
   type HabitUndoSnapshot,
 } from '../services/aiHabitActions';
@@ -63,37 +62,24 @@ function buildLocalReply(
   prompt: string,
   model: AiModelId,
   state: UserState,
-  pendingNames: string[],
   isGuest: boolean
 ): string {
   const q = prompt.toLowerCase();
   const prog = getProgression(state);
-  const doneToday = Object.keys(state.today.completedDeltas).length;
+  const activePlan = getActiveQuitPlan(state.quitPlans);
+  const stats = activePlan ? getQuitStats(activePlan, state.today.date) : null;
 
-  if (q.includes('show') || q.includes('list') || q.includes('my habit')) {
-    const map = new Map(state.catalog.map((h) => [h.id, h]));
-    const lines = state.assignedHabitIds
-      .map((id) => map.get(id))
-      .filter((h): h is NonNullable<typeof h> => Boolean(h))
-      .map((h) => {
-        const done = Object.prototype.hasOwnProperty.call(state.today.completedDeltas, h.id);
-        return `- ${done ? '**[Done]**' : '**[Next]**'} ${h.name} (${h.timeNeeded})`;
-      });
-    return lines.length > 0
-      ? lines.join('\n')
-      : 'You have no active habits yet. Add one on Today or ask **Comeback** after signing in.';
-  }
   if (q.includes('roadmap') || q.includes('quit')) {
     if (model === 'flamingo') {
       return (
         'I can help you think through triggers, rules, and healthy swaps here.\n\n' +
-        'To build and save a 90-day roadmap in the app, switch to **Comeback**' +
+        'To build and save a 90-day roadmap right in the app, switch to **Comeback**' +
         (isGuest ? ' after signing in.' : '.')
       );
     }
     return isGuest
-      ? 'Sign in to let **Comeback** generate a personalized 90-day roadmap right in the app, or start one manually in **Roadmap**.'
-      : 'Live AI is offline right now. You can start a guided 90-day roadmap anytime in the **Roadmap** tab.';
+      ? 'Sign in to let **Comeback** generate a personalized 90-day roadmap right in the app, or start one manually on **Roadmap**.'
+      : 'Live AI is offline right now. You can start or edit a guided 90-day roadmap anytime on the **Roadmap** screen.';
   }
   if (q.includes('scroll') || q.includes('urge') || q.includes('distract')) {
     return (
@@ -103,50 +89,41 @@ function buildLocalReply(
       '- Start a **15m Focus** sprint to regain momentum.'
     );
   }
-  if (q.includes('freeze') || q.includes('save')) {
-    return `You have **${state.freezes}/5** Streak Freezes. Check **Missions** to earn more.`;
-  }
   if (q.includes('xp') || q.includes('elo') || q.includes('streak') || q.includes('progress')) {
+    const roadLine =
+      activePlan && stats
+        ? `\n- **Roadmap (${quitPlanName(activePlan)})**: Day ${stats.cleanTotal}/90 (${stats.stage.name})`
+        : '';
     return (
       `- **${Math.round(state.elo)} Elo** · **${state.streak}-day streak** (best ${state.longestStreak}d)\n` +
-      `- **Level ${prog.level}** (${prog.xp} XP)\n` +
-      `- **${doneToday}/${state.assignedHabitIds.length}** habits done today`
+      `- **Level ${prog.level}** (${prog.xp} XP)` +
+      roadLine
     );
   }
-  if (pendingNames.length > 0) {
-    return `You finished **${doneToday}/${state.assignedHabitIds.length}** today. A calm next step is **${pendingNames[0]}**.`;
+  if (activePlan && stats) {
+    if (stats.nextStep) {
+      return `You are on **Day ${stats.cleanTotal}/90** (${stats.stage.name}). A calm next step is **${stats.nextStep.title}** (${stats.nextStep.minutes} min).`;
+    }
+    return `You are on **Day ${stats.cleanTotal}/90** (${stats.stage.name}). Today is only about lighting today's lamp.`;
   }
-  return state.assignedHabitIds.length === 0
-    ? 'Tap **+ Add habit** on Today to set up your first habit.'
-    : `All **${state.assignedHabitIds.length}** habits are done for today. Rest well and protect your streak.`;
+  return 'Pick a quit target on **Roadmap** or ask **Comeback** to build your personalized 90-day roadmap.';
 }
 
 /** Handles pure factual readouts locally with zero API calls and zero allowance used. */
 function tryInstantLocalAnswer(prompt: string, state: UserState): string | null {
   const q = prompt.trim().toLowerCase().replace(/[?!.]+$/g, '');
-  if (/^(show|list|view|what are)\s+(all\s+)?my\s+(active\s+|daily\s+)?habits?$/.test(q)) {
-    const map = new Map(state.catalog.map((h) => [h.id, h]));
-    const lines = state.assignedHabitIds
-      .map((id) => map.get(id))
-      .filter((h): h is NonNullable<typeof h> => Boolean(h))
-      .map((h) => {
-        const done = Object.prototype.hasOwnProperty.call(state.today.completedDeltas, h.id);
-        return `- ${done ? '**[Done]**' : '**[Next]**'} ${h.name} (${h.timeNeeded})`;
-      });
-    return lines.length > 0
-      ? `Here are your active habits:\n${lines.join('\n')}`
-      : 'You have no active habits yet. Ask **Comeback** to add one, or tap **+ Add habit** on Today.';
-  }
-  if (/^(how many|check|show)\s+(my\s+)?(streak\s+)?freezes?$/.test(q)) {
-    return `You have **${state.freezes}/5** Streak Freezes available.`;
-  }
-  if (/^(check|show|what is)\s+(my\s+)?(streak|elo|rating|xp|stats)(\s*(&|and)\s*(streak|elo|rating|xp|stats))?$/.test(q)) {
+  if (/^(check|show|what is)\s+(my\s+)?(streak|elo|rating|xp|stats|progress)(\s*(&|and)\s*(streak|elo|rating|xp|stats|progress))?$/.test(q)) {
     const prog = getProgression(state);
-    const doneToday = Object.keys(state.today.completedDeltas).length;
+    const activePlan = getActiveQuitPlan(state.quitPlans);
+    const stats = activePlan ? getQuitStats(activePlan, state.today.date) : null;
+    const roadLine =
+      activePlan && stats
+        ? `\n- **Roadmap (${quitPlanName(activePlan)})**: Day ${stats.cleanTotal}/90 · ${stats.stepsDone}/${stats.steps.length} steps done`
+        : '';
     return (
       `- **${Math.round(state.elo)} Elo** · **${state.streak}-day streak** (best ${state.longestStreak}d)\n` +
-      `- **Level ${prog.level}** (${prog.xp} XP) · **${state.freezes}/5** Freezes\n` +
-      `- **${doneToday}/${state.assignedHabitIds.length}** habits done today`
+      `- **Level ${prog.level}** (${prog.xp} XP)` +
+      roadLine
     );
   }
   return null;
@@ -224,7 +201,6 @@ export function AiAssistantDrawer({
   const modelWrapRef = useRef<HTMLDivElement | null>(null);
   const quotaWrapRef = useRef<HTMLDivElement | null>(null);
   const lastQuotaFetchRef = useRef<number>(0);
-  const lastSentHabitsDigestRef = useRef<string>('');
 
   const activeThread = useMemo(
     () => threads.find((t) => t.id === activeThreadId) ?? null,
@@ -234,18 +210,6 @@ export function AiAssistantDrawer({
   const activeMeta = AI_MODELS_META[selectedModel];
   const loadingMeta = AI_MODELS_META[loadingModel];
 
-  const habitNames = useMemo(() => {
-    const map = new Map(state.catalog.map((h) => [h.id, h.name]));
-    const pending: string[] = [];
-    const completed: string[] = [];
-    for (const id of state.assignedHabitIds) {
-      const name = map.get(id);
-      if (!name) continue;
-      if (Object.prototype.hasOwnProperty.call(state.today.completedDeltas, id)) completed.push(name);
-      else pending.push(name);
-    }
-    return { pending, completed };
-  }, [state.catalog, state.assignedHabitIds, state.today.completedDeltas]);
 
   useDialog(open, panelRef, () => {
     if (modelMenuOpen) {
@@ -490,7 +454,7 @@ export function AiAssistantDrawer({
         appendMessageToThread(threadId, {
           id: `a_${Date.now()}`,
           role: 'assistant',
-          content: buildLocalReply(text, modelToUse, stateRef.current, habitNames.pending, true),
+          content: buildLocalReply(text, modelToUse, stateRef.current, true),
           createdAt: new Date().toISOString(),
           source: 'local',
           model: modelToUse,
@@ -525,19 +489,7 @@ export function AiAssistantDrawer({
       }
     }
 
-    const assignedHabits = buildCompactAssignedHabits(stateRef.current);
-    const habitsDigest = `${threadId}|${modelToUse}|${assignedHabits
-      .map((h) => `${h.id}:${h.minutes}:${h.done ? 1 : 0}`)
-      .join(',')}`;
-    const includeHabits =
-      !prevInteractionId ||
-      modelToUse === 'comeback' ||
-      habitsDigest !== lastSentHabitsDigestRef.current;
 
-    const libraryMatches =
-      modelToUse === 'comeback'
-        ? selectLibraryMatches(stateRef.current.catalog, stateRef.current.assignedHabitIds, text, 6)
-        : [];
 
     try {
       const token = await getAccessToken();
@@ -555,10 +507,7 @@ export function AiAssistantDrawer({
             ? {
                 elo: Math.round(stateRef.current.elo),
                 streak: stateRef.current.streak,
-                activeHabits: stateRef.current.assignedHabitIds.length,
-                completedToday: habitNames.completed.length,
-                ...(includeHabits ? { assignedHabits } : {}),
-                ...(libraryMatches.length > 0 ? { libraryMatches } : {}),
+                urgesSurfedToday: stateRef.current.today.urgesSurfed ?? 0,
               }
             : {
                 displayName: displayName || 'Friend',
@@ -566,20 +515,13 @@ export function AiAssistantDrawer({
                 honor: Math.round(stateRef.current.honor),
                 streak: stateRef.current.streak,
                 longestStreak: stateRef.current.longestStreak,
-                freezes: stateRef.current.freezes,
-                activeHabits: stateRef.current.assignedHabitIds.length,
-                completedToday: habitNames.completed.length,
                 primaryBottleneck: stateRef.current.primaryBottleneck || '',
-                pendingHabits: habitNames.pending,
                 urgesSurfedToday: stateRef.current.today.urgesSurfed ?? 0,
-                assignedHabits,
-                ...(libraryMatches.length > 0 ? { libraryMatches } : {}),
               },
         }),
       });
 
       if (res.ok) {
-        lastSentHabitsDigestRef.current = habitsDigest;
         lastQuotaFetchRef.current = Date.now();
         const data = (await res.json()) as {
           reply?: string;
@@ -599,25 +541,13 @@ export function AiAssistantDrawer({
           let badges: AssistantMessage['actions'];
           let roadmapPreview: AiRoadmapPreview | undefined;
 
-          if (modelToUse === 'comeback' && Array.isArray(data.actions) && data.actions.length > 0) {
-            const result = applyHabitActions(stateRef.current, data.actions, role);
+          const roadmapActions = Array.isArray(data.actions)
+            ? data.actions.filter((a) => a?.type === 'generate_roadmap')
+            : [];
+          if (modelToUse === 'comeback' && roadmapActions.length > 0) {
+            const result = applyHabitActions(stateRef.current, roadmapActions, role);
             if (result.badges.length > 0) badges = result.badges;
             if (result.roadmapPreview) roadmapPreview = result.roadmapPreview;
-
-            if (data.actions.some((a) => a?.type === 'view')) {
-              const map = new Map(result.nextState.catalog.map((h) => [h.id, h]));
-              const listLines = result.nextState.assignedHabitIds
-                .map((id) => map.get(id))
-                .filter((h): h is NonNullable<typeof h> => Boolean(h))
-                .map((h) => {
-                  const isDone = Object.prototype.hasOwnProperty.call(
-                    result.nextState.today.completedDeltas,
-                    h.id
-                  );
-                  return `- ${isDone ? '**[Done]**' : '**[Next]**'} ${h.name} (${h.timeNeeded})`;
-                });
-              if (listLines.length > 0) finalContent = `${finalContent}\n\n${listLines.join('\n')}`;
-            }
 
             if (result.skippedReasons.length > 0) {
               finalContent = `${finalContent}\n\n${result.skippedReasons.map((r) => `- ${r}`).join('\n')}`;
@@ -627,7 +557,7 @@ export function AiAssistantDrawer({
               const firstLabel = result.badges.find(
                 (b) => b.kind !== 'viewed' && b.kind !== 'skipped'
               )?.label;
-              onUpdateUserState(result.nextState, firstLabel || 'Updated your plan');
+              onUpdateUserState(result.nextState, firstLabel || 'Updated your roadmap');
               if (result.undoSnapshot) {
                 setUndoMap((prev) => ({ ...prev, [msgId]: result.undoSnapshot! }));
               }
@@ -689,7 +619,7 @@ export function AiAssistantDrawer({
     appendMessageToThread(threadId, {
       id: `a_${Date.now()}`,
       role: 'assistant',
-      content: buildLocalReply(text, modelToUse, stateRef.current, habitNames.pending, false),
+      content: buildLocalReply(text, modelToUse, stateRef.current, false),
       createdAt: new Date().toISOString(),
       source: 'local',
       model: modelToUse,

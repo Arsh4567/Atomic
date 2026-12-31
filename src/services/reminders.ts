@@ -4,12 +4,12 @@ export interface DailyReminderPrefs {
   /** 24-hour HH:MM string for Morning kickoff, e.g. "07:30" */
   time: string;
   lastSentDate: string | null;
-  /** Evening streak-saver warning toggle (fires only if habits are still pending) */
+  /** Evening check-in warning toggle (fires only if today's roadmap day is still open) */
   eveningEnabled: boolean;
-  /** 24-hour HH:MM string for Evening streak-saver, e.g. "21:30" */
+  /** 24-hour HH:MM string for Evening check-in, e.g. "21:30" */
   eveningTime: string;
   lastEveningSentDate: string | null;
-  /** Show remaining habit count on Home Screen app icon badge */
+  /** Show badge on Home Screen app icon when today's roadmap check-in is open */
   appBadgeEnabled: boolean;
   /** Fire phone alert when a Focus Timer finishes */
   focusAlertEnabled: boolean;
@@ -144,8 +144,8 @@ export async function registerPeriodicReminderSync(): Promise<boolean> {
 const REMINDER_CACHE = 'reminder-status-v1';
 const REMINDER_STATUS_URL = '/__reminder-status.json';
 
-/** Tell the background worker what is left today, so it never nags about finished habits. */
-export async function shareReminderStatus(pendingCount: number, todayKey: string, roadOpen = false): Promise<void> {
+/** Tell the background worker whether today's roadmap check-in is still open. */
+export async function shareReminderStatus(roadOpen: boolean, todayKey: string): Promise<void> {
   if (typeof caches === 'undefined') return;
   const prefs = loadReminderPrefs();
   const status = JSON.stringify({
@@ -153,7 +153,7 @@ export async function shareReminderStatus(pendingCount: number, todayKey: string
     time: prefs.eveningTime,
     sentDate: prefs.lastEveningSentDate,
     date: todayKey,
-    pending: pendingCount,
+    pending: roadOpen ? 1 : 0,
     roadOpen,
   });
   if (status === lastSharedStatus) return;
@@ -173,7 +173,7 @@ export async function cacheAppForOffline(): Promise<void> {
   reg?.active?.postMessage({ type: 'cache-app' });
 }
 
-/** Update or clear the Home Screen app icon badge count (remaining habits today). */
+/** Update or clear the Home Screen app icon badge count (1 when today's roadmap check-in is open, 0 when done). */
 export async function updateAppIconBadge(pendingCount: number): Promise<void> {
   if (!supportsAppBadge()) return;
   const prefs = loadReminderPrefs();
@@ -251,10 +251,10 @@ export async function sendHabitNotification(
     icon: '/icons/app-icon-192.png',
     badge: '/icons/app-icon-192.png',
     tag: extra.tag || 'elohabit-daily-reminder',
-    data: { url: extra.url || '/today' },
+    data: { url: extra.url || '/' },
     vibrate: extra.urgent ? [180, 80, 180, 80, 180] : [120, 60, 120],
     actions: extra.actions ?? [
-      { action: 'open-today', title: 'Open Today' },
+      { action: 'open-roadmap', title: 'Open roadmap' },
       { action: 'open-urge', title: 'Urge help' },
     ],
   };
@@ -303,56 +303,34 @@ export function isTimeReached(targetHHMM: string, now: Date = new Date()): boole
 }
 
 /**
- * Smart dual-slot reminder checker (Morning Kickoff + Evening Streak-Saver before midnight).
- * Returns which reminder fired ('morning' | 'evening' | null).
+ * Smart dual-slot roadmap reminder checker (Morning Kickoff + Evening Lamp Check-In).
+ * Tied strictly to whether today's active roadmap day check-in is still open.
+ * Never names what the user is quitting so lock screens stay private.
  */
 export async function checkAndFireSmartReminders(
-  pendingCount: number,
-  streakDays: number,
+  roadOpen: boolean,
   todayKey: string,
-  now: Date = new Date(),
-  /** A quit plan is running and today has no answer yet */
-  roadOpen = false
+  now: Date = new Date()
 ): Promise<'morning' | 'evening' | null> {
-  if (pendingCount <= 0 && !roadOpen) return null;
+  if (!roadOpen) return null;
   const prefs = loadReminderPrefs();
   if (!supportsNotifications() || Notification.permission !== 'granted') return null;
 
-  // 1. Evening Streak-Saver Warning (takes priority late in the day if habits are still left)
+  // 1. Evening Lamp Check-In (takes priority late in the day if today has no answer yet)
   if (
     prefs.enabled &&
     prefs.eveningEnabled &&
     prefs.lastEveningSentDate !== todayKey &&
     isTimeReached(prefs.eveningTime, now)
   ) {
-    const streakText =
-      streakDays > 0 ? ` Finish before midnight to keep your ${streakDays}-day streak.` : ' There is still time before midnight.';
-    // Never names what someone is quitting: other people can see a lock screen
-    const res =
-      pendingCount <= 0
-        ? await sendHabitNotification('How was today?', "One tap lights today's lamp.", {
-            url: '/roadmap',
-            tag: 'elohabit-evening-streak',
-            actions: [
-              { action: 'open-roadmap', title: 'Open roadmap' },
-              { action: 'open-urge', title: 'Urge help' },
-            ],
-          })
-        : await sendHabitNotification(
-            'Habits still open today',
-            pendingCount === 1
-              ? `1 habit left today.${streakText}`
-              : `${pendingCount} habits left today.${streakText}`,
-            {
-              url: '/today',
-              tag: 'elohabit-evening-streak',
-              urgent: true,
-              actions: [
-                { action: 'open-today', title: 'Finish Now' },
-                { action: 'open-focus', title: 'Start Focus' },
-              ],
-            }
-          );
+    const res = await sendHabitNotification('How was today?', "One tap lights today's lamp.", {
+      url: '/roadmap',
+      tag: 'elohabit-evening-streak',
+      actions: [
+        { action: 'open-roadmap', title: 'Open roadmap' },
+        { action: 'open-urge', title: 'Urge help' },
+      ],
+    });
     if (res.ok) {
       saveReminderPrefs({ ...prefs, lastEveningSentDate: todayKey });
       return 'evening';
@@ -360,15 +338,17 @@ export async function checkAndFireSmartReminders(
   }
 
   // 2. Morning Kickoff Reminder
-  if (pendingCount > 0 && prefs.enabled && prefs.lastSentDate !== todayKey && isTimeReached(prefs.time, now)) {
+  if (prefs.enabled && prefs.lastSentDate !== todayKey && isTimeReached(prefs.time, now)) {
     const res = await sendHabitNotification(
-      'Good morning',
-      pendingCount === 1
-        ? 'You have 1 habit planned today.'
-        : `You have ${pendingCount} habits planned today.`,
+      'New day on your road',
+      'Check your next step and keep the lamps moving toward morning.',
       {
-        url: '/today',
+        url: '/',
         tag: 'elohabit-morning-kickoff',
+        actions: [
+          { action: 'open-roadmap', title: 'Open roadmap' },
+          { action: 'open-focus', title: 'Start Focus' },
+        ],
       }
     );
     if (res.ok) {
@@ -382,10 +362,10 @@ export async function checkAndFireSmartReminders(
 
 /** Backwards-compatible wrapper for checkAndFireDailyReminder */
 export async function checkAndFireDailyReminder(
-  pendingCount: number,
+  roadOpen: boolean,
   todayKey: string
 ): Promise<boolean> {
-  const fired = await checkAndFireSmartReminders(pendingCount, 0, todayKey);
+  const fired = await checkAndFireSmartReminders(roadOpen, todayKey);
   return fired !== null;
 }
 
@@ -402,7 +382,7 @@ export async function sendFocusCompleteNotification(minutes: number): Promise<vo
       tag: 'elohabit-focus-complete',
       actions: [
         { action: 'open-focus', title: 'View Focus' },
-        { action: 'open-today', title: 'Open Today' },
+        { action: 'open-roadmap', title: 'Open roadmap' },
       ],
     }
   );
