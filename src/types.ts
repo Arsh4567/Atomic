@@ -820,6 +820,30 @@ export interface DirectMessage {
   readAt: string | null;
 }
 
+export type DuelMetric = 'focus_minutes' | 'streak_days' | 'elo_gain';
+export type DuelDurationDays = 1 | 3 | 7;
+export type DuelStatus = 'pending' | 'active' | 'completed' | 'declined';
+
+export interface FriendDuel {
+  id: string;
+  challengerId: string;
+  opponentId: string;
+  metric: DuelMetric;
+  title: string;
+  durationDays: DuelDurationDays;
+  status: DuelStatus;
+  challengerStart: number;
+  challengerCurrent: number;
+  opponentStart: number;
+  opponentCurrent: number;
+  startedAt: string | null;
+  endsAt: string | null;
+  winnerId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  opponentProfile: PublicProfile;
+}
+
 export type SyncStatus = 'guest' | 'idle' | 'syncing' | 'synced' | 'offline' | 'error';
 
 export type QuitTargetId =

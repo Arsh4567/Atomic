@@ -10,6 +10,7 @@ import {
   MessageCircle,
   Search,
   Send,
+  Swords,
   Trophy,
   UserCheck,
   UserMinus,
@@ -37,22 +38,25 @@ import {
   type FriendBundle,
   type ReportReason,
 } from '../../services/socialService';
-import type { DirectMessage, FriendshipRecord, PublicProfile } from '../../types';
+import type { DirectMessage, FriendshipRecord, PublicProfile, UserState } from '../../types';
 import { useDialog } from '../../hooks/useDialog';
+import { FriendDuelsPanel } from './FriendDuelsPanel';
 import { FramedAvatar, ProfileBannerCard } from './ProfileBannerCard';
 
 interface FriendsHubModalProps {
   open: boolean;
   currentUserId?: string | null;
   currentUsername?: string;
-  initialTab?: 'friends' | 'add' | 'requests';
+  userState?: UserState;
+  initialTab?: 'friends' | 'duels' | 'add' | 'requests';
   onClose: () => void;
   onSignIn?: () => void;
   onOpenStudio?: () => void;
   onBundleChange?: (bundle: FriendBundle) => void;
+  onPendingDuelsChange?: (count: number) => void;
 }
 
-type HubTab = 'friends' | 'add' | 'requests';
+type HubTab = 'friends' | 'duels' | 'add' | 'requests';
 
 function formatShortTime(iso: string): string {
   const dt = new Date(iso);
@@ -64,11 +68,13 @@ export const FriendsHubModal = memo(function FriendsHubModal({
   open,
   currentUserId,
   currentUsername,
+  userState,
   initialTab = 'friends',
   onClose,
   onSignIn,
   onOpenStudio,
   onBundleChange,
+  onPendingDuelsChange,
 }: FriendsHubModalProps) {
   const [tab, setTab] = useState<HubTab>(initialTab);
   const [bundle, setBundle] = useState<FriendBundle>({
@@ -77,6 +83,8 @@ export const FriendsHubModal = memo(function FriendsHubModal({
     outgoing: [],
     unreadByFriend: {},
   });
+  const [pendingDuelsCount, setPendingDuelsCount] = useState(0);
+  const [duelFriendId, setDuelFriendId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [needsSql, setNeedsSql] = useState(false);
@@ -148,6 +156,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
     setTab(initialTab);
     setViewingFriend(null);
     setChatFriend(null);
+    setDuelFriendId(null);
     setConfirmUnfriendId(null);
     setFriendFilter('');
     setNotice(null);
@@ -595,7 +604,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
             </div>
 
             {getRelationState(viewingFriend.profile.userId) === 'friend' && (
-            <div className="flex items-center gap-2.5 pt-1">
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={() => {
@@ -607,6 +616,21 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                 <MessageCircle className="w-4 h-4" />
                 Send Message
               </button>
+
+              {userState && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDuelFriendId(viewingFriend.profile.userId);
+                    setViewingFriend(null);
+                    setTab('duels');
+                  }}
+                  className="min-h-[42px] px-4 rounded-xl calm-btn-secondary text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Swords className="w-4 h-4" aria-hidden="true" />
+                  Duel
+                </button>
+              )}
 
               {confirmUnfriendId === viewingFriend.id ? (
                 <button
@@ -752,49 +776,82 @@ export const FriendsHubModal = memo(function FriendsHubModal({
             )}
 
             {/* Tabs */}
-            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[var(--inset-well)]">
+            <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[var(--inset-well)]">
               <button
                 type="button"
                 onClick={() => setTab('friends')}
-                className={`min-h-[42px] rounded-xl text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`min-h-[42px] px-1.5 rounded-xl text-[11.5px] sm:text-[12px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer ${
                   tab === 'friends'
                     ? 'bg-[var(--elevated)] text-[var(--ink)] shadow-sm'
                     : 'text-[var(--ink-muted)]'
                 }`}
               >
-                <Users className="w-3.5 h-3.5" />
-                Friends ({bundle.friends.length})
+                <Users className="hidden sm:block w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">Friends</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('duels')}
+                className={`min-h-[42px] px-1.5 rounded-xl text-[11.5px] sm:text-[12px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer ${
+                  tab === 'duels'
+                    ? 'bg-[var(--elevated)] text-[var(--ink)] shadow-sm'
+                    : 'text-[var(--ink-muted)]'
+                }`}
+              >
+                <Swords className="hidden sm:block w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">Duels</span>
+                {pendingDuelsCount > 0 && (
+                  <span className="px-1.5 rounded-full bg-[var(--amber)] text-[var(--ink-on-accent)] text-[10.5px] font-bold shrink-0">
+                    {pendingDuelsCount}
+                  </span>
+                )}
               </button>
               <button
                 type="button"
                 onClick={() => setTab('add')}
-                className={`min-h-[42px] rounded-xl text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`min-h-[42px] px-1.5 rounded-xl text-[11.5px] sm:text-[12px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer ${
                   tab === 'add'
                     ? 'bg-[var(--elevated)] text-[var(--ink)] shadow-sm'
                     : 'text-[var(--ink-muted)]'
                 }`}
               >
-                <UserPlus className="w-3.5 h-3.5" />
-                Add
+                <UserPlus className="hidden sm:block w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">Add</span>
               </button>
               <button
                 type="button"
                 onClick={() => setTab('requests')}
-                className={`min-h-[42px] rounded-xl text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`min-h-[42px] px-1.5 rounded-xl text-[11.5px] sm:text-[12px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer ${
                   tab === 'requests'
                     ? 'bg-[var(--elevated)] text-[var(--ink)] shadow-sm'
                     : 'text-[var(--ink-muted)]'
                 }`}
               >
-                <UserCheck className="w-3.5 h-3.5" />
-                Requests
+                <UserCheck className="hidden sm:block w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">Requests</span>
                 {bundle.incoming.length > 0 && (
-                  <span className="px-1.5 rounded-full bg-[var(--sage-strong)] text-[var(--ink-on-accent)] text-[12px] font-bold">
+                  <span className="px-1.5 rounded-full bg-[var(--sage-strong)] text-[var(--ink-on-accent)] text-[10.5px] font-bold shrink-0">
                     {bundle.incoming.length}
                   </span>
                 )}
               </button>
             </div>
+
+            {/* DUELS TAB */}
+            {tab === 'duels' && userState && (
+              <FriendDuelsPanel
+                currentUserId={currentUserId}
+                userState={userState}
+                friends={bundle.friends}
+                preselectedFriendId={duelFriendId}
+                onClearPreselected={() => setDuelFriendId(null)}
+                onPendingCountChange={(count) => {
+                  setPendingDuelsCount(count);
+                  onPendingDuelsChange?.(count);
+                }}
+                onNeedFriends={() => setTab('add')}
+              />
+            )}
 
             {/* FRIENDS LIST */}
             {tab === 'friends' && (
@@ -871,6 +928,20 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                         </button>
 
                         <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+                          {userState && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDuelFriendId(f.profile.userId);
+                                setTab('duels');
+                              }}
+                              aria-label={`Duel ${f.profile.displayName}`}
+                              className="min-h-[40px] px-2.5 rounded-xl calm-btn-secondary text-[12px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Swords className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Duel</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => setChatFriend(f)}

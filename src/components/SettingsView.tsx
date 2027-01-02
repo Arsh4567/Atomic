@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Bell, CheckCircle2, Download, Loader2, Moon, SunMedium } from 'lucide-react';
+import type { AlarmController } from '../hooks/useAlarms';
 import type { CircadianPhaseInfo } from '../hooks/useCircadianTheme';
 import { usePwaInstall } from '../hooks/usePwaInstall';
 import type { AuthRole } from '../services/permissions';
@@ -23,6 +24,7 @@ import { exportUserStateJson, importUserStateJson } from '../services/storage';
 import type { SupabaseUserSummary } from '../services/supabaseSync';
 import type { CircadianPreferences, SyncStatus, UserState } from '../types';
 import { isHapticsEnabled, setHapticsEnabled, supportsHaptics, triggerHaptic } from '../utils/haptics';
+import { AlarmsSection } from './settings/AlarmsSection';
 import { InstallGuideModal } from './ui/InstallGuideModal';
 import { Modal } from './ui/Modal';
 
@@ -35,6 +37,7 @@ interface SettingsViewProps {
   syncError: string | null;
   roadOpen?: boolean;
   hasActivePlan?: boolean;
+  alarms?: AlarmController;
   onSyncNow: () => void;
   onSignIn: () => void;
   onSignOut: () => void;
@@ -129,6 +132,7 @@ export function SettingsView({
   syncError,
   roadOpen = false,
   hasActivePlan = false,
+  alarms,
   onSyncNow,
   onSignIn,
   onSignOut,
@@ -402,6 +406,8 @@ export function SettingsView({
           </Row>
         )}
       </Section>
+
+      {alarms && <AlarmsSection alarms={alarms} />}
 
       <Section title="Reminders">
         {supportsNotifications() ? (

@@ -7,6 +7,7 @@ import {
   MessageCircle,
   Palette,
   Share2,
+  Swords,
   Target,
   UserPlus,
   Users,
@@ -15,6 +16,7 @@ import { getProfileCustomization } from '../data/profileCosmetics';
 import { COIN_SHOP_ITEMS, getProgression } from '../engine/missionsEngine';
 import { getRankTier } from '../engine/eloEngineV3';
 import type { CircadianPhaseInfo } from '../hooks/useCircadianTheme';
+import { fetchFriendDuels } from '../services/duelService';
 import type { AuthRole } from '../services/permissions';
 import { fetchFriendBundle, type FriendBundle } from '../services/socialService';
 import type { SupabaseUserSummary } from '../services/supabaseSync';
@@ -62,7 +64,8 @@ export const ProfileView = memo(function ProfileView({
   const [copiedRank, setCopiedRank] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
   const [friendsOpen, setFriendsOpen] = useState(false);
-  const [friendsInitialTab, setFriendsInitialTab] = useState<'friends' | 'add' | 'requests'>('friends');
+  const [friendsInitialTab, setFriendsInitialTab] = useState<'friends' | 'duels' | 'add' | 'requests'>('friends');
+  const [pendingDuels, setPendingDuels] = useState(0);
   const [friendBundle, setFriendBundle] = useState<FriendBundle>({
     friends: [],
     incoming: [],
@@ -77,13 +80,18 @@ export const ProfileView = memo(function ProfileView({
     };
   }, []);
 
-  // Quietly load friend counts & unread badges when signed in
+  // Quietly load friend counts, unread badges & duel invites when signed in
   useEffect(() => {
     if (role !== 'member' || !user?.id) return;
     let active = true;
     void fetchFriendBundle(user.id).then((res) => {
       if (active && !res.error) {
         setFriendBundle(res.data);
+      }
+    });
+    void fetchFriendDuels(user.id).then((res) => {
+      if (active && !res.error) {
+        setPendingDuels(res.data.filter((d) => d.status === 'pending' && d.opponentId === user.id).length);
       }
     });
     return () => {
@@ -122,7 +130,7 @@ export const ProfileView = memo(function ProfileView({
     }
   };
 
-  const openFriends = useCallback((initial: 'friends' | 'add' | 'requests') => {
+  const openFriends = useCallback((initial: 'friends' | 'duels' | 'add' | 'requests') => {
     setFriendsInitialTab(initial);
     setFriendsOpen(true);
   }, []);
@@ -395,11 +403,13 @@ export const ProfileView = memo(function ProfileView({
           open={friendsOpen}
           currentUserId={role === 'member' ? user?.id : null}
           currentUsername={custom.username}
+          userState={state}
           initialTab={friendsInitialTab}
           onClose={() => setFriendsOpen(false)}
           onSignIn={onSignIn}
           onOpenStudio={() => setStudioOpen(true)}
           onBundleChange={setFriendBundle}
+          onPendingDuelsChange={setPendingDuels}
         />
       )}
     </div>

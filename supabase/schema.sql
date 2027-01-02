@@ -1363,5 +1363,165 @@ begin
 end
 $$;
 
+-- 20. Friend Duel Challenges (1v1 non-sensitive progress duels between accepted friends)
+create table if not exists public.friend_duels (
+  id uuid primary key default gen_random_uuid(),
+  challenger_id uuid not null references auth.users (id) on delete cascade,
+  opponent_id uuid not null references auth.users (id) on delete cascade,
+  metric text not null check (metric in ('focus_minutes', 'streak_days', 'elo_gain')),
+  title text not null check (char_length(trim(title)) between 1 and 60),
+  duration_days integer not null check (duration_days in (1, 3, 7)),
+  status text not null default 'pending' check (status in ('pending', 'active', 'completed', 'declined')),
+  challenger_start numeric(10,2) not null default 0,
+  challenger_current numeric(10,2) not null default 0,
+  opponent_start numeric(10,2) not null default 0,
+  opponent_current numeric(10,2) not null default 0,
+  started_at timestamptz,
+  ends_at timestamptz,
+  winner_id uuid references auth.users (id) on delete set null,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now()),
+  constraint friend_duels_no_self check (challenger_id <> opponent_id)
+);
+
+create index if not exists idx_friend_duels_challenger on public.friend_duels (challenger_id, status, updated_at desc);
+create index if not exists idx_friend_duels_opponent on public.friend_duels (opponent_id, status, updated_at desc);
+
+drop trigger if exists trg_friend_duels_updated_at on public.friend_duels;
+create trigger trg_friend_duels_updated_at
+  before update on public.friend_duels
+  for each row execute function public.set_updated_at();
+
+create or replace function private.guard_friend_duel_update()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := (select auth.uid());
+begin
+  if uid is null then
+    raise exception 'Not signed in' using errcode = '28000';
+  end if;
+
+  if new.challenger_id <> old.challenger_id
+     or new.opponent_id <> old.opponent_id
+     or new.metric <> old.metric
+     or new.title <> old.title
+     or new.duration_days <> old.duration_days then
+    raise exception 'Duel setup fields cannot be changed' using errcode = '42501';
+  end if;
+
+  if old.status = 'pending' then
+    if uid <> old.opponent_id then
+      raise exception 'Only the invited friend can respond to a duel' using errcode = '42501';
+    end if;
+    if new.status not in ('active', 'declined') then
+      raise exception 'Invalid duel transition' using errcode = '22023';
+    end if;
+    if new.challenger_start <> old.challenger_start
+       or new.challenger_current <> old.challenger_current then
+      raise exception 'Cannot modify opponent score' using errcode = '42501';
+    end if;
+    if new.status = 'active' then
+      new.started_at := coalesce(new.started_at, timezone('utc', now()));
+      new.ends_at := new.started_at + make_interval(days => old.duration_days);
+      new.opponent_current := new.opponent_start;
+    end if;
+    return new;
+  end if;
+
+  if old.status = 'active' then
+    if uid = old.challenger_id then
+      new.opponent_start := old.opponent_start;
+      new.opponent_current := old.opponent_current;
+      new.challenger_start := old.challenger_start;
+    elsif uid = old.opponent_id then
+      new.challenger_start := old.challenger_start;
+      new.challenger_current := old.challenger_current;
+      new.opponent_start := old.opponent_start;
+    end if;
+    new.started_at := old.started_at;
+    new.ends_at := old.ends_at;
+    if new.status <> 'active' then
+      if new.status <> 'completed' or (old.ends_at is not null and timezone('utc', now()) < old.ends_at) then
+        raise exception 'Active duels only complete after their timer ends' using errcode = '22023';
+      end if;
+    end if;
+    return new;
+  end if;
+
+  raise exception 'Finished duels cannot be modified' using errcode = '42501';
+end;
+$$;
+revoke all on function private.guard_friend_duel_update() from public, anon;
+grant execute on function private.guard_friend_duel_update() to authenticated;
+
+drop trigger if exists trg_friend_duels_guard on public.friend_duels;
+create trigger trg_friend_duels_guard
+  before update on public.friend_duels
+  for each row execute function private.guard_friend_duel_update();
+
+revoke all on public.friend_duels from anon, authenticated;
+grant select, delete on public.friend_duels to authenticated;
+grant insert (challenger_id, opponent_id, metric, title, duration_days, status, challenger_start, challenger_current)
+  on public.friend_duels to authenticated;
+grant update (status, challenger_current, opponent_start, opponent_current, started_at, ends_at, winner_id)
+  on public.friend_duels to authenticated;
+
+alter table public.friend_duels enable row level security;
+
+drop policy if exists friend_duels_select_own on public.friend_duels;
+drop policy if exists friend_duels_insert_friend on public.friend_duels;
+drop policy if exists friend_duels_update_own on public.friend_duels;
+drop policy if exists friend_duels_delete_own on public.friend_duels;
+
+create policy friend_duels_select_own on public.friend_duels
+  for select to authenticated
+  using ((select auth.uid()) = challenger_id or (select auth.uid()) = opponent_id);
+
+create policy friend_duels_insert_friend on public.friend_duels
+  for insert to authenticated
+  with check (
+    (select auth.uid()) = challenger_id
+    and status = 'pending'
+    and not private.is_blocked_with(opponent_id)
+    and exists (
+      select 1 from public.friendships f
+      where f.status = 'accepted'
+        and (
+          (f.requester_id = challenger_id and f.addressee_id = opponent_id)
+          or (f.requester_id = opponent_id and f.addressee_id = challenger_id)
+        )
+    )
+  );
+
+create policy friend_duels_update_own on public.friend_duels
+  for update to authenticated
+  using (
+    ((select auth.uid()) = challenger_id or (select auth.uid()) = opponent_id)
+    and not private.is_blocked_with(
+      case when (select auth.uid()) = challenger_id then opponent_id else challenger_id end
+    )
+  )
+  with check (
+    (select auth.uid()) = challenger_id or (select auth.uid()) = opponent_id
+  );
+
+create policy friend_duels_delete_own on public.friend_duels
+  for delete to authenticated
+  using ((select auth.uid()) = challenger_id or (select auth.uid()) = opponent_id);
+
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    begin
+      alter publication supabase_realtime add table public.friend_duels;
+    exception when duplicate_object then null;
+    end;
+  end if;
+end $$;
+
 -- Tell the REST API about new functions and columns right away
 notify pgrst, 'reload schema';

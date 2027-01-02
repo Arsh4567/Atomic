@@ -5,6 +5,7 @@ import { FloatingFocusBar } from './components/FloatingFocusBar';
 import { Navigation, type AppTab } from './components/Navigation';
 import { SlipDialog } from './components/quit/SlipDialog';
 import { AuthModal } from './components/auth/AuthModal';
+import { AlarmRingingModal } from './components/AlarmRingingModal';
 import { Modal } from './components/ui/Modal';
 import { InstallGuideModal } from './components/ui/InstallGuideModal';
 import { InstallPromptBanner, UpdateReadyBanner } from './components/ui/PwaBanners';
@@ -79,6 +80,7 @@ import {
   awardUrgeSurfedRewards,
   purchaseProfileCosmetic,
 } from './engine/missionsEngine';
+import { useAlarms } from './hooks/useAlarms';
 import { useAuth } from './hooks/useAuth';
 import { useCloudSync } from './hooks/useCloudSync';
 import { useCircadianTheme } from './hooks/useCircadianTheme';
@@ -237,6 +239,7 @@ function getInitialState(): UserState {
 
 export default function App() {
   const auth = useAuth();
+  const alarms = useAlarms();
   const [state, setState] = useState<UserState>(getInitialState);
   const [route, setRoute] = useState<ResolvedRoute>(resolveRouteFromLocation);
   const [sosInitialTrigger, setSosInitialTrigger] = useState<string>('');
@@ -1348,6 +1351,13 @@ export default function App() {
           setAuthModalOpen(false);
           auth.dismissPasswordRecovery();
         }}
+      />
+
+      <AlarmRingingModal
+        alarm={alarms.ringingAlarm}
+        isTest={alarms.isTestRing}
+        onStop={alarms.stopRinging}
+        onSnooze={alarms.snoozeRinging}
       />
     </div>
   );
