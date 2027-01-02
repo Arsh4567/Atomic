@@ -779,10 +779,15 @@ begin
 
   -- Move the anchor once a day, using accepted values, so repeated saves cannot ratchet it up.
   if a.day < today then
-    update private.score_anchor
-    set day = today, elo = new.elo, streak = new.streak,
-        xp = case when has_xp then new.xp else score_anchor.xp end
-    where user_id = new.user_id;
+    if has_xp then
+      update private.score_anchor
+      set day = today, elo = new.elo, streak = new.streak, xp = new.xp
+      where user_id = new.user_id;
+    else
+      update private.score_anchor
+      set day = today, elo = new.elo, streak = new.streak
+      where user_id = new.user_id;
+    end if;
   end if;
   return new;
 end;
@@ -831,6 +836,7 @@ declare
   t record;
   cols text;
   sets text;
+  rows_json jsonb;
 begin
   if uid is null then
     raise exception 'Not signed in' using errcode = '28000';
@@ -898,7 +904,7 @@ begin
       ('day_history', 'date_key', 'date_key,outcome,elo_start,elo_end,elo_delta,honor_end,streak_end,freezes_end,k_factor_used,completed_habit_ids,random_challenge_completed_id,freeze_awarded,composite_score,flow_surge_triggered,surge_bonus,micro_suck_bonus,inn_protected'),
       ('elo_series', 'date_key', 'date_key,elo,label'),
       ('focus_sessions', 'session_id', 'session_id,completed_at,duration_minutes,intention,status,kind,break_minutes,strict_mode,tab_switches,estimated_tax_minutes,sound_preset,gap_mode,resume_note'),
-      ('urge_events', 'event_id', 'event_id,occurred_at,date_key,target_app,emotion_trigger,intervention_type,wait_seconds,outcome,event_outcome,positive_cargo_action,note'),
+      ('urge_events', 'event_id', 'event_id,occurred_at,date_key,target_app,source,emotion_trigger,intervention_type,wait_seconds,outcome,event_outcome,positive_cargo_action,note,elo_credited,reintervention_minutes'),
       ('slip_logs', 'slip_id', 'slip_id,date_key,occurred_at,type,positive_cargo,trigger,elo_delta,honor_delta'),
       ('ship_logs', 'entry_id', 'entry_id,date_key,created_at,summary,category,minutes_logged'),
       ('failure_resumes', 'entry_id', 'entry_id,date_key,created_at,trigger,loophole,rule_upgrade'),
@@ -906,12 +912,27 @@ begin
     ) as v(tbl, pk, cols)
   loop
     if jsonb_typeof(p_payload -> t.tbl) = 'array' and jsonb_array_length(p_payload -> t.tbl) > 0 then
+      if t.tbl = 'urge_events' then
+        select coalesce(
+          jsonb_agg(
+            case
+              when jsonb_typeof(elem -> 'elo_credited') = 'boolean' then elem
+              else elem || jsonb_build_object('elo_credited', false)
+            end
+          ),
+          '[]'::jsonb
+        ) into rows_json
+        from jsonb_array_elements(p_payload -> t.tbl) elem;
+      else
+        rows_json := p_payload -> t.tbl;
+      end if;
+
       select string_agg(format('%1$I = excluded.%1$I', c), ',') into sets
       from unnest(string_to_array(t.cols, ',')) c where c <> t.pk;
       execute format(
         'insert into public.%1$I (user_id,%2$s) select $1,%2$s from jsonb_populate_recordset(null::public.%1$I, $2) on conflict (user_id,%3$I) do update set %4$s',
         t.tbl, t.cols, t.pk, sets
-      ) using uid, p_payload -> t.tbl;
+      ) using uid, rows_json;
     end if;
   end loop;
 
@@ -1327,6 +1348,20 @@ end;
 $$;
 revoke all on function public.consume_ai_quota() from public, anon;
 grant execute on function public.consume_ai_quota() to authenticated;
+
+-- Keep public.profiles in Realtime so signed-in devices sync live
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'profiles'
+  ) then
+    alter publication supabase_realtime add table public.profiles;
+  end if;
+end
+$$;
 
 -- Tell the REST API about new functions and columns right away
 notify pgrst, 'reload schema';

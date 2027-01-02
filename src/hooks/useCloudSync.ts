@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { DEFAULT_HABITS_CATALOG } from '../data/habitsCatalog';
 import { createFreshState, formatDateKey } from '../engine/eloEngine';
 import { catchUpMissedDaysV3 } from '../engine/eloEngineV3';
+import { getSupabaseClient } from '../lib/supabase';
 import { mergeUserStates } from '../services/stateMerge';
 import { clearUserState } from '../services/storage';
 import {
@@ -251,10 +252,42 @@ export function useCloudSync(
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     document.addEventListener('visibilitychange', onVisibility);
+
+    // Live cross-device sync via Supabase Realtime on public.profiles.sync_rev
+    const sb = getSupabaseClient();
+    const channel = sb
+      ? sb
+          .channel(`sync-profile-${userId}`)
+          .on(
+            'postgres_changes',
+            {
+              event: '*',
+              schema: 'public',
+              table: 'profiles',
+              filter: `id=eq.${userId}`,
+            },
+            (payload) => {
+              const row = payload.new as { sync_rev?: number | string } | undefined;
+              const incomingRev = Number(row?.sync_rev);
+              const meta = metaRef.current;
+              if (
+                !Number.isFinite(incomingRev) ||
+                !meta ||
+                meta.owner !== userId ||
+                incomingRev > meta.rev
+              ) {
+                schedule(0, true);
+              }
+            }
+          )
+          .subscribe()
+      : null;
+
     return () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
       document.removeEventListener('visibilitychange', onVisibility);
+      if (sb && channel) void sb.removeChannel(channel);
     };
   }, [userId, schedule, stateRef]);
 

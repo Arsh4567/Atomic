@@ -89,6 +89,8 @@ function progressionOnly(raw: unknown): Partial<ProgressionState> {
     v3State: _v3,
     profileCustomization: _pc,
     quitPlans: _qp,
+    slipAutopsyPatches: _sap,
+    comebackRoadmap: _cb,
     outstandTourDone: _otd,
     ...rest
   } = raw as Record<string, unknown>;
@@ -428,6 +430,19 @@ export async function loadStateFromSupabase(
       ...(Array.isArray((p.progression_state as Record<string, unknown> | null)?.quitPlans)
         ? { quitPlans: normalizeQuitPlans((p.progression_state as Record<string, unknown>).quitPlans) }
         : {}),
+      ...(Array.isArray((p.progression_state as Record<string, unknown> | null)?.slipAutopsyPatches)
+        ? {
+            slipAutopsyPatches: (p.progression_state as Record<string, unknown>)
+              .slipAutopsyPatches as UserState['slipAutopsyPatches'],
+          }
+        : {}),
+      ...(((p.progression_state as Record<string, unknown> | null)?.comebackRoadmap &&
+        typeof (p.progression_state as Record<string, unknown>).comebackRoadmap === 'object')
+        ? {
+            comebackRoadmap: (p.progression_state as Record<string, unknown>)
+              .comebackRoadmap as UserState['comebackRoadmap'],
+          }
+        : {}),
       ...((p.progression_state as Record<string, unknown> | null)?.outstandTourDone === true
         ? { outstandTourDone: true }
         : {}),
@@ -560,6 +575,7 @@ function buildLogRows(state: UserState): Record<string, { key: string; rows: Row
           event_outcome: u.eventOutcome ?? null,
           positive_cargo_action: u.positiveCargoAction ?? null,
           note: u.note ?? null,
+          elo_credited: false,
         };
       }),
     },
@@ -641,6 +657,8 @@ export function buildPushPayload(
       ...prog,
       ...(state.profileCustomization ? { profileCustomization: state.profileCustomization } : {}),
       ...(state.quitPlans ? { quitPlans: state.quitPlans } : {}),
+      ...(state.slipAutopsyPatches ? { slipAutopsyPatches: state.slipAutopsyPatches.slice(0, 120) } : {}),
+      ...(state.comebackRoadmap ? { comebackRoadmap: state.comebackRoadmap } : {}),
       ...(state.outstandTourDone ? { outstandTourDone: true } : {}),
       v3State: {
       eloLedger: (state.eloLedger ?? []).slice(0, 120),
