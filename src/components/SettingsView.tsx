@@ -20,6 +20,16 @@ import {
   updateAppIconBadge,
   type DailyReminderPrefs,
 } from '../services/reminders';
+import {
+  fetchPushServerConfig,
+  isWebPushSubscribed,
+  sendTestWebPush,
+  subscribeToWebPush,
+  supportsWebPush,
+  syncPushReminderPrefs,
+  unsubscribeFromWebPush,
+  type PushServerConfig,
+} from '../services/pushService';
 import { exportUserStateJson, importUserStateJson } from '../services/storage';
 import type { SupabaseUserSummary } from '../services/supabaseSync';
 import type { CircadianPreferences, SyncStatus, UserState } from '../types';
@@ -153,6 +163,9 @@ export function SettingsView({
     getNotificationPermission()
   );
   const [reminderMsg, setReminderMsg] = useState<string | null>(null);
+  const [pushConfig, setPushConfig] = useState<PushServerConfig | null>(null);
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
   const [confirm, setConfirm] = useState<'reset' | 'delete' | null>(null);
   const [deleteText, setDeleteText] = useState('');
@@ -173,6 +186,20 @@ export function SettingsView({
     };
   }, []);
 
+  useEffect(() => {
+    if (!supportsWebPush()) return;
+    let active = true;
+    void fetchPushServerConfig().then((cfg) => {
+      if (active) setPushConfig(cfg);
+    });
+    void isWebPushSubscribed().then((subscribed) => {
+      if (active) setPushSubscribed(subscribed);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
+
   const showNotice = (msg: string) => {
     setNotice(msg);
     if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
@@ -185,9 +212,50 @@ export function SettingsView({
     setPrefs(next);
     saveReminderPrefs(next);
     void shareReminderStatus(roadOpen, state.today.date, hasActivePlan);
+    if (isMember && user?.id && pushSubscribed) {
+      void syncPushReminderPrefs(user.id, next);
+    }
     if ('appBadgeEnabled' in patch) {
       void updateAppIconBadge(roadOpen ? 1 : 0);
     }
+  };
+
+  const toggleBackgroundPush = async () => {
+    if (pushBusy) return;
+    setReminderMsg(null);
+    if (!isMember || !user?.id) {
+      setReminderMsg('Sign in to enable background push notifications.');
+      return;
+    }
+    setPushBusy(true);
+    if (pushSubscribed) {
+      const res = await unsubscribeFromWebPush();
+      setPushBusy(false);
+      if (!res.ok) {
+        setReminderMsg(res.error ?? 'Could not turn off background push.');
+        return;
+      }
+      setPushSubscribed(false);
+      setReminderMsg('Background push turned off.');
+      return;
+    }
+    const res = await subscribeToWebPush(user.id, loadReminderPrefs());
+    setPushBusy(false);
+    setPermState(getNotificationPermission());
+    if (!res.ok) {
+      setReminderMsg(res.error ?? 'Could not enable background push.');
+      return;
+    }
+    setPushSubscribed(true);
+    setReminderMsg('Background push enabled for this device.');
+  };
+
+  const testBackgroundPush = async () => {
+    setReminderMsg(null);
+    setPushBusy(true);
+    const res = await sendTestWebPush();
+    setPushBusy(false);
+    setReminderMsg(res.ok ? 'Background push sent.' : res.error ?? 'Could not send test push.');
   };
 
   const toggleReminders = async () => {
@@ -493,15 +561,51 @@ export function SettingsView({
                 onToggle={() => void toggleFocusAlert()}
               />
             </Row>
-            {(permState === 'granted' || prefs.enabled || prefs.focusAlertEnabled) && (
+            {supportsWebPush() && (
+              <Row
+                title="Background push"
+                text={
+                  !isMember
+                    ? 'Sign in for closed-app alerts'
+                    : pushConfig && !pushConfig.configured
+                      ? 'Needs VAPID keys on server'
+                      : pushSubscribed
+                        ? 'Active · Friends, duels & reminders'
+                        : 'Get alerts when EloHabit is closed'
+                }
+              >
+                {!isMember ? (
+                  <button type="button" onClick={onSignIn} className={`${BUTTON} calm-btn-secondary`}>
+                    Sign in
+                  </button>
+                ) : (
+                  <Switch
+                    checked={pushSubscribed}
+                    label="Background push"
+                    onToggle={() => void toggleBackgroundPush()}
+                  />
+                )}
+              </Row>
+            )}
+            {(permState === 'granted' || prefs.enabled || prefs.focusAlertEnabled || pushSubscribed) && (
               <Row title="Test alerts" stack>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button type="button" onClick={() => void testReminder()} className={`${BUTTON} calm-btn-secondary`}>
                     Send test
                   </button>
                   {permState === 'granted' && prefs.focusAlertEnabled && (
                     <button type="button" onClick={() => void testFocusAlert()} className={`${BUTTON} calm-btn-secondary`}>
                       Test focus
+                    </button>
+                  )}
+                  {pushSubscribed && (
+                    <button
+                      type="button"
+                      disabled={pushBusy}
+                      onClick={() => void testBackgroundPush()}
+                      className={`${BUTTON} calm-btn-secondary`}
+                    >
+                      Test push
                     </button>
                   )}
                 </div>

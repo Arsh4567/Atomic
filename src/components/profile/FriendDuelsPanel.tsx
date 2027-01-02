@@ -16,6 +16,7 @@ import {
   subscribeToFriendDuels,
   syncMyDuelScores,
 } from '../../services/duelService';
+import { notifyFriendPush } from '../../services/pushService';
 import type {
   DuelDurationDays,
   DuelMetric,
@@ -144,6 +145,7 @@ export function FriendDuelsPanel({
     setComposerOpen(false);
     onClearPreselected?.();
     setNotice('Duel sent.');
+    void notifyFriendPush(opponentId, 'duel_invite');
     await loadDuels();
   };
 
@@ -157,6 +159,7 @@ export function FriendDuelsPanel({
       return;
     }
     setNotice('Duel started.');
+    void notifyFriendPush(duel.challengerId, 'duel_accepted');
     await loadDuels();
   };
 

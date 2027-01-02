@@ -1,6 +1,6 @@
 /* EloHabit service worker: offline app shell, controlled updates, rich notification actions, and background reminders. */
 
-const CACHE_NAME = 'elohabit-shell-v27';
+const CACHE_NAME = 'elohabit-shell-v28';
 // Written by src/services/reminders.ts
 const REMINDER_CACHE = 'reminder-status-v1';
 const REMINDER_STATUS_URL = '/__reminder-status.json';
@@ -295,4 +295,50 @@ self.addEventListener('periodicsync', (event) => {
   if (event.tag === 'elohabit-streak-check') {
     event.waitUntil(scheduledReminderCheck().catch(() => undefined));
   }
+});
+
+/* Real Web Push listener (works when the app is closed or backgrounded). */
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    const text = event.data ? event.data.text() : '';
+    payload = { title: 'EloHabit', body: text || 'Open EloHabit for your update.' };
+  }
+
+  const title = typeof payload.title === 'string' && payload.title.trim() ? payload.title.slice(0, 80) : 'EloHabit';
+  const body = typeof payload.body === 'string' ? payload.body.slice(0, 200) : '';
+  const rawUrl = typeof payload.url === 'string' ? payload.url : '/';
+  const safeUrl = rawUrl.startsWith('/') && !rawUrl.startsWith('//') ? rawUrl : '/';
+  const tag = typeof payload.tag === 'string' && payload.tag.trim() ? payload.tag.slice(0, 60) : 'elohabit-push';
+  const actions = Array.isArray(payload.actions)
+    ? payload.actions
+        .filter((a) => a && typeof a.action === 'string' && typeof a.title === 'string')
+        .slice(0, 2)
+    : [{ action: 'open-neuron', title: 'Open' }];
+
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: '/icons/app-icon-192.png?v=2',
+      badge: '/icons/badge-96.png?v=1',
+      tag,
+      renotify: Boolean(payload.renotify),
+      timestamp: Date.now(),
+      data: { url: safeUrl },
+      vibrate: payload.urgent ? [180, 80, 180, 80, 180] : [120, 60, 120],
+      actions,
+    })
+  );
+});
+
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        client.postMessage({ type: 'push-subscription-changed' });
+      }
+    })
+  );
 });

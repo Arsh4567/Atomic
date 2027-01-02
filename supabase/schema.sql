@@ -1523,5 +1523,53 @@ begin
   end if;
 end $$;
 
+-- 21. Web Push Subscriptions (owner-only RLS; server uses service_role to deliver pushes)
+create table if not exists public.push_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  endpoint text not null unique check (char_length(endpoint) between 12 and 2048 and endpoint ~ '^https://'),
+  p256dh text not null check (char_length(p256dh) between 20 and 256),
+  auth text not null check (char_length(auth) between 8 and 128),
+  user_agent text not null default '' check (char_length(user_agent) <= 240),
+  timezone text not null default 'UTC' check (char_length(timezone) between 1 and 80),
+  reminders_enabled boolean not null default false,
+  morning_time text not null default '07:30' check (morning_time ~ '^\d{2}:\d{2}$'),
+  evening_enabled boolean not null default true,
+  evening_time text not null default '21:30' check (evening_time ~ '^\d{2}:\d{2}$'),
+  last_morning_sent_date text,
+  last_evening_sent_date text,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists idx_push_subs_user on public.push_subscriptions (user_id);
+create index if not exists idx_push_subs_reminders on public.push_subscriptions (reminders_enabled) where reminders_enabled = true;
+
+drop trigger if exists trg_push_subs_updated_at on public.push_subscriptions;
+create trigger trg_push_subs_updated_at
+  before update on public.push_subscriptions
+  for each row execute function public.set_updated_at();
+
+revoke all on public.push_subscriptions from anon;
+grant select, insert, update, delete on public.push_subscriptions to authenticated;
+
+alter table public.push_subscriptions enable row level security;
+
+drop policy if exists push_subs_select_own on public.push_subscriptions;
+drop policy if exists push_subs_insert_own on public.push_subscriptions;
+drop policy if exists push_subs_update_own on public.push_subscriptions;
+drop policy if exists push_subs_delete_own on public.push_subscriptions;
+
+create policy push_subs_select_own on public.push_subscriptions
+  for select to authenticated using ((select auth.uid()) = user_id);
+create policy push_subs_insert_own on public.push_subscriptions
+  for insert to authenticated with check ((select auth.uid()) = user_id);
+create policy push_subs_update_own on public.push_subscriptions
+  for update to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+create policy push_subs_delete_own on public.push_subscriptions
+  for delete to authenticated using ((select auth.uid()) = user_id);
+
 -- Tell the REST API about new functions and columns right away
 notify pgrst, 'reload schema';

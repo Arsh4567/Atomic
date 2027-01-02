@@ -101,6 +101,7 @@ import {
   shareReminderStatus,
   updateAppIconBadge,
 } from './services/reminders';
+import { syncPushReminderPrefs } from './services/pushService';
 import { loadUserState, saveUserState } from './services/storage';
 import { deleteAccount, deleteVoiceAudioFromSupabase } from './services/supabaseSync';
 import {
@@ -425,13 +426,17 @@ export default function App() {
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
     const onMessage = (e: MessageEvent) => {
+      if (e.data?.type === 'push-subscription-changed' && auth.user?.id) {
+        void syncPushReminderPrefs(auth.user.id);
+        return;
+      }
       if (e.data?.type !== 'open-path' || typeof e.data.path !== 'string') return;
       setAssistantOpen(false);
       navigate(parseRoute(e.data.path));
     };
     navigator.serviceWorker.addEventListener('message', onMessage);
     return () => navigator.serviceWorker.removeEventListener('message', onMessage);
-  }, [navigate]);
+  }, [navigate, auth.user?.id]);
 
   useEffect(() => {
     const onLocationChange = () => {

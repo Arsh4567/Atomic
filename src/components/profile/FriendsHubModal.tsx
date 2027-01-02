@@ -39,6 +39,7 @@ import {
   type ReportReason,
 } from '../../services/socialService';
 import type { DirectMessage, FriendshipRecord, PublicProfile, UserState } from '../../types';
+import { notifyFriendPush } from '../../services/pushService';
 import { useDialog } from '../../hooks/useDialog';
 import { FriendDuelsPanel } from './FriendDuelsPanel';
 import { FramedAvatar, ProfileBannerCard } from './ProfileBannerCard';
@@ -364,6 +365,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
       return;
     }
     setMessages((prev) => (prev.some((m) => m.id === res.data!.id) ? prev : [...prev, res.data!]));
+    void notifyFriendPush(chatFriend.profile.userId, 'dm');
   };
 
   const getRelationState = (targetId: string): 'friend' | 'incoming' | 'outgoing' | 'none' => {

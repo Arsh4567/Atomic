@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import assistantHandler from './api/assistant.js';
+import pushHandler from './api/push.js';
 import type { ApiReq, ApiRes } from './api/_lib/core.js';
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
@@ -26,6 +27,7 @@ async function startServer() {
   // The same handler Vercel runs
   for (const [route, handler] of [
     ['/api/assistant', assistantHandler],
+    ['/api/push', pushHandler],
   ] as const) {
     app.all(route, (req, res, next) => {
       handler(req as unknown as ApiReq, res as unknown as ApiRes).catch(next);
