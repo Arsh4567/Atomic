@@ -20,8 +20,6 @@ interface UrgeSosViewProps {
   onGoToFocus: () => void;
   onOpenAssistant: () => void;
   onOpenManifestation?: () => void;
-  onExit?: () => void;
-  onOpenInterceptor?: () => void;
   onStartWave: () => void;
   slipAutopsyPatches?: SlipAutopsyPatch[];
   onSaveAutopsy?: (patch: SlipAutopsyPatch) => void;
@@ -29,10 +27,10 @@ interface UrgeSosViewProps {
 }
 
 /**
- * `/neuron` — the complete quit-any-habit HQ.
- * Combines the interactive 90-day night-lamp quit road (shifted from /roadmap),
- * "Me on day one" voice & "Letter from the past" from /manifestation, and the
- * evidence-based NeuroscienceLab protocols.
+ * `/neuron` — the quit-any-habit home screen.
+ * Combines the interactive 90-day night-lamp quit road,
+ * "Me on day one" voice & "Letter from the past" from /manifestation,
+ * urge-beaten log, and room check.
  */
 export const UrgeSosView = memo(function UrgeSosView({
   quit,
@@ -77,7 +75,7 @@ export const UrgeSosView = memo(function UrgeSosView({
         )}
       </header>
 
-      {/* Shifted interactive 90-day night-lamp quit road */}
+      {/* Interactive 90-day night-lamp quit road */}
       <RoadmapView
         quit={quit}
         today={activeDate}
@@ -91,7 +89,7 @@ export const UrgeSosView = memo(function UrgeSosView({
         onTogglePatchCheckpoint={onTogglePatchCheckpoint}
       />
 
-      {/* Connected Day-1 voice & Letter from the past */}
+      {/* Connected Day-1 voice (or Set your day one voice prompt) & Letter from the past */}
       <PastSelfCard
         dayOneVoice={dayOneVoice}
         letter={letterFromPast}
@@ -99,11 +97,10 @@ export const UrgeSosView = memo(function UrgeSosView({
         onOpenManifestation={onOpenManifestation}
       />
 
-      {/* Interactive neuroscience methods & techniques (replaces 26s video) */}
+      {/* Urge-beaten log & room check */}
       <NeuroscienceLab
         quit={quit}
         initialTrigger={initialTrigger}
-        slipAutopsyPatches={slipAutopsyPatches}
         onLogUrge={onLogUrge}
         onGoToFocus={onGoToFocus}
       />

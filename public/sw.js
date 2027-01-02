@@ -1,6 +1,6 @@
 /* EloHabit service worker: offline app shell, controlled updates, rich notification actions, and background reminders. */
 
-const CACHE_NAME = 'elohabit-shell-v26';
+const CACHE_NAME = 'elohabit-shell-v27';
 // Written by src/services/reminders.ts
 const REMINDER_CACHE = 'reminder-status-v1';
 const REMINDER_STATUS_URL = '/__reminder-status.json';
@@ -15,7 +15,6 @@ const SHELL_PRECACHE = [
   '/icons/apple-touch-icon-180.png?v=3',
   '/icons/badge-96.png?v=1',
   '/icons/brand-logo.webp?v=2',
-  '/icons/nav-roadmap.webp?v=1',
   '/icons/urge-shield.webp?v=4',
   '/icons/focus-timer.webp?v=4',
   '/icons/nav-profile.webp?v=4',
@@ -23,20 +22,16 @@ const SHELL_PRECACHE = [
   '/icons/nav-settings.webp?v=4',
   '/icons/streak-flame.webp',
   '/icons/shortcuts/urge-sos.png?v=2',
-  '/icons/shortcuts/roadmap.png?v=2',
   '/icons/shortcuts/focus.png?v=2',
-  '/icons/shortcuts/today.png?v=2',
 ];
 
 const ACTION_PATHS = {
   'open-urge': '/neuron',
   'open-neuron': '/neuron',
   'open-manifestation': '/manifestation',
-  'open-roadmap': '/roadmap',
   'open-focus': '/focus',
   'open-today': '/',
   'open-profile': '/profile',
-  'open-intercept': '/intercept',
   'open-settings': '/settings',
 };
 

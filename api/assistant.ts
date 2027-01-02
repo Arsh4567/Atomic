@@ -80,8 +80,8 @@ const VALID_TRACK_IDS = new Set([
   'custom_2027',
 ]);
 
-const VALID_NAV_TABS = new Set(['roadmap', 'sos', 'focus', 'voice', 'profile', 'settings']);
-const VALID_MODAL_TARGETS = new Set(['urge_wave', 'urge_interceptor', 'elo_ledger', 'install_guide']);
+const VALID_NAV_TABS = new Set(['sos', 'focus', 'voice', 'profile', 'settings']);
+const VALID_MODAL_TARGETS = new Set(['urge_wave', 'elo_ledger', 'install_guide']);
 const VALID_SOUND_PRESETS = new Set(['none', 'brown', 'pink', 'beta_pulse', 'gamma_40hz']);
 const VALID_FOCUS_COMMANDS = new Set(['pause', 'resume', 'reset']);
 const VALID_ANCHOR_IDS = new Set([
@@ -200,8 +200,8 @@ function buildComebackSystemInstruction(): string {
     'Actions: ' +
     'start_focus(minutes,taskName?,soundPreset?[none|brown|pink|beta_pulse|gamma_40hz],autoStart?), ' +
     'control_focus(command[pause|resume|reset]), ' +
-    'navigate(tab[roadmap|sos|focus|voice|profile|settings]), ' +
-    'open_modal(target[urge_wave|urge_interceptor|elo_ledger|install_guide]), ' +
+    'navigate(tab[sos|focus|voice|profile|settings]), ' +
+    'open_modal(target[urge_wave|elo_ledger|install_guide]), ' +
     'set_theme(theme[light|dark]), ' +
     'set_sleep_times(wakeTime? HH:MM,bedTime? HH:MM), ' +
     'save_tomorrow_step(text), ' +
@@ -243,7 +243,7 @@ function buildPromptInput(
   const elo = safeNum(ctx.elo, 0, 4000, 1000);
   const streak = safeNum(ctx.streak, 0, 10000);
   const deep = safeNum(ctx.todayDeepMinutes, 0, 1440, 0);
-  const tab = VALID_NAV_TABS.has(String(ctx.activeTab)) ? String(ctx.activeTab) : 'roadmap';
+  const tab = VALID_NAV_TABS.has(String(ctx.activeTab)) ? String(ctx.activeTab) : 'sos';
   const theme = ctx.theme === 'dark' ? 'dark' : 'light';
   const focus = ctx.focusRunning
     ? `focus:run(${safeNum(ctx.focusMinutesLeft, 0, 1440, 0)}m${ctx.focusTask ? `:${cleanText(ctx.focusTask, 28)}` : ''})`

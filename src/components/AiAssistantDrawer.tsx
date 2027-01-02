@@ -580,10 +580,11 @@ export function AiAssistantDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex ai-studio-shell animate-subpage-in overflow-hidden"
+      className="fixed inset-x-0 bottom-0 z-20 flex ai-studio-shell animate-subpage-in overflow-hidden border-t border-[var(--border)]"
+      style={{ top: 'calc(env(safe-area-inset-top, 0px) + 56px)' }}
       data-model={selectedModel}
       role="dialog"
-      aria-modal="true"
+      aria-modal="false"
       aria-label="AI Assistant"
       ref={panelRef}
       tabIndex={-1}
@@ -605,11 +606,10 @@ export function AiAssistantDrawer({
       <main
         className="flex-1 flex flex-col min-w-0 h-full relative z-10"
         style={{
-          paddingTop: 'env(safe-area-inset-top, 0px)',
           paddingBottom: 'env(safe-area-inset-bottom, 0px)',
         }}
       >
-        <header className="relative z-20 h-14 px-3 sm:px-5 ai-glass-header flex items-center justify-between gap-2 shrink-0">
+        <header className="relative z-20 h-12 px-3 sm:px-5 ai-glass-header flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-1 min-w-0">
             {!sidebarOpen && (
               <button

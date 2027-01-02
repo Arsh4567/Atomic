@@ -5,7 +5,6 @@ import {
   Download,
   PanelLeftClose,
   Settings,
-  Timer,
   User,
   type LucideIcon,
 } from 'lucide-react';
@@ -25,7 +24,6 @@ interface AppSidebarProps {
   streak: number;
   onClose: () => void;
   onSelectTab: (tab: AppTab) => void;
-  onOpenInterceptor: () => void;
   onOpenAssistant: () => void;
   onOpenEloLedger: () => void;
   onSignIn: () => void;
@@ -51,7 +49,6 @@ export const AppSidebar = memo(function AppSidebar({
   streak,
   onClose,
   onSelectTab,
-  onOpenInterceptor,
   onOpenAssistant,
   onOpenEloLedger,
   onSignIn,
@@ -115,7 +112,6 @@ export const AppSidebar = memo(function AppSidebar({
     {
       title: 'Core',
       items: [
-        { key: 'roadmap', label: 'Roadmap', tab: 'roadmap', iconSrc: '/icons/nav-roadmap.webp?v=1', onClick: navigate(() => onSelectTab('roadmap')) },
         { key: 'sos', label: 'Neuron', tab: 'sos', iconSrc: '/icons/urge-shield.webp?v=4', onClick: navigate(() => onSelectTab('sos')) },
         { key: 'focus', label: 'Focus', tab: 'focus', iconSrc: '/icons/focus-timer.webp?v=4', onClick: navigate(() => onSelectTab('focus')) },
       ],
@@ -123,7 +119,6 @@ export const AppSidebar = memo(function AppSidebar({
     {
       title: 'Tools',
       items: [
-        { key: 'intercept', label: 'Pause before an app', icon: Timer, onClick: navigate(onOpenInterceptor) },
         { key: 'profile', label: 'Profile', tab: 'profile', icon: User, onClick: navigate(() => onSelectTab('profile')) },
         { key: 'settings', label: 'Settings', tab: 'settings', icon: Settings, onClick: navigate(() => onSelectTab('settings')) },
         { key: 'voice', label: 'Manifestation', tab: 'voice', icon: BookOpen, onClick: navigate(() => onSelectTab('voice')) },
@@ -168,7 +163,7 @@ export const AppSidebar = memo(function AppSidebar({
         <div className="h-14 px-3.5 flex items-center justify-between gap-2 shrink-0">
           <button
             type="button"
-            onClick={navigate(() => onSelectTab('roadmap'))}
+            onClick={navigate(() => onSelectTab('sos'))}
             className="flex items-center gap-2.5 px-1.5 py-1.5 rounded-xl hover:bg-[var(--elevated)] transition-ui cursor-pointer"
           >
             <BrandMark size={24} />

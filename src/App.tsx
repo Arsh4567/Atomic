@@ -13,15 +13,11 @@ import { ViewErrorBoundary } from './components/ui/ViewErrorBoundary';
 
 /** One place for the code of every screen, so it can be fetched before someone taps on it. */
 const loadScreen = {
-  roadmap: () => import('./components/roadmap/ComebackRoadmapView'),
   sos: () => import('./components/UrgeSosView'),
   focus: () => import('./components/FocusView'),
   setup: () => import('./components/quit/QuitSetup'),
   wave: () => import('./components/quit/UrgeWave'),
 };
-const ComebackRoadmapView = lazy(() =>
-  loadScreen.roadmap().then((m) => ({ default: m.ComebackRoadmapView }))
-);
 const QuitSetup = lazy(() => loadScreen.setup().then((m) => ({ default: m.QuitSetup })));
 const UrgeWave = lazy(() => loadScreen.wave().then((m) => ({ default: m.UrgeWave })));
 const MorningMoment = lazy(() => import('./components/quit/MorningMoment').then((m) => ({ default: m.MorningMoment })));
@@ -43,9 +39,6 @@ const LandingView = lazy(() =>
 );
 const EloLedgerModal = lazy(() =>
   import('./components/EloLedgerModal').then((m) => ({ default: m.EloLedgerModal }))
-);
-const UrgeInterceptorView = lazy(() =>
-  import('./components/urge/UrgeInterceptorView').then((m) => ({ default: m.UrgeInterceptorView }))
 );
 const SettingsView = lazy(() =>
   import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
@@ -73,11 +66,10 @@ function ViewFallback() {
 import {
   createAutostartDemoState,
   formatDateKey,
-  recordSlipEvent,
   STARTING_FREEZES,
   STARTING_HONOR,
 } from './engine/eloEngine';
-import { applyMatureAkrasiaChanges, getRuleStatuses } from './engine/akrasiaEngine';
+import { applyMatureAkrasiaChanges } from './engine/akrasiaEngine';
 import {
   awardFocusEloV3,
   awardUrgeEloV3,
@@ -107,7 +99,6 @@ import {
   shareReminderStatus,
   updateAppIconBadge,
 } from './services/reminders';
-import { addFailureResumeEntry } from './services/ritualService';
 import { loadUserState, saveUserState } from './services/storage';
 import { deleteAccount, deleteVoiceAudioFromSupabase } from './services/supabaseSync';
 import {
@@ -116,7 +107,7 @@ import {
   loadUrgeEvents,
   toLegacyUrgeLogEntry,
 } from './services/urgeService';
-import { evaluateReentryFloor, recordRoadmapDeepMinutes } from './engine/comebackRoadmapEngine';
+import { recordRoadmapDeepMinutes } from './engine/comebackRoadmapEngine';
 import { togglePatchCheckpoint } from './engine/slipAutopsyEngine';
 import type {
   CircadianPreferences,
@@ -124,13 +115,10 @@ import type {
   OnboardingAnswers,
   OnboardingResult,
   ProfileCustomization,
-  ComebackRoadmapState,
   QuitPlan,
   SlipAutopsyPatch,
   QuitTargetId,
-  SlipEventType,
   UrgeEventOutcome,
-  UrgeEventRecord,
   UrgeLogEntry,
   UserState,
   VoiceNoteMeta,
@@ -142,12 +130,10 @@ import { changeScreen } from './utils/screenTransition';
 
 interface ResolvedRoute {
   tab: AppTab;
-  isIntercept: boolean;
   isWelcome?: boolean;
 }
 
 const VALID_TABS: ReadonlySet<string> = new Set([
-  'roadmap',
   'focus',
   'sos',
   'voice',
@@ -157,7 +143,7 @@ const VALID_TABS: ReadonlySet<string> = new Set([
 
 function resolveRouteFromLocation(): ResolvedRoute {
   if (typeof window === 'undefined') {
-    return { tab: 'roadmap', isIntercept: false, isWelcome: false };
+    return { tab: 'sos', isWelcome: false };
   }
   const params = new URLSearchParams(window.location.search);
   const hashClean = window.location.hash.replace(/^#\/?/, '').split('?')[0].toLowerCase();
@@ -165,23 +151,27 @@ function resolveRouteFromLocation(): ResolvedRoute {
   const segment = hashClean || pathClean;
 
   if (segment === 'welcome' || segment === 'landing' || params.get('landing') === '1') {
-    return { tab: 'roadmap', isIntercept: false, isWelcome: true };
+    return { tab: 'sos', isWelcome: true };
   }
   return parseRoute(segment);
 }
 
 function parseRoute(path: string): ResolvedRoute {
   const segment = path.replace(/^\/+/, '').split('/')[0].toLowerCase();
-  if (segment === 'intercept') {
-    return { tab: 'sos', isIntercept: true };
-  }
-  if (segment === 'neuron' || segment === 'sos' || segment === 'rewire' || segment === 'urge' || segment === 'urge-sos') {
-    return { tab: 'sos', isIntercept: false };
+  if (
+    segment === 'neuron' ||
+    segment === 'sos' ||
+    segment === 'rewire' ||
+    segment === 'urge' ||
+    segment === 'urge-sos' ||
+    segment === 'roadmap' ||
+    segment === 'intercept'
+  ) {
+    return { tab: 'sos' };
   }
   if (segment === 'manifestation' || segment === 'voice') {
-    return { tab: 'voice', isIntercept: false };
+    return { tab: 'voice' };
   }
-  // Legacy daily-habit routes redirect cleanly to the Roadmap home screen
   if (
     segment === 'quit' ||
     segment === 'road' ||
@@ -192,25 +182,23 @@ function parseRoute(path: string): ResolvedRoute {
     segment === 'missions' ||
     segment === 'honor'
   ) {
-    return { tab: 'roadmap', isIntercept: false };
+    return { tab: 'sos' };
   }
   if (VALID_TABS.has(segment)) {
-    return { tab: segment as AppTab, isIntercept: false };
+    return { tab: segment as AppTab };
   }
-  return { tab: 'roadmap', isIntercept: false };
+  return { tab: 'sos' };
 }
 
 function getPathForRoute(route: ResolvedRoute): string {
   if (route.isWelcome) return '/welcome';
-  if (route.isIntercept) return '/intercept';
-  if (route.tab === 'roadmap') return '/';
-  if (route.tab === 'sos') return '/neuron';
+  if (route.tab === 'sos') return '/';
   if (route.tab === 'voice') return '/manifestation';
   return `/${route.tab}`;
 }
 
 /** Left to right order of the core tabs, so a screen slides in from the side it lives on. */
-const TAB_ORDER: AppTab[] = ['roadmap', 'sos', 'focus'];
+const TAB_ORDER: AppTab[] = ['sos', 'focus'];
 const tabPlace = (route: ResolvedRoute): number => {
   const i = TAB_ORDER.indexOf(route.tab);
   return i < 0 ? TAB_ORDER.length : i;
@@ -253,7 +241,12 @@ export default function App() {
   const [route, setRoute] = useState<ResolvedRoute>(resolveRouteFromLocation);
   const [sosInitialTrigger, setSosInitialTrigger] = useState<string>('');
   const [eloLedgerOpen, setEloLedgerOpen] = useState(false);
-  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const pathSeg = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/')[0].toLowerCase();
+    const hashSeg = window.location.hash.replace(/^#\/?/, '').split('?')[0].toLowerCase();
+    return pathSeg === 'ai' || hashSeg === 'ai';
+  });
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     typeof window !== 'undefined' && window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase() === 'more'
   );
@@ -416,20 +409,21 @@ export default function App() {
     }
   }, [showRoute]);
 
-  // Normalize legacy habit paths in the address bar cleanly to `/`
+  // Normalize legacy paths cleanly, while preserving `/ai` when Coach is open
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const targetPath = getPathForRoute(route);
-    if (window.location.pathname !== targetPath && !route.isWelcome) {
+    if (typeof window === 'undefined' || route.isWelcome) return;
+    const targetPath = assistantOpen ? '/ai' : getPathForRoute(route);
+    if (window.location.pathname !== targetPath) {
       window.history.replaceState(null, '', `${targetPath}${window.location.search}`);
     }
-  }, [route]);
+  }, [route, assistantOpen]);
 
   // Tapping a notification changes the screen without reloading, so a running timer survives
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
     const onMessage = (e: MessageEvent) => {
       if (e.data?.type !== 'open-path' || typeof e.data.path !== 'string') return;
+      setAssistantOpen(false);
       navigate(parseRoute(e.data.path));
     };
     navigator.serviceWorker.addEventListener('message', onMessage);
@@ -437,7 +431,16 @@ export default function App() {
   }, [navigate]);
 
   useEffect(() => {
-    const onLocationChange = () => showRoute(resolveRouteFromLocation());
+    const onLocationChange = () => {
+      const pathSeg = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/')[0].toLowerCase();
+      const hashSeg = window.location.hash.replace(/^#\/?/, '').split('?')[0].toLowerCase();
+      if (pathSeg === 'ai' || hashSeg === 'ai') {
+        setAssistantOpen(true);
+        return;
+      }
+      setAssistantOpen(false);
+      showRoute(resolveRouteFromLocation());
+    };
     window.addEventListener('popstate', onLocationChange);
     window.addEventListener('hashchange', onLocationChange);
     return () => {
@@ -472,13 +475,6 @@ export default function App() {
   const { syncNow } = cloud;
   const retrySync = useCallback(() => void syncNow(), [syncNow]);
 
-  const ruleNow = new Date();
-  const ruleStatuses = getRuleStatuses(state.akrasia, {
-    hour: ruleNow.getHours() + ruleNow.getMinutes() / 60,
-    focusMinutesToday: state.today.deepFocusMinutes ?? 0,
-    wakeHour: Number(state.circadian.wakeTime.split(':')[0]) || 5,
-  });
-
   useEffect(() => {
     return () => {
       if (rewardTimerRef.current) window.clearTimeout(rewardTimerRef.current);
@@ -488,16 +484,15 @@ export default function App() {
   useEffect(() => {
     window.scrollTo(0, 0);
     const titleMap: Record<AppTab, string> = {
-      roadmap: 'Roadmap',
       focus: 'Focus',
       sos: 'Neuron',
       voice: 'Manifestation',
       profile: 'Profile',
       settings: 'Settings',
     };
-    const label = route.isIntercept ? 'Neuron' : titleMap[route.tab] ?? 'Roadmap';
+    const label = assistantOpen ? 'Coach' : titleMap[route.tab] ?? 'Neuron';
     document.title = `${label} · EloHabit`;
-  }, [route.tab, route.isIntercept]);
+  }, [route.tab, assistantOpen]);
 
   const finishSignOut = useCallback(async () => {
     setSignOutPrompt(false);
@@ -508,7 +503,8 @@ export default function App() {
     }
     cloud.forgetDevice();
     void clearReminderStatus();
-    navigate({ tab: 'roadmap', isIntercept: false }, true);
+    setAssistantOpen(false);
+    navigate({ tab: 'sos' }, true);
   }, [auth, cloud, navigate, triggerRewardToast]);
 
   const handleSignOut = useCallback(async () => {
@@ -528,75 +524,11 @@ export default function App() {
 
   const handleSelectTab = useCallback(
     (tab: AppTab) => {
+      setAssistantOpen(false);
       if (tab !== 'sos') setSosInitialTrigger('');
-      navigate({ tab, isIntercept: false });
+      navigate({ tab });
     },
     [navigate]
-  );
-
-  const handleOpenInterceptor = useCallback(() => {
-    navigate({ tab: 'sos', isIntercept: true });
-  }, [navigate]);
-
-  const handleInterceptUrgeSurfed = useCallback(
-    (_event: UrgeEventRecord, legacyEntry: UrgeLogEntry, eloCredited: boolean) => {
-      setState((prev) => {
-        const base: UserState = {
-          ...prev,
-          today: {
-            ...prev.today,
-            urgesSurfed: (prev.today.urgesSurfed ?? 0) + 1,
-            urgesTotal: (prev.today.urgesTotal ?? 0) + 1,
-          },
-          urgeLogs: [legacyEntry, ...prev.urgeLogs].slice(0, 300),
-        };
-        return eloCredited ? awardUrgeEloV3(base, legacyEntry.trigger).state : base;
-      });
-    },
-    []
-  );
-
-  const handleInterceptRecordSlip = useCallback(
-    (
-      event: UrgeEventRecord,
-      legacyEntry: UrgeLogEntry,
-      slipType: SlipEventType,
-      positiveCargo?: string,
-      trigger?: string
-    ) => {
-      setState((prev) => {
-        const afterSlip = recordSlipEvent(prev, {
-          id: event.id,
-          type: slipType,
-          positiveCargo,
-          trigger,
-          timestamp: event.timestamp,
-        });
-        return {
-          ...afterSlip,
-          today: {
-            ...afterSlip.today,
-            urgesTotal: (afterSlip.today.urgesTotal ?? 0) + 1,
-          },
-          urgeLogs: [legacyEntry, ...afterSlip.urgeLogs].slice(0, 300),
-        };
-      });
-    },
-    []
-  );
-
-  const handleInterceptBypass = useCallback(
-    (_event: UrgeEventRecord, legacyEntry: UrgeLogEntry) => {
-      setState((prev) => ({
-        ...prev,
-        today: {
-          ...prev.today,
-          urgesTotal: (prev.today.urgesTotal ?? 0) + 1,
-        },
-        urgeLogs: [legacyEntry, ...prev.urgeLogs].slice(0, 300),
-      }));
-    },
-    []
   );
 
   const handleUpdateCircadian = useCallback((patch: Partial<CircadianPreferences>) => {
@@ -670,64 +602,6 @@ export default function App() {
     []
   );
 
-  const handleSaveComebackRoadmap = useCallback((nextRoadmap: ComebackRoadmapState) => {
-    setState((prev) => ({
-      ...prev,
-      comebackRoadmap: nextRoadmap,
-    }));
-  }, []);
-
-  const handleStartFocusWithTarget = useCallback(
-    (minutes: number, label: string) => {
-      focusTimer.setDurationSeconds(Math.max(60, Math.round(minutes * 60)));
-      if (label.trim()) focusTimer.setTaskName(label.trim());
-      handleSelectTab('focus');
-    },
-    [focusTimer, handleSelectTab]
-  );
-
-  useEffect(() => {
-    setState((prev) => {
-      if (!prev.comebackRoadmap) return prev;
-      const evaluated = evaluateReentryFloor(prev.comebackRoadmap, prev.today.date);
-      return evaluated === prev.comebackRoadmap ? prev : { ...prev, comebackRoadmap: evaluated };
-    });
-  }, [state.today.date, state.comebackRoadmap?.startDate]);
-
-  const handleSaveTomorrowStep = useCallback((text: string) => {
-    setState((prev) => {
-      const dateKey = prev.today.date;
-      const rhythms = prev.dailyRhythms ?? {
-        shipLogs: [],
-        failureResumes: [],
-        dailyRituals: {},
-      };
-      const existing = rhythms.dailyRituals[dateKey] ?? {
-        date: dateKey,
-        morningCompleted: false,
-        priorities: [],
-        microSuckHabitId: null,
-        availableHours: 4,
-        phoneConsumeMinutes: 0,
-        shutdownCompleted: false,
-        tomorrowInbox: '',
-      };
-      return {
-        ...prev,
-        dailyRhythms: {
-          ...rhythms,
-          dailyRituals: {
-            ...rhythms.dailyRituals,
-            [dateKey]: {
-              ...existing,
-              tomorrowInbox: text.slice(0, 500),
-            },
-          },
-        },
-      };
-    });
-  }, []);
-
   const todayDeepMinutes = useMemo(() => {
     const fromSessions = state.focusSessions
       .filter((s) => {
@@ -740,13 +614,6 @@ export default function App() {
     const fromRoadmap = state.comebackRoadmap?.deepMinutesByDate[state.today.date] ?? 0;
     return Math.max(fromSessions, fromRoadmap);
   }, [state.focusSessions, state.comebackRoadmap?.deepMinutesByDate, state.today.date]);
-
-  const handleAddFailureResume = useCallback(
-    (entry: { trigger: string; loophole: string; ruleUpgrade: string }) => {
-      setState((prev) => addFailureResumeEntry(prev, entry));
-    },
-    []
-  );
 
   const handleLogUrge = useCallback((entry: UrgeLogEntry) => {
     const existingEvents = loadUrgeEvents();
@@ -899,7 +766,7 @@ export default function App() {
         lastActiveDate: today,
         quitPlans: startQuitPlan(prev.quitPlans, plan),
       }));
-      navigate({ tab: 'roadmap', isIntercept: false }, true);
+      navigate({ tab: 'sos' }, true);
     },
     [navigate]
   );
@@ -916,7 +783,7 @@ export default function App() {
       isWarmupDay: false,
       lastActiveDate: today,
     }));
-    navigate({ tab: 'roadmap', isIntercept: false }, true);
+    navigate({ tab: 'sos' }, true);
   }, [navigate]);
 
   const handleSaveProfile = useCallback(
@@ -963,14 +830,14 @@ export default function App() {
     void clearReminderStatus();
     const fresh = cloud.forgetDevice();
     cloud.replaceCloudWith(fresh);
-    navigate({ tab: 'roadmap', isIntercept: false }, true);
+    navigate({ tab: 'sos' }, true);
   }, [cloud, navigate, resetInteractionSignals]);
 
   const handleImportState = useCallback(
     (next: UserState) => {
       resetInteractionSignals();
       cloud.replaceCloudWith(next);
-      navigate({ tab: 'roadmap', isIntercept: false });
+      navigate({ tab: 'sos' });
     },
     [cloud, navigate, resetInteractionSignals]
   );
@@ -980,27 +847,6 @@ export default function App() {
     auth.clearAuthMessage();
     setAuthModalOpen(true);
   };
-
-  // Direct `/intercept` deep-link stays accessible even before login/onboarding finishes
-  if (route.isIntercept) {
-    return (
-      <div className={`min-h-[100dvh] obsidian-canvas text-[var(--ink)] ${isMonkActive ? 'monk-desaturate' : ''}`}>
-        <div className="obsidian-grain" aria-hidden="true" />
-        <Suspense fallback={<ViewFallback />}>
-          <UrgeInterceptorView
-            ruleStatuses={ruleStatuses}
-            onUrgeSurfed={handleInterceptUrgeSurfed}
-            onRecordSlip={handleInterceptRecordSlip}
-            onLogBypass={handleInterceptBypass}
-            onAddFailureResume={handleAddFailureResume}
-            onOpenVoice={() => handleSelectTab('voice')}
-            onOpenFocus={() => handleSelectTab('focus')}
-            onReturnToday={() => handleSelectTab('roadmap')}
-          />
-        </Suspense>
-      </div>
-    );
-  }
 
   if (auth.loading || (!cloud.ready && cloud.status !== 'error' && cloud.status !== 'offline')) {
     return (
@@ -1025,7 +871,7 @@ export default function App() {
                 auth.continueAsGuest();
               }
               if (route.isWelcome || state.onboarded) {
-                navigate({ tab: 'roadmap', isIntercept: false }, true);
+                navigate({ tab: 'sos' }, true);
                 if (state.onboarded && target && !quit.plan) setSetup({ target });
               }
               window.scrollTo(0, 0);
@@ -1100,6 +946,7 @@ export default function App() {
       </a>
       <Navigation
         activeTab={route.tab}
+        assistantOpen={assistantOpen}
         avatarUrl={state.profileCustomization?.avatarDataUrl ?? auth.user?.avatarUrl ?? null}
         role={auth.role}
         syncStatus={cloud.status}
@@ -1127,7 +974,6 @@ export default function App() {
         streak={state.streak}
         onClose={closeSidebar}
         onSelectTab={handleSelectTab}
-        onOpenInterceptor={handleOpenInterceptor}
         onOpenAssistant={openAssistant}
         onOpenEloLedger={openEloLedger}
         onSignIn={openAuthModal}
@@ -1157,7 +1003,7 @@ export default function App() {
           route.tab === 'sos' ? 'max-w-5xl' : 'max-w-3xl'
         } ${isMonkActive ? 'monk-desaturate' : ''}`}
       >
-        {route.tab === 'roadmap' && (
+        {route.tab === 'sos' && (
           <InstallPromptBanner
             visible={pwa.showBanner}
             canPromptInstall={pwa.canPromptInstall}
@@ -1177,24 +1023,8 @@ export default function App() {
             onOpenFocus={() => handleSelectTab('focus')}
           />
         )}
-        <ViewErrorBoundary resetKey={`${route.tab}-${route.isIntercept}`}>
+        <ViewErrorBoundary resetKey={route.tab}>
           <Suspense fallback={<ViewFallback />}>
-            {route.tab === 'roadmap' && (
-              <ComebackRoadmapView
-                roadmap={state.comebackRoadmap}
-                today={state.today.date}
-                todayDeepMinutes={todayDeepMinutes}
-                simulatedHour={state.simulatedHour}
-                initialTomorrowStep={state.dailyRhythms?.dailyRituals[state.today.date]?.tomorrowInbox ?? ''}
-                onSaveTomorrowStep={handleSaveTomorrowStep}
-                onSaveRoadmap={handleSaveComebackRoadmap}
-                onStartFocusWithTarget={handleStartFocusWithTarget}
-                onOpenNeuron={() => handleSelectTab('sos')}
-                onOpenFocus={() => handleSelectTab('focus')}
-                onOpenManifestation={() => handleSelectTab('voice')}
-              />
-            )}
-
             {route.tab === 'focus' && (
               <FocusView
                 sessions={state.focusSessions}
@@ -1222,8 +1052,6 @@ export default function App() {
                 onGoToFocus={() => handleSelectTab('focus')}
                 onOpenAssistant={openAssistant}
                 onOpenManifestation={() => handleSelectTab('voice')}
-                onExit={() => handleSelectTab('roadmap')}
-                onOpenInterceptor={handleOpenInterceptor}
                 onStartWave={openWave}
                 slipAutopsyPatches={state.slipAutopsyPatches}
                 onSaveAutopsy={handleSaveSlipAutopsy}
@@ -1471,7 +1299,6 @@ export default function App() {
               onOpenTab={handleSelectTab}
               onOpenModal={(target) => {
                 if (target === 'urge_wave') openWave();
-                else if (target === 'urge_interceptor') navigate({ tab: 'sos', isIntercept: true });
                 else if (target === 'elo_ledger') openEloLedger();
                 else if (target === 'install_guide') setInstallGuideOpen(true);
               }}

@@ -98,11 +98,10 @@ function matchAnchor(raw: string): AiComebackAnchorId | null {
 
 const TAB_PATTERNS: Array<{ re: RegExp; tab: AiNavTarget; label: string }> = [
   { re: /\b(?:focus(?:\s+timer|\s+chamber)?)\b/i, tab: 'focus', label: 'Focus' },
-  { re: /\b(?:neuron|quit\s+road|sos)\b/i, tab: 'sos', label: 'Neuron' },
+  { re: /\b(?:neuron|quit\s+road|sos|home|today|plan|roadmap)\b/i, tab: 'sos', label: 'Neuron' },
   { re: /\b(?:manifestation|voice|letters?)\b/i, tab: 'voice', label: 'Manifestation' },
   { re: /\b(?:profile|friends)\b/i, tab: 'profile', label: 'Profile' },
   { re: /\b(?:settings?|preferences)\b/i, tab: 'settings', label: 'Settings' },
-  { re: /\b(?:roadmap|home|today|plan)\b/i, tab: 'roadmap', label: 'Roadmap' },
 ];
 
 /**
@@ -148,14 +147,6 @@ export function tryResolveLocalCommand(
     return {
       reply: 'Opening the 3-minute Urge Wave. Breathe in 4s, out 6s.',
       actions: [{ type: 'open_modal', target: 'urge_wave' }],
-      closeDrawer: true,
-    };
-  }
-
-  if (/^(?:open (?:the )?(?:urge )?pause|open interceptor|pause gate)$/i.test(lower)) {
-    return {
-      reply: 'Opening Urge Pause.',
-      actions: [{ type: 'open_modal', target: 'urge_interceptor' }],
       closeDrawer: true,
     };
   }

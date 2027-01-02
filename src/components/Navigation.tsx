@@ -6,7 +6,6 @@ import type { SyncStatus } from '../types';
 import { BrandMark } from './habitVisuals';
 
 export type AppTab =
-  | 'roadmap'
   | 'focus'
   | 'sos'
   | 'voice'
@@ -15,6 +14,7 @@ export type AppTab =
 
 interface NavigationProps {
   activeTab: AppTab;
+  assistantOpen?: boolean;
   avatarUrl: string | null;
   role: AuthRole;
   syncStatus: SyncStatus;
@@ -31,13 +31,13 @@ interface NavigationProps {
 }
 
 const CORE_TABS: { id: AppTab; label: string; iconSrc: string }[] = [
-  { id: 'roadmap', label: 'Roadmap', iconSrc: '/icons/nav-roadmap.webp?v=1' },
   { id: 'sos', label: 'Neuron', iconSrc: '/icons/urge-shield.webp?v=4' },
   { id: 'focus', label: 'Focus', iconSrc: '/icons/focus-timer.webp?v=4' },
 ];
 
 export const Navigation = memo(function Navigation({
   activeTab,
+  assistantOpen = false,
   avatarUrl,
   role,
   syncStatus,
@@ -63,7 +63,7 @@ export const Navigation = memo(function Navigation({
     return () => window.clearTimeout(timer);
   }, [elo]);
 
-  const tabIndex = CORE_TABS.findIndex((t) => t.id === activeTab);
+  const tabIndex = assistantOpen ? -1 : CORE_TABS.findIndex((t) => t.id === activeTab);
 
   // The marker behind the active tab slides from one tab to the next
   const desktopNavRef = useRef<HTMLElement | null>(null);
@@ -79,7 +79,7 @@ export const Navigation = memo(function Navigation({
     const observer = new ResizeObserver(place);
     observer.observe(nav);
     return () => observer.disconnect();
-  }, [activeTab]);
+  }, [activeTab, assistantOpen]);
   const syncProblem = role === 'member' && (syncStatus === 'offline' || syncStatus === 'error');
 
   const desktopTab = (active: boolean) =>
@@ -117,7 +117,7 @@ export const Navigation = memo(function Navigation({
 
             <button
               type="button"
-              onClick={() => onSelectTab('roadmap')}
+              onClick={() => onSelectTab('sos')}
               className="flex items-center gap-2 cursor-pointer min-h-[44px] shrink-0"
             >
               <BrandMark size={24} />
@@ -137,20 +137,29 @@ export const Navigation = memo(function Navigation({
                 style={{ width: marker.w, transform: `translateX(${marker.x}px)` }}
               />
             )}
-            {CORE_TABS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                data-tour={item.id}
-                onClick={() => onSelectTab(item.id)}
-                aria-current={activeTab === item.id ? 'page' : undefined}
-                className={desktopTab(activeTab === item.id)}
-              >
-                <img src={item.iconSrc} alt="" className="w-[22px] h-[22px] object-contain nav-icon-3d" />
-                {item.label}
-              </button>
-            ))}
-            <button type="button" data-tour="coach" onClick={onOpenAssistant} className={desktopTab(false)}>
+            {CORE_TABS.map((item) => {
+              const active = !assistantOpen && activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-tour={item.id}
+                  onClick={() => onSelectTab(item.id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={desktopTab(active)}
+                >
+                  <img src={item.iconSrc} alt="" className="w-[22px] h-[22px] object-contain nav-icon-3d" />
+                  {item.label}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              data-tour="coach"
+              onClick={onOpenAssistant}
+              aria-current={assistantOpen ? 'page' : undefined}
+              className={desktopTab(assistantOpen)}
+            >
               <img
                 src={outstandWelcome}
                 alt=""
@@ -237,37 +246,39 @@ export const Navigation = memo(function Navigation({
         )}
       </header>
 
-      <nav aria-label="Main" className="app-dock md:hidden fixed inset-x-0 bottom-0 z-30 mobile-dock-surface pb-safe">
-        <div className="relative mx-auto max-w-md grid grid-cols-3 pt-1.5">
-          <span
-            aria-hidden="true"
-            className="nav-pill left-0 top-0 w-1/3 flex justify-center"
-            style={{ transform: `translateX(${Math.max(0, tabIndex) * 100}%)`, opacity: tabIndex < 0 ? 0 : 1 }}
-          >
-            <span className="w-10 h-[3px] rounded-b-full bg-[var(--amber)] shadow-[0_2px_10px_var(--amber-glow)]" />
-          </span>
-          {CORE_TABS.map((item) => {
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                data-tour={item.id}
-                onClick={() => onSelectTab(item.id)}
-                aria-current={active ? 'page' : undefined}
-                className={mobileTab(active)}
-              >
-                <img
-                  src={item.iconSrc}
-                  alt=""
-                  className={`w-[26px] h-[26px] object-contain nav-icon-3d transition-opacity ${active ? 'opacity-100' : 'opacity-65'}`}
-                />
-                {item.label}
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+      {!assistantOpen && (
+        <nav aria-label="Main" className="app-dock md:hidden fixed inset-x-0 bottom-0 z-30 mobile-dock-surface pb-safe">
+          <div className="relative mx-auto max-w-md grid grid-cols-2 pt-1.5">
+            <span
+              aria-hidden="true"
+              className="nav-pill left-0 top-0 w-1/2 flex justify-center"
+              style={{ transform: `translateX(${Math.max(0, tabIndex) * 100}%)`, opacity: tabIndex < 0 ? 0 : 1 }}
+            >
+              <span className="w-10 h-[3px] rounded-b-full bg-[var(--amber)] shadow-[0_2px_10px_var(--amber-glow)]" />
+            </span>
+            {CORE_TABS.map((item) => {
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-tour={item.id}
+                  onClick={() => onSelectTab(item.id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={mobileTab(active)}
+                >
+                  <img
+                    src={item.iconSrc}
+                    alt=""
+                    className={`w-[26px] h-[26px] object-contain nav-icon-3d transition-opacity ${active ? 'opacity-100' : 'opacity-65'}`}
+                  />
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      )}
     </>
   );
 });

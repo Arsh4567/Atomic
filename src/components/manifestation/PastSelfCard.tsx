@@ -129,16 +129,24 @@ export function PastSelfCard({
   if (!dayOneVoice && !letter) {
     if (compact || !onOpenManifestation) return null;
     return (
-      <section className="calm-card rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-        <p className="text-[14.5px] font-semibold text-[var(--ink)] min-w-0">
-          Me on day one &amp; letter
-        </p>
+      <section
+        data-testid="set-day-one-voice-card"
+        className="calm-card rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="w-10 h-10 rounded-xl bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[var(--amber)] flex items-center justify-center shrink-0">
+            <Mic className="w-5 h-5" aria-hidden="true" />
+          </span>
+          <p className="text-[15px] font-semibold text-[var(--ink)] min-w-0">
+            Set your day one voice
+          </p>
+        </div>
         <button
           type="button"
           onClick={onOpenManifestation}
           className="calm-btn-primary min-h-[44px] px-4 rounded-xl text-[13.5px] font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
         >
-          Open Manifestation
+          Record voice
           <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </button>
       </section>
@@ -195,7 +203,7 @@ export function PastSelfCard({
 
   return (
     <section aria-label="Me on day one and letter from past" className="space-y-3">
-      {dayOneVoice && (
+      {dayOneVoice ? (
         <div
           data-testid="me-on-day-one-card"
           className="relative overflow-hidden rounded-2xl bg-[#0d1024] text-white p-5 border border-amber-200/25 shadow-lg"
@@ -254,6 +262,30 @@ export function PastSelfCard({
             </button>
           </div>
         </div>
+      ) : (
+        onOpenManifestation && (
+          <div
+            data-testid="set-day-one-voice-card"
+            className="calm-card rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-10 h-10 rounded-xl bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[var(--amber)] flex items-center justify-center shrink-0">
+                <Mic className="w-5 h-5" aria-hidden="true" />
+              </span>
+              <p className="text-[15px] font-semibold text-[var(--ink)] min-w-0">
+                Set your day one voice
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenManifestation}
+              className="calm-btn-primary min-h-[44px] px-4 rounded-xl text-[13.5px] font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              Record voice
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        )
       )}
 
       {letter && (

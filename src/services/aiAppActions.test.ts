@@ -60,7 +60,7 @@ test('buildCompactAppContext never leaks private quitPlans, slipAutopsyPatches, 
 
   const ctx = buildCompactAppContext({
     state,
-    activeTab: 'roadmap',
+    activeTab: 'sos',
     displayName: 'Alex',
     isLight: false,
     focusRunning: true,

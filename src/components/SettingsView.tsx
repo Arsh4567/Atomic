@@ -674,6 +674,21 @@ export function SettingsView({
         )}
       </Section>
 
+      <Section title="About">
+        <Row title="EloHabit" text="Version 2.0.0 · Quit habits, beat urges, protect focus" />
+        <Row title="Privacy" text="Your quit roads, slips, and voice notes stay off AI prompts" />
+        <Row title="Crisis support" text="Free, confidential local helplines worldwide">
+          <a
+            href="https://findahelpline.com"
+            target="_blank"
+            rel="noreferrer"
+            className={`${BUTTON} calm-btn-secondary inline-flex items-center justify-center`}
+          >
+            Find help
+          </a>
+        </Row>
+      </Section>
+
       <Modal
         open={pendingImport !== null}
         onClose={() => setPendingImport(null)}

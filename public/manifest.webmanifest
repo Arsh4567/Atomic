@@ -66,19 +66,6 @@
       ]
     },
     {
-      "name": "My roadmap",
-      "short_name": "Roadmap",
-      "description": "Open your 12-week comeback roadmap",
-      "url": "/roadmap",
-      "icons": [
-        {
-          "src": "/icons/shortcuts/roadmap.png?v=2",
-          "sizes": "192x192",
-          "type": "image/png"
-        }
-      ]
-    },
-    {
       "name": "Start Focus Timer",
       "short_name": "Focus",
       "description": "Jump straight into a deep study sprint",
@@ -86,19 +73,6 @@
       "icons": [
         {
           "src": "/icons/shortcuts/focus.png?v=2",
-          "sizes": "192x192",
-          "type": "image/png"
-        }
-      ]
-    },
-    {
-      "name": "Pause before an app",
-      "short_name": "Pause",
-      "description": "Take a short breathing pause before opening a distracting app",
-      "url": "/intercept",
-      "icons": [
-        {
-          "src": "/icons/shortcuts/today.png?v=2",
           "sizes": "192x192",
           "type": "image/png"
         }

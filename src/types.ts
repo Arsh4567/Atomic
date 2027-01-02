@@ -622,8 +622,8 @@ export interface AiRoadmapPreview {
   careNote?: { level: 'note' | 'doctor'; title: string; text: string };
 }
 
-export type AiNavTarget = 'roadmap' | 'sos' | 'focus' | 'voice' | 'profile' | 'settings';
-export type AiModalTarget = 'urge_wave' | 'urge_interceptor' | 'elo_ledger' | 'install_guide';
+export type AiNavTarget = 'sos' | 'focus' | 'voice' | 'profile' | 'settings';
+export type AiModalTarget = 'urge_wave' | 'elo_ledger' | 'install_guide';
 export type AiComebackAnchorId =
   | 'morning_primer'
   | 'deep_output'

@@ -43,7 +43,6 @@ const ANCHOR_LABELS: Record<AiComebackAnchorId, string> = {
 };
 
 const TAB_LABELS: Record<AiNavTarget, string> = {
-  roadmap: 'Roadmap',
   sos: 'Neuron',
   focus: 'Focus',
   voice: 'Manifestation',
@@ -53,7 +52,6 @@ const TAB_LABELS: Record<AiNavTarget, string> = {
 
 const MODAL_LABELS: Record<AiModalTarget, string> = {
   urge_wave: '3-min Urge Wave',
-  urge_interceptor: 'Urge Pause',
   elo_ledger: 'Elo Ledger',
   install_guide: 'Install Guide',
 };
@@ -421,7 +419,7 @@ export function applyAppActions(
         kind: 'roadmap',
         label: 'Tomorrow step saved',
         detail: cleanText.length > 72 ? `${cleanText.slice(0, 72)}…` : cleanText,
-        openTab: 'roadmap',
+        openTab: 'sos',
       });
       return;
     }
@@ -490,7 +488,7 @@ export function applyAppActions(
         kind: 'roadmap',
         label: `12-week plan ready: ${created.title}`,
         detail: created.woop.ifThenPlan,
-        openTab: 'roadmap',
+        openTab: 'sos',
       });
       return;
     }
@@ -509,7 +507,7 @@ export function applyAppActions(
           id: makeReceiptId('anc_noop', idx),
           kind: 'anchor',
           label: `${ANCHOR_LABELS[action.anchorId]} already ${isDone ? 'done' : 'open'}`,
-          openTab: 'roadmap',
+          openTab: 'sos',
         });
         return;
       }
@@ -525,7 +523,7 @@ export function applyAppActions(
         id: makeReceiptId('anc', idx),
         kind: 'anchor',
         label: `${targetDone ? 'Checked' : 'Unchecked'} ${ANCHOR_LABELS[action.anchorId]}`,
-        openTab: 'roadmap',
+        openTab: 'sos',
       });
       return;
     }
@@ -574,7 +572,7 @@ export function applyAppActions(
         id: makeReceiptId('mode', idx),
         kind: 'roadmap',
         label: changes.join(' · '),
-        openTab: 'roadmap',
+        openTab: 'sos',
       });
       return;
     }
@@ -611,7 +609,7 @@ export function applyAppActions(
         id: makeReceiptId('ms', idx),
         kind: 'roadmap',
         label: `Added milestone: ${label}`,
-        openTab: 'roadmap',
+        openTab: 'sos',
       });
       return;
     }

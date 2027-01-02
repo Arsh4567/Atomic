@@ -22,11 +22,11 @@ export function OutstandCloudReveal({ onRevealed, onFinished, onBurst }: Outstan
 
   useEffect(() => {
     if (reduced) {
-      const t1 = window.setTimeout(onRevealed, 450);
+      const t1 = window.setTimeout(onRevealed, 400);
       const t2 = window.setTimeout(() => {
         setPhase('done');
         onFinished();
-      }, 950);
+      }, 850);
       return () => {
         window.clearTimeout(t1);
         window.clearTimeout(t2);
@@ -35,24 +35,30 @@ export function OutstandCloudReveal({ onRevealed, onFinished, onBurst }: Outstan
 
     outstandAudio.playCloudWhoosh();
 
-    const tReveal = window.setTimeout(() => {
-      setPhase('reveal');
-      outstandAudio.playRevealChime();
-      onBurst?.(window.innerWidth / 2, window.innerHeight / 2 - 20);
-      onRevealed();
-    }, 620);
+    let tReveal = 0;
+    let tPart = 0;
+    let tDone = 0;
+    const raf = window.requestAnimationFrame(() => {
+      tReveal = window.setTimeout(() => {
+        setPhase('reveal');
+        outstandAudio.playRevealChime();
+        onBurst?.(window.innerWidth / 2, window.innerHeight / 2 - 20);
+        onRevealed();
+      }, 520);
 
-    const tPart = window.setTimeout(() => {
-      setPhase('part');
-      outstandAudio.playFlightSwoosh();
-    }, 1720);
+      tPart = window.setTimeout(() => {
+        setPhase('part');
+        outstandAudio.playFlightSwoosh();
+      }, 1480);
 
-    const tDone = window.setTimeout(() => {
-      setPhase('done');
-      onFinished();
-    }, 2480);
+      tDone = window.setTimeout(() => {
+        setPhase('done');
+        onFinished();
+      }, 2120);
+    });
 
     return () => {
+      window.cancelAnimationFrame(raf);
       window.clearTimeout(tReveal);
       window.clearTimeout(tPart);
       window.clearTimeout(tDone);
@@ -69,7 +75,7 @@ export function OutstandCloudReveal({ onRevealed, onFinished, onBurst }: Outstan
       window.setTimeout(() => {
         setPhase('done');
         onFinished();
-      }, 520);
+      }, 420);
     }
   };
 
@@ -84,20 +90,16 @@ export function OutstandCloudReveal({ onRevealed, onFinished, onBurst }: Outstan
       {/* Warm golden sky wash behind clouds during cover/reveal */}
       <div className="outstand-cloud-sky" aria-hidden="true" />
 
-      {/* Rotating golden god-rays emerging behind Outstand */}
+      {/* Lightweight golden rays emerging behind Outstand */}
       <div className="outstand-sunbeams" aria-hidden="true" />
 
-      {/* Multi-layered volumetric cloud banks sweeping inward & parting outward */}
+      {/* Four GPU-composited feathered cloud banks (no runtime blur filters) */}
       <div className="outstand-cloud-bank outstand-cloud-tl" aria-hidden="true" />
       <div className="outstand-cloud-bank outstand-cloud-tr" aria-hidden="true" />
       <div className="outstand-cloud-bank outstand-cloud-bl" aria-hidden="true" />
       <div className="outstand-cloud-bank outstand-cloud-br" aria-hidden="true" />
-      <div className="outstand-cloud-bank outstand-cloud-left" aria-hidden="true" />
-      <div className="outstand-cloud-bank outstand-cloud-right" aria-hidden="true" />
-      <div className="outstand-cloud-bank outstand-cloud-center-l" aria-hidden="true" />
-      <div className="outstand-cloud-bank outstand-cloud-center-r" aria-hidden="true" />
 
-      {/* Hero sculpted SVG billowing cloud puffs along inner parting seam */}
+      {/* Sculpted SVG billowing cloud puffs along inner parting seam */}
       <svg
         className="outstand-cloud-curtain-svg outstand-curtain-left"
         viewBox="0 0 600 800"
@@ -107,9 +109,9 @@ export function OutstandCloudReveal({ onRevealed, onFinished, onBurst }: Outstan
         <defs>
           <radialGradient id="oc-puff-l" cx="65%" cy="45%" r="65%">
             <stop offset="0%" stopColor="#fffaf0" />
-            <stop offset="48%" stopColor="#fde6b8" />
-            <stop offset="82%" stopColor="#f5b35d" />
-            <stop offset="100%" stopColor="#c45c17" stopOpacity="0.92" />
+            <stop offset="52%" stopColor="#fde6b8" />
+            <stop offset="86%" stopColor="#f5b35d" />
+            <stop offset="100%" stopColor="#c45c17" stopOpacity="0.88" />
           </radialGradient>
         </defs>
         <path
@@ -130,9 +132,9 @@ export function OutstandCloudReveal({ onRevealed, onFinished, onBurst }: Outstan
         <defs>
           <radialGradient id="oc-puff-r" cx="35%" cy="45%" r="65%">
             <stop offset="0%" stopColor="#fffaf0" />
-            <stop offset="48%" stopColor="#fde6b8" />
-            <stop offset="82%" stopColor="#f5b35d" />
-            <stop offset="100%" stopColor="#c45c17" stopOpacity="0.92" />
+            <stop offset="52%" stopColor="#fde6b8" />
+            <stop offset="86%" stopColor="#f5b35d" />
+            <stop offset="100%" stopColor="#c45c17" stopOpacity="0.88" />
           </radialGradient>
         </defs>
         <path
@@ -151,6 +153,7 @@ export function OutstandCloudReveal({ onRevealed, onFinished, onBurst }: Outstan
           src={OUTSTAND_SPRITES.celebrating}
           alt="Outstand"
           draggable={false}
+          decoding="async"
           className="outstand-hero-sprite"
         />
         <div className="outstand-hero-title">
