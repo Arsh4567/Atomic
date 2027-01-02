@@ -5,6 +5,23 @@ const FOCUSABLE =
 
 /** Open dialogs, newest last. Only the top one reacts to Escape and Tab. */
 const openDialogs: symbol[] = [];
+/** Active scroll-lock owners (dialogs + sidebar). Body unlocks once the last owner releases. */
+const scrollLockOwners = new Set<symbol>();
+
+/** Lock document body scrolling safely across overlapping dialogs and drawers. */
+export function lockBodyScroll(): () => void {
+  const token = Symbol('scroll-lock');
+  scrollLockOwners.add(token);
+  if (typeof document !== 'undefined') {
+    document.body.style.overflow = 'hidden';
+  }
+  return () => {
+    if (!scrollLockOwners.delete(token)) return;
+    if (scrollLockOwners.size === 0 && typeof document !== 'undefined') {
+      document.body.style.overflow = '';
+    }
+  };
+}
 
 /**
  * Shared dialog behaviour: Escape to close, focus kept inside, page scroll locked,
@@ -24,8 +41,7 @@ export function useDialog(
     const id = Symbol('dialog');
     openDialogs.push(id);
     const opener = document.activeElement as HTMLElement | null;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const releaseScrollLock = lockBodyScroll();
 
     const focusTimer = window.setTimeout(() => {
       const panel = panelRef.current;
@@ -63,9 +79,10 @@ export function useDialog(
 
     document.addEventListener('keydown', onKeyDown);
     return () => {
-      openDialogs.splice(openDialogs.indexOf(id), 1);
+      const idx = openDialogs.indexOf(id);
+      if (idx !== -1) openDialogs.splice(idx, 1);
       window.clearTimeout(focusTimer);
-      document.body.style.overflow = prevOverflow;
+      releaseScrollLock();
       document.removeEventListener('keydown', onKeyDown);
       opener?.focus?.();
     };

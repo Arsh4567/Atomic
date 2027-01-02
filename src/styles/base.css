@@ -26,8 +26,6 @@ body {
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     letter-spacing: -0.011em;
-    overflow-x: clip;
-    overscroll-behavior-y: none;
     scrollbar-width: thin;
     scrollbar-color: var(--border-strong) transparent;
     transition: background-color 220ms ease, color 220ms ease;
@@ -35,6 +33,7 @@ body {
 
   body {
     line-height: 1.52;
+    overflow-x: clip;
   }
 
   h1,

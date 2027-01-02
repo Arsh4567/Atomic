@@ -9,6 +9,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import outstandWelcome from '../assets/mascot/outstand-welcome.webp';
+import { lockBodyScroll } from '../hooks/useDialog';
 import { usePwaInstall } from '../hooks/usePwaInstall';
 import type { AuthRole } from '../services/permissions';
 import type { AppTab } from './Navigation';
@@ -84,22 +85,21 @@ export const AppSidebar = memo(function AppSidebar({
 
   // Escape to close & lock page scroll while open
   useEffect(() => {
-    if (!rendered) return;
-    const prevOverflow = document.body.style.overflow;
-    if (open) document.body.style.overflow = 'hidden';
+    if (!open) return;
+    const releaseScrollLock = lockBodyScroll();
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && open) {
+      if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      releaseScrollLock();
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [rendered, open, onClose]);
+  }, [open, onClose]);
 
   if (!rendered || typeof document === 'undefined') return null;
 
