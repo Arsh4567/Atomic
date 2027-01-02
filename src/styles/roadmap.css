@@ -295,12 +295,6 @@ html[data-theme='monk'],
   color: #ffffff;
   view-transition-name: quit-sky;
 }
-.quit-sky-hero {
-  height: clamp(500px, 74svh, 640px);
-}
-.quit-sky-compact {
-  height: 292px;
-}
 .quit-sky-shade {
   position: absolute;
   inset: 0;
@@ -319,66 +313,9 @@ html[data-theme='monk'],
     linear-gradient(to bottom, rgba(255, 255, 255, 0.34) 0%, transparent 52%),
     linear-gradient(to top, rgba(245, 250, 252, 0.86) 0%, rgba(245, 250, 252, 0.5) 16%, transparent 34%);
 }
-
-.urge-btn {
-  background: linear-gradient(150deg, #4a3d94 0%, #2c3277 60%, #212a68 100%);
-  color: #ffffff;
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), filter 180ms ease;
-}
-.urge-btn:hover {
-  filter: brightness(1.14);
-}
-.urge-btn:hover svg {
-  animation: waveNudge 900ms ease-in-out infinite;
-}
-.urge-btn:active {
-  transform: scale(0.97);
-}
 @keyframes waveNudge {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-3px); }
-}
-
-/* ---- The road through the night ---- */
-
-.night-strip {
-  position: absolute;
-  inset-block: 0;
-  left: 0;
-  border-radius: 28px;
-}
-.night-strip::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto;
-  height: 40%;
-  border-radius: inherit;
-  background-image:
-    radial-gradient(1px 1px at 14px 30px, #fff, transparent),
-    radial-gradient(1.4px 1.4px at 66px 74px, #fff, transparent),
-    radial-gradient(1px 1px at 26px 132px, #fff, transparent),
-    radial-gradient(1.2px 1.2px at 74px 168px, #ffe8c0, transparent),
-    radial-gradient(1px 1px at 8px 206px, #fff, transparent);
-  background-size: 84px 230px;
-  -webkit-mask-image: linear-gradient(#000, transparent);
-  mask-image: linear-gradient(#000, transparent);
-  opacity: 0.8;
-}
-.road-base {
-  fill: none;
-  stroke: rgba(255, 255, 255, 0.42);
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-dasharray: 1 9;
-}
-.road-lit {
-  fill: none;
-  stroke: #ffe3a8;
-  stroke-width: 4;
-  stroke-linecap: round;
-  stroke-dasharray: 1;
-  animation: roadDraw 420ms linear backwards;
-  animation-delay: calc(200ms + var(--i) * 110ms);
 }
 @keyframes roadDraw {
   from {
@@ -387,66 +324,6 @@ html[data-theme='monk'],
   to {
     stroke-dashoffset: 0;
   }
-}
-.road-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  width: 100%;
-  min-height: 68px;
-  padding: 10px 8px 10px 104px;
-  border-radius: 20px;
-  text-align: left;
-  transition: background-color 160ms ease;
-}
-button.road-row:hover {
-  background: linear-gradient(to right, transparent 84px, var(--elevated) 84px);
-}
-.road-node {
-  position: absolute;
-  top: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  margin: -17px 0 0 -17px;
-  border-radius: 999px;
-  transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 300ms ease;
-}
-.road-row:hover .road-node {
-  transform: scale(1.12);
-}
-.road-node.is-done {
-  background: #ffe3a8;
-  color: #3b2508;
-  box-shadow: 0 0 0 5px rgba(255, 214, 138, 0.22), 0 0 22px 4px rgba(255, 190, 100, 0.5);
-}
-.road-node.is-open {
-  background: #1a1c46;
-  border: 3px solid #ffffff;
-}
-.road-node.is-locked {
-  width: 26px;
-  height: 26px;
-  margin: -13px 0 0 -13px;
-  background: rgba(18, 20, 56, 0.72);
-  color: #ffffff;
-}
-.road-node.is-current::after {
-  content: '';
-  position: absolute;
-  inset: -9px;
-  border-radius: inherit;
-  border: 2px solid #ffffff;
-  animation: nodeCall 2.2s ease-out infinite;
-}
-.road-node.is-current::before {
-  content: '';
-  width: 12px;
-  height: 12px;
-  border-radius: 99px;
-  background: #ffe3a8;
 }
 @keyframes nodeCall {
   0% { opacity: 0.9; transform: scale(0.8); }
@@ -913,7 +790,6 @@ button.road-row:hover {
   transition: transform 420ms cubic-bezier(0.22, 1.2, 0.36, 1), width 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
 }
 
-
 /* ---- Interactive Living Roadmap Stage & Milestone Lanterns ---- */
 
 .quit-sky-stage {
@@ -952,7 +828,8 @@ button.road-row:hover {
 
 /* Zero-jitter docked lantern preview slot:
    - Mobile (<640px): compact bar floating directly above the Mission Deck
-   - Desktop (>=640px): docked top-right below Share/Edit buttons, leaving center road unobstructed */
+   - Desktop (>=640px): docked top-right below Share/Edit buttons,
+leaving center road unobstructed */
 .roadmap-preview-slot {
   position: absolute;
   left: 0;
@@ -1163,7 +1040,8 @@ button.roadmap-directive-btn:hover {
   opacity: 0.85;
 }
 
-/* State 2: Preview-only (scrubbed ahead past real clean days - dashed amber halo, distinct from done) */
+/* State 2: Preview-only (scrubbed ahead past real clean days - dashed amber halo,
+distinct from done) */
 .lantern-btn.is-preview .lantern-cap {
   background: rgba(255, 214, 138, 0.65);
 }
@@ -1267,55 +1145,51 @@ button.roadmap-directive-btn:hover {
 
 @media (prefers-reduced-motion: reduce) {
   .sky-canvas,
-  .lamp-core,
-  .lamp-halo,
-  .setup-bar,
-  .nav-pill,
-  .wave-water,
-  .slip-days > span,
-  .curve-line,
-  .curve-area,
-  .curve-text,
-  .sky-btn,
-  .sky-chip,
-  .road-node,
-  .lamp-road-spline,
-  .lantern-body,
-  .lantern-orb,
-  .lantern-cap,
-  .lantern-reflect,
-  .lantern-tag {
+.lamp-core,
+.lamp-halo,
+.setup-bar,
+.nav-pill,
+.wave-water,
+.slip-days > span,
+.curve-line,
+.curve-area,
+.curve-text,
+.sky-btn,
+.sky-chip,
+.lamp-road-spline,
+.lantern-body,
+.lantern-orb,
+.lantern-cap,
+.lantern-reflect,
+.lantern-tag {
     transition-duration: 0.01ms !important;
     transition-delay: 0s !important;
   }
   .lamp *,
-  .rise-in,
-  .setup-page,
-  .wave-overlay,
-  .moment-overlay,
-  .wave-cue,
-  .landing-word-in,
-  .landing-cue,
-  .stage-in,
-  .road-lit,
-  .road-node::after,
-  .excuse[open] > p,
-  .urge-btn:hover svg,
-  .lamp-road-spline.is-igniting,
-  .lamp-ignite-ring,
-  .lamp-beacon,
-  .lantern-beam,
-  .lantern-btn.is-current .lantern-orb {
+.rise-in,
+.setup-page,
+.wave-overlay,
+.moment-overlay,
+.wave-cue,
+.landing-word-in,
+.landing-cue,
+.stage-in,
+.excuse[open] > p,
+.lamp-road-spline.is-igniting,
+.lamp-ignite-ring,
+.lamp-beacon,
+.lantern-beam,
+.lantern-btn.is-current .lantern-orb {
     animation: none !important;
   }
   .breath-orb::before,
-  .breath-orb::after {
+.breath-orb::after {
     transition: none;
     transform: scale(0.95);
   }
   ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
+::view-transition-old(*),
+::view-transition-new(*) {
     animation: none !important;
   }
 }

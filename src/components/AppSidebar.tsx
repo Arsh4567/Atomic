@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import {
   BookOpen,
+  Download,
   PanelLeftClose,
   Settings,
   Timer,
@@ -9,6 +10,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import outstandWelcome from '../assets/mascot/outstand-welcome.webp';
+import { usePwaInstall } from '../hooks/usePwaInstall';
 import type { AuthRole } from '../services/permissions';
 import type { AppTab } from './Navigation';
 import { BrandMark } from './habitVisuals';
@@ -27,6 +29,7 @@ interface AppSidebarProps {
   onOpenAssistant: () => void;
   onOpenEloLedger: () => void;
   onSignIn: () => void;
+  onOpenInstallGuide?: () => void;
 }
 
 interface SidebarRowItem {
@@ -52,7 +55,9 @@ export const AppSidebar = memo(function AppSidebar({
   onOpenAssistant,
   onOpenEloLedger,
   onSignIn,
+  onOpenInstallGuide,
 }: AppSidebarProps) {
+  const pwa = usePwaInstall();
   const [rendered, setRendered] = useState(open);
   const [entered, setEntered] = useState(false);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -122,6 +127,19 @@ export const AppSidebar = memo(function AppSidebar({
         { key: 'profile', label: 'Profile', tab: 'profile', icon: User, onClick: navigate(() => onSelectTab('profile')) },
         { key: 'settings', label: 'Settings', tab: 'settings', icon: Settings, onClick: navigate(() => onSelectTab('settings')) },
         { key: 'voice', label: 'Manifestation', tab: 'voice', icon: BookOpen, onClick: navigate(() => onSelectTab('voice')) },
+        ...(!pwa.isInstalled && (pwa.canPromptInstall || onOpenInstallGuide)
+          ? [
+              {
+                key: 'install-app',
+                label: 'Install app',
+                icon: Download,
+                onClick: navigate(() => {
+                  if (pwa.canPromptInstall) void pwa.promptInstall();
+                  else onOpenInstallGuide?.();
+                }),
+              },
+            ]
+          : []),
       ],
     },
   ];

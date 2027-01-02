@@ -34,73 +34,13 @@ const PROTOCOLS: Array<{
   label: string;
   duration: string;
   icon: typeof Wind;
-  mechanism: string;
-  source: string;
 }> = [
-  {
-    id: 'sigh',
-    label: 'Physiological sigh',
-    duration: '30–60s',
-    icon: Wind,
-    mechanism:
-      'Two quick inhales through your nose, then one long slow exhale. It slows your heart rate and takes the edge off stress fast.',
-    source: 'Fast calm breath',
-  },
-  {
-    id: 'vision',
-    label: 'Panoramic vision',
-    duration: '30s',
-    icon: Eye,
-    mechanism:
-      'Stress narrows your eyes onto one thing. Softening your gaze, tracking left-to-right, and pairing it with slow breaths helps your body settle.',
-    source: 'Wide-view reset',
-  },
-  {
-    id: 'ground',
-    label: '3-3-3 Grounding',
-    duration: '45s',
-    icon: Hand,
-    mechanism:
-      'Naming real sights, sounds, and physical sensations around you snaps you out of autopilot and puts your clear thinking back in charge.',
-    source: 'Out of autopilot',
-  },
-  {
-    id: 'if_then',
-    label: 'If–Then circuit',
-    duration: '1 min',
-    icon: Brain,
-    mechanism:
-      'Deciding your exact move before a craving hits means you do not have to rely on tired willpower in the moment.',
-    source: 'Backup plan',
-  },
-  {
-    id: 'tape',
-    label: 'Play the tape',
-    duration: '30s',
-    icon: Scale,
-    mechanism:
-      'Cravings only show you the first 5 minutes and hide the crash. Looking ahead 2 hours breaks the illusion.',
-    source: 'Reality check',
-  },
+  { id: 'sigh', label: 'Double breath', duration: '30–60s', icon: Wind },
+  { id: 'vision', label: 'Wide view', duration: '30s', icon: Eye },
+  { id: 'ground', label: '3-3-3 Grounding', duration: '45s', icon: Hand },
+  { id: 'if_then', label: 'Backup plan', duration: '1 min', icon: Brain },
+  { id: 'tape', label: 'Play the tape', duration: '30s', icon: Scale },
 ];
-
-const THREE_RULES = [
-  {
-    num: '01',
-    title: 'Remove the cue',
-    desc: 'Keep your phone or triggers out of sight. When you do not see the cue, your brain stops nudging you to reach for it.',
-  },
-  {
-    num: '02',
-    title: 'Add 20 seconds of friction',
-    desc: 'Adding a few extra seconds breaks autopilot and gives your clear thinking time to catch up.',
-  },
-  {
-    num: '03',
-    title: 'Swap, do not leave a void',
-    desc: 'Stand up, drink cold water, or drop into a 15m Focus block so the craving energy has an immediate exit.',
-  },
-] as const;
 
 const ROOM_AUDIT_KEY = 'elohabit.roomAudit.v1';
 
@@ -116,30 +56,26 @@ export const NeuroscienceLab = memo(function NeuroscienceLab({
   const [hapticsOn, setHapticsOn] = useState(() => isHapticsEnabled());
   const [completedId, setCompletedId] = useState<ProtocolId | null>(null);
 
-  // Implementation Intention ("If–Then") state tied to active quit plan
   const [cueText, setCueText] = useState(() => quit.plan?.rule ?? 'I feel bored or restless late at night');
   const [swapText, setSwapText] = useState(() => quit.plan?.swap ?? 'Drink water and start a 15m Focus block');
   const [savedIfThen, setSavedIfThen] = useState(false);
 
-  // Quick Loop Breaker log
   const [selectedLoop, setSelectedLoop] = useState<string>(initialTrigger || REWIRE_LOOPS[0]);
   const [loggedWin, setLoggedWin] = useState(false);
 
-  // Craving vs. Reality Check (live from slip check-ins, or interactive preview when 0 logged)
   const gapStats = useMemo(() => computeSensitizationGap(slipAutopsyPatches), [slipAutopsyPatches]);
   const [previewWanting, setPreviewWanting] = useState(8);
   const [previewLiking, setPreviewLiking] = useState(3);
 
-  // 60-Second Room Check (4 physical-proximity friction items, persisted locally)
   const roomAuditItems = useMemo(() => {
     const swapLabel = quit.plan?.swap
-      ? `Backup ready in plain sight: "${quit.plan.swap}"`
-      : 'Easy backup visible (water bottle, book, or walking shoes)';
+      ? `Backup ready: "${quit.plan.swap}"`
+      : 'Backup ready (water, book, shoes)';
     return [
-      { id: 'phone_out', label: 'Phone parked outside reach or charging in another room' },
-      { id: 'apps_logged_out', label: 'Distracting apps logged out or tucked off the home screen' },
+      { id: 'phone_out', label: 'Phone out of reach' },
+      { id: 'apps_logged_out', label: 'Apps logged out or hidden' },
       { id: 'swap_visible', label: swapLabel },
-      { id: 'water_shoes', label: 'Full glass of water or shoes ready so you can move fast' },
+      { id: 'water_shoes', label: 'Water or shoes ready' },
     ];
   }, [quit.plan?.swap]);
 
@@ -163,7 +99,6 @@ export const NeuroscienceLab = memo(function NeuroscienceLab({
   }, [roomChecks]);
 
   const roomCheckedCount = roomAuditItems.filter((item) => roomChecks[item.id]).length;
-
   const activeMeta = PROTOCOLS.find((p) => p.id === active) ?? PROTOCOLS[0];
 
   const handleToggleHaptics = useCallback(() => {
@@ -202,7 +137,7 @@ export const NeuroscienceLab = memo(function NeuroscienceLab({
       eventOutcome: 'surfed',
       positiveCargoAction: protocolLabel
         ? `Used ${protocolLabel} in Neuron`
-        : 'Rewired the loop in Neuron',
+        : 'Beat urge in Neuron',
     };
     onLogUrge(entry);
     setLoggedWin(true);
@@ -210,27 +145,15 @@ export const NeuroscienceLab = memo(function NeuroscienceLab({
 
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[var(--urge)]">
-            Quick calm tools
-          </p>
-          <h2 className="text-[24px] sm:text-[30px] font-bold tracking-[-0.032em] text-[var(--ink)] leading-[1.1] mt-0.5">
-            Break any <span className="type-accent-indigo">habit loop</span> in{' '}
-            <span className="type-accent-amber">real time</span>
-          </h2>
-        </div>
-        <span className="num px-3 py-1 rounded-full bg-[var(--urge-soft)] border border-[var(--urge-border)] text-[12px] font-semibold text-[var(--urge)]">
-          5 protocols
-        </span>
-      </div>
+      <h2 className="text-[22px] sm:text-[26px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
+        Calm tools
+      </h2>
 
       {/* Protocol Picker + Interactive Stage */}
-      <section className="calm-card rounded-3xl p-4 sm:p-6 space-y-5">
+      <section className="calm-card rounded-3xl p-4 sm:p-6 space-y-4">
         <div
           role="tablist"
-          aria-label="Neuroscience protocols"
+          aria-label="Calm tools"
           className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1"
         >
           {PROTOCOLS.map((proto) => {
@@ -260,17 +183,6 @@ export const NeuroscienceLab = memo(function NeuroscienceLab({
               </button>
             );
           })}
-        </div>
-
-        {/* Science mechanism callout */}
-        <div className="rounded-2xl bg-[var(--inset-well)] border border-[var(--border-subtle)] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <p className="text-[13.5px] text-[var(--ink-secondary)] leading-relaxed">
-            <span className="font-semibold text-[var(--ink)] mr-1.5">Why it works:</span>
-            {activeMeta.mechanism}
-          </p>
-          <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--amber)] shrink-0">
-            {activeMeta.source}
-          </span>
         </div>
 
         {/* Active interactive protocol */}
@@ -305,106 +217,69 @@ export const NeuroscienceLab = memo(function NeuroscienceLab({
               <div className="grid sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1.5">
                   <label htmlFor="neuron-if" className="block text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-                    If this cue hits…
+                    If
                   </label>
                   <input
                     id="neuron-if"
                     type="text"
                     value={cueText}
                     onChange={(e) => setCueText(e.target.value)}
-                    placeholder="e.g. I am alone in bed after 11 pm"
+                    placeholder="e.g. Alone in bed after 11 pm"
                     className="calm-input w-full min-h-[46px] rounded-xl px-3.5 text-[14px]"
                   />
                 </div>
                 <div className="space-y-1.5">
                   <label htmlFor="neuron-then" className="block text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-                    Then I immediately…
+                    Then
                   </label>
                   <input
                     id="neuron-then"
                     type="text"
                     value={swapText}
                     onChange={(e) => setSwapText(e.target.value)}
-                    placeholder="e.g. Charge phone in the kitchen and stretch"
+                    placeholder="e.g. Charge phone in the kitchen"
                     className="calm-input w-full min-h-[46px] rounded-xl px-3.5 text-[14px]"
                   />
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-[var(--amber-border)] bg-[var(--amber-soft)] px-4 py-3 text-[14px] text-[var(--ink)] leading-relaxed">
-                <span className="font-semibold text-[var(--amber)]">Prefrontal script: </span>
-                &ldquo;If <span className="font-semibold">{cueText.trim() || 'the urge hits'}</span>, then I will{' '}
-                <span className="font-semibold">{swapText.trim() || 'take one breath and step away'}</span>.&rdquo;
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2.5">
-                <button
-                  type="submit"
-                  className="calm-btn-primary min-h-[44px] px-5 rounded-xl text-[13.5px] font-semibold inline-flex items-center gap-2 cursor-pointer"
-                >
-                  <Check className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />
-                  {savedIfThen
-                    ? quit.plan
-                      ? 'Saved to your quit plan'
-                      : 'Circuit rehearsed'
-                    : quit.plan
-                      ? 'Save to quit plan'
-                      : 'Lock in script'}
-                </button>
-                {!quit.plan && (
-                  <p className="text-[12.5px] text-[var(--ink-muted)]">
-                    Start a quit plan above to sync this across devices.
-                  </p>
-                )}
-              </div>
+              <button
+                type="submit"
+                className="calm-btn-primary min-h-[44px] px-5 rounded-xl text-[13.5px] font-semibold inline-flex items-center gap-2 cursor-pointer"
+              >
+                <Check className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />
+                {savedIfThen
+                  ? quit.plan
+                    ? 'Saved'
+                    : 'Practiced'
+                  : quit.plan
+                    ? 'Save plan'
+                    : 'Lock in plan'}
+              </button>
             </form>
           )}
 
           {active === 'tape' && (
-            <div className="space-y-4">
-              <div className="grid sm:grid-cols-2 gap-3.5">
-                <div className="rounded-2xl p-4 bg-[var(--terracotta-soft)] border border-[var(--terracotta-border)] space-y-2">
-                  <p className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[var(--terracotta)]">
-                    Giving in · 5 min vs 2 hours
-                  </p>
-                  <ul className="space-y-1.5 text-[13.5px] text-[var(--ink)]">
-                    <li>• <strong>Minute 0–5:</strong> Fast dopamine spike, zero real satisfaction.</li>
-                    <li>• <strong>Minute 10–30:</strong> Baseline drops lower than before you started.</li>
-                    <li>• <strong>Next 2 hours:</strong> Brain fog, cortisol guilt, craving loops stronger next time.</li>
-                  </ul>
-                </div>
-                <div className="rounded-2xl p-4 bg-[var(--sage-soft)] border border-[var(--sage-border)] space-y-2">
-                  <p className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[var(--sage-strong)]">
-                    Riding it out · 3 min vs tomorrow
-                  </p>
-                  <ul className="space-y-1.5 text-[13.5px] text-[var(--ink)]">
-                    <li>• <strong>Minute 0–3:</strong> Uncomfortable wave peaks, then loses chemical force.</li>
-                    <li>• <strong>Minute 10:</strong> Prefrontal cortex takes back control; clarity returns.</li>
-                    <li>• <strong>Tomorrow morning:</strong> Stronger baseline, real pride, weaker habit pathway.</li>
-                  </ul>
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCompletedId('tape');
-                    handleLogWin('Play the tape forward');
-                  }}
-                  className="calm-btn-primary min-h-[44px] px-5 rounded-xl text-[13.5px] font-semibold inline-flex items-center gap-2 cursor-pointer"
-                >
-                  <Check className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />
-                  I chose tomorrow
-                </button>
-                <button
-                  type="button"
-                  onClick={onGoToFocus}
-                  className="calm-btn-secondary min-h-[44px] px-4 rounded-xl text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  Channel into Focus
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </button>
-              </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setCompletedId('tape');
+                  handleLogWin('Play the tape');
+                }}
+                className="calm-btn-primary min-h-[44px] px-5 rounded-xl text-[13.5px] font-semibold inline-flex items-center gap-2 cursor-pointer"
+              >
+                <Check className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />
+                I chose tomorrow
+              </button>
+              <button
+                type="button"
+                onClick={onGoToFocus}
+                className="calm-btn-secondary min-h-[44px] px-4 rounded-xl text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                Go to Focus
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </button>
             </div>
           )}
         </div>
@@ -414,14 +289,14 @@ export const NeuroscienceLab = memo(function NeuroscienceLab({
           <div className="rounded-2xl border border-[var(--sage-border)] bg-[var(--sage-soft)] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-[13.5px] font-medium text-[var(--ink)] inline-flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-[var(--sage-strong)] shrink-0" aria-hidden="true" />
-              Reset complete. Your nervous system is down-regulated.
+              Done.
             </p>
             <button
               type="button"
               onClick={() => handleLogWin(activeMeta.label)}
               className="calm-btn-primary min-h-[42px] px-4 rounded-xl text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
             >
-              Log urge beaten
+              Log win
             </button>
           </div>
         )}
@@ -430,17 +305,10 @@ export const NeuroscienceLab = memo(function NeuroscienceLab({
       {/* Instant Loop Breaker Log */}
       {loggedWin ? (
         <section className="calm-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 border-[var(--sage-border)]">
-          <div className="flex items-start gap-2.5">
-            <Sparkles className="w-5 h-5 text-[var(--sage-strong)] shrink-0 mt-0.5" aria-hidden="true" />
-            <div>
-              <p className="text-[14.5px] font-semibold text-[var(--ink)]">
-                Neural loop weakened. Win recorded.
-              </p>
-              <p className="text-[12.5px] text-[var(--ink-secondary)] mt-0.5">
-                Every urge you surf without acting physically prunes the old craving pathway.
-              </p>
-            </div>
-          </div>
+          <p className="text-[14.5px] font-semibold text-[var(--ink)] inline-flex items-center gap-2">
+            <Sparkles className="w-5 h-5 text-[var(--sage-strong)] shrink-0" aria-hidden="true" />
+            Win logged.
+          </p>
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
@@ -461,12 +329,7 @@ export const NeuroscienceLab = memo(function NeuroscienceLab({
         </section>
       ) : (
         <section className="calm-card rounded-2xl p-4 sm:p-5 space-y-3.5">
-          <div className="flex items-baseline justify-between gap-2">
-            <h3 className="text-[14px] font-semibold text-[var(--ink)]">
-              Beat a craving just now? Log the loop
-            </h3>
-            <span className="text-[11.5px] text-[var(--ink-muted)]">Builds your baseline</span>
-          </div>
+          <h3 className="text-[14px] font-semibold text-[var(--ink)]">Log an urge beaten</h3>
           <div className="flex flex-wrap gap-2">
             {REWIRE_LOOPS.map((loop) => {
               const isSelected = selectedLoop === loop;
@@ -492,105 +355,83 @@ export const NeuroscienceLab = memo(function NeuroscienceLab({
             className="w-full min-h-[46px] px-4 rounded-xl calm-btn-primary text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-ui cursor-pointer"
           >
             <Check className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />
-            I Rewired The Loop
+            Beat it
           </button>
         </section>
       )}
 
-      {/* Craving vs. Reality Check + 60-Second Room Check */}
+      {/* Craving vs. Reality Check + Room Check */}
       <div className="grid lg:grid-cols-2 gap-4">
         <section className="calm-card rounded-2xl p-4 sm:p-5 space-y-3.5">
-          <div className="flex items-baseline justify-between gap-2">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--amber)]">
-                Craving vs. Reality Check
-              </p>
-              <h3 className="text-[15.5px] font-semibold text-[var(--ink)] mt-0.5">
-                How loud it feels vs. how good it actually is
-              </h3>
-            </div>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-[15px] font-semibold text-[var(--ink)]">Craving vs. after</h3>
             <span className="num text-[12px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[var(--amber)] shrink-0">
               {gapStats.count > 0 ? `${gapStats.count} logged` : 'Preview'}
             </span>
           </div>
 
           {gapStats.count > 0 ? (
-            <div className="space-y-3">
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-xl bg-[var(--inset-well)] border border-[var(--border-subtle)] p-2.5">
-                  <p className="text-[11px] text-[var(--ink-muted)]">Craved before</p>
-                  <p className="num text-[20px] font-bold text-[var(--terracotta)]">{gapStats.avgWanting}/10</p>
-                </div>
-                <div className="rounded-xl bg-[var(--inset-well)] border border-[var(--border-subtle)] p-2.5">
-                  <p className="text-[11px] text-[var(--ink-muted)]">Felt after</p>
-                  <p className="num text-[20px] font-bold text-[var(--ink)]">{gapStats.avgLiking}/10</p>
-                </div>
-                <div className="rounded-xl bg-[var(--amber-soft)] border border-[var(--amber-border)] p-2.5">
-                  <p className="text-[11px] text-[var(--ink-secondary)]">Promise gap</p>
-                  <p className="num text-[20px] font-bold text-[var(--amber)]">
-                    {gapStats.gap >= 0 ? `+${gapStats.gap}` : gapStats.gap}
-                  </p>
-                </div>
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-xl bg-[var(--inset-well)] border border-[var(--border-subtle)] p-2.5">
+                <p className="text-[11px] text-[var(--ink-muted)]">Before</p>
+                <p className="num text-[20px] font-bold text-[var(--terracotta)]">{gapStats.avgWanting}/10</p>
               </div>
-              <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
-                Your own logs show the craving promises way more relief than it delivers. Next time it shouts, trust your numbers.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
-                Notice the gap right now: slide how strong the pull feels before giving in vs. how good it actually feels 10 minutes after.
-              </p>
-              <div className="space-y-2 rounded-xl bg-[var(--inset-well)] border border-[var(--border-subtle)] p-3">
-                <div className="space-y-1">
-                  <div className="flex justify-between text-[12px]">
-                    <label htmlFor="preview-wanting" className="text-[var(--ink-secondary)]">Craving before</label>
-                    <span className="num font-semibold text-[var(--terracotta)]">{previewWanting}/10</span>
-                  </div>
-                  <input
-                    id="preview-wanting"
-                    type="range"
-                    min={1}
-                    max={10}
-                    value={previewWanting}
-                    onChange={(e) => setPreviewWanting(Number(e.target.value))}
-                    className="focus-range w-full"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <div className="flex justify-between text-[12px]">
-                    <label htmlFor="preview-liking" className="text-[var(--ink-secondary)]">Actual feeling after</label>
-                    <span className="num font-semibold text-[var(--ink)]">{previewLiking}/10</span>
-                  </div>
-                  <input
-                    id="preview-liking"
-                    type="range"
-                    min={1}
-                    max={10}
-                    value={previewLiking}
-                    onChange={(e) => setPreviewLiking(Number(e.target.value))}
-                    className="focus-range w-full"
-                  />
-                </div>
-                <p className="text-[12.5px] font-semibold text-[var(--amber)] pt-1 num">
-                  Promise gap: {previewWanting - previewLiking >= 0 ? `+${previewWanting - previewLiking}` : previewWanting - previewLiking} points
+              <div className="rounded-xl bg-[var(--inset-well)] border border-[var(--border-subtle)] p-2.5">
+                <p className="text-[11px] text-[var(--ink-muted)]">After</p>
+                <p className="num text-[20px] font-bold text-[var(--ink)]">{gapStats.avgLiking}/10</p>
+              </div>
+              <div className="rounded-xl bg-[var(--amber-soft)] border border-[var(--amber-border)] p-2.5">
+                <p className="text-[11px] text-[var(--ink-secondary)]">Gap</p>
+                <p className="num text-[20px] font-bold text-[var(--amber)]">
+                  {gapStats.gap >= 0 ? `+${gapStats.gap}` : gapStats.gap}
                 </p>
               </div>
+            </div>
+          ) : (
+            <div className="space-y-2 rounded-xl bg-[var(--inset-well)] border border-[var(--border-subtle)] p-3">
+              <div className="space-y-1">
+                <div className="flex justify-between text-[12px]">
+                  <label htmlFor="preview-wanting" className="text-[var(--ink-secondary)]">Before</label>
+                  <span className="num font-semibold text-[var(--terracotta)]">{previewWanting}/10</span>
+                </div>
+                <input
+                  id="preview-wanting"
+                  type="range"
+                  min={1}
+                  max={10}
+                  value={previewWanting}
+                  onChange={(e) => setPreviewWanting(Number(e.target.value))}
+                  className="focus-range w-full"
+                />
+              </div>
+              <div className="space-y-1">
+                <div className="flex justify-between text-[12px]">
+                  <label htmlFor="preview-liking" className="text-[var(--ink-secondary)]">After</label>
+                  <span className="num font-semibold text-[var(--ink)]">{previewLiking}/10</span>
+                </div>
+                <input
+                  id="preview-liking"
+                  type="range"
+                  min={1}
+                  max={10}
+                  value={previewLiking}
+                  onChange={(e) => setPreviewLiking(Number(e.target.value))}
+                  className="focus-range w-full"
+                />
+              </div>
+              <p className="text-[12.5px] font-semibold text-[var(--amber)] pt-1 num">
+                Gap: {previewWanting - previewLiking >= 0 ? `+${previewWanting - previewLiking}` : previewWanting - previewLiking}
+              </p>
             </div>
           )}
         </section>
 
         <section className="calm-card rounded-2xl p-4 sm:p-5 space-y-3">
-          <div className="flex items-baseline justify-between gap-2">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--sage-strong)] inline-flex items-center gap-1">
-                <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                60-Second Room Check
-              </p>
-              <h3 className="text-[15.5px] font-semibold text-[var(--ink)] mt-0.5">
-                Make the right choice the easy one
-              </h3>
-            </div>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-[15px] font-semibold text-[var(--ink)] inline-flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-[var(--sage-strong)]" aria-hidden="true" />
+              Room check
+            </h3>
             <span className="num text-[12px] font-semibold text-[var(--sage-strong)] shrink-0">
               {roomCheckedCount}/{roomAuditItems.length}
             </span>
@@ -631,25 +472,6 @@ export const NeuroscienceLab = memo(function NeuroscienceLab({
           </div>
         </section>
       </div>
-
-      {/* 3 Evidence-Based Quit Rules */}
-      <section className="calm-card rounded-2xl p-4 sm:p-5 space-y-3">
-        <h3 className="text-[14px] font-semibold text-[var(--ink)]">
-          3 simple rules to break any habit
-        </h3>
-        <div className="grid sm:grid-cols-3 gap-2.5">
-          {THREE_RULES.map((rule) => (
-            <div
-              key={rule.num}
-              className="p-3.5 rounded-xl bg-[var(--inset-well)] border border-[var(--border-subtle)] space-y-1"
-            >
-              <span className="text-[11px] font-bold text-[var(--amber)] num">{rule.num}</span>
-              <p className="text-[13.5px] font-semibold text-[var(--ink)] leading-snug">{rule.title}</p>
-              <p className="text-[12.5px] text-[var(--ink-secondary)] leading-relaxed">{rule.desc}</p>
-            </div>
-          ))}
-        </div>
-      </section>
     </div>
   );
 });

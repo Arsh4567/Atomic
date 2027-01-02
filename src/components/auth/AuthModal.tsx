@@ -47,14 +47,9 @@ export function AuthModal({
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <BrandMark size={30} />
-            <div>
-              <h2 className="text-[18px] font-semibold tracking-[-0.02em] text-[var(--ink)] leading-tight">
-                {passwordRecovery ? 'Reset password' : 'Sign in'}
-              </h2>
-              <p className="text-[12px] text-[var(--ink-secondary)]">
-                Sync your System across devices.
-              </p>
-            </div>
+            <h2 className="text-[18px] font-semibold tracking-[-0.02em] text-[var(--ink)] leading-tight">
+              {passwordRecovery ? 'Reset password' : 'Sign in'}
+            </h2>
           </div>
           <button
             type="button"

@@ -6,6 +6,8 @@ import { Navigation, type AppTab } from './components/Navigation';
 import { SlipDialog } from './components/quit/SlipDialog';
 import { AuthModal } from './components/auth/AuthModal';
 import { Modal } from './components/ui/Modal';
+import { InstallGuideModal } from './components/ui/InstallGuideModal';
+import { InstallPromptBanner, UpdateReadyBanner } from './components/ui/PwaBanners';
 import { CelebrationBurst } from './components/ui/CelebrationBurst';
 import { ViewErrorBoundary } from './components/ui/ViewErrorBoundary';
 
@@ -42,8 +44,8 @@ const LandingView = lazy(() =>
 const EloLedgerModal = lazy(() =>
   import('./components/EloLedgerModal').then((m) => ({ default: m.EloLedgerModal }))
 );
-const InterceptView = lazy(() =>
-  import('./components/InterceptView').then((m) => ({ default: m.InterceptView }))
+const UrgeInterceptorView = lazy(() =>
+  import('./components/urge/UrgeInterceptorView').then((m) => ({ default: m.UrgeInterceptorView }))
 );
 const SettingsView = lazy(() =>
   import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
@@ -89,6 +91,7 @@ import { useAuth } from './hooks/useAuth';
 import { useCloudSync } from './hooks/useCloudSync';
 import { useCircadianTheme } from './hooks/useCircadianTheme';
 import { useFocusTimer } from './hooks/useFocusTimer';
+import { usePwaInstall } from './hooks/usePwaInstall';
 import { useQuitPlan } from './hooks/useQuitPlan';
 import { applyFocusSessionToState, updateFocusResumeNote } from './services/focusService';
 import { canAccess, GUEST_MAX_WRITTEN_NOTES } from './services/permissions';
@@ -99,6 +102,7 @@ import {
 } from './services/outstandTourState';
 import {
   checkAndFireSmartReminders,
+  clearReminderStatus,
   ensureServiceWorker,
   shareReminderStatus,
   updateAppIconBadge,
@@ -292,6 +296,8 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  const pwa = usePwaInstall();
+  const [installGuideOpen, setInstallGuideOpen] = useState(false);
   const [rewardToast, setRewardToast] = useState<{ key: number; text: string } | null>(null);
   const [celebrationSeq, setCelebrationSeq] = useState(0);
   const triggerCelebration = useCallback(() => setCelebrationSeq((n) => n + 1), []);
@@ -301,19 +307,35 @@ export default function App() {
     void ensureServiceWorker();
   }, []);
 
+  const activeQuitPlanForAlerts = useMemo(
+    () => getActiveQuitPlan(state.quitPlans),
+    [state.quitPlans]
+  );
+  const hasActivePlanForAlerts = Boolean(activeQuitPlanForAlerts);
+  const roadOpenForAlerts = Boolean(
+    activeQuitPlanForAlerts &&
+      activeQuitPlanForAlerts.startDate <= state.today.date &&
+      !activeQuitPlanForAlerts.days[state.today.date]
+  );
+
   // Smart roadmap reminder checks & Home Screen Badge (strictly tied to active roadmap day check-in)
   useEffect(() => {
     const runCheck = () => {
-      const plan = getActiveQuitPlan(state.quitPlans);
-      const roadOpen = Boolean(plan && plan.startDate <= state.today.date && !plan.days[state.today.date]);
-      void updateAppIconBadge(roadOpen ? 1 : 0);
-      void shareReminderStatus(roadOpen, state.today.date);
-      void checkAndFireSmartReminders(roadOpen, state.today.date, new Date());
+      void updateAppIconBadge(roadOpenForAlerts ? 1 : 0);
+      void shareReminderStatus(roadOpenForAlerts, state.today.date, hasActivePlanForAlerts);
+      void checkAndFireSmartReminders(roadOpenForAlerts, state.today.date, new Date());
     };
     runCheck();
     const timer = window.setInterval(runCheck, 60_000);
-    return () => window.clearInterval(timer);
-  }, [state]);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') runCheck();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [roadOpenForAlerts, hasActivePlanForAlerts, state.today.date]);
 
   const rewardTimerRef = useRef<number | null>(null);
   const stateRef = useRef<UserState>(state);
@@ -485,6 +507,7 @@ export default function App() {
       return;
     }
     cloud.forgetDevice();
+    void clearReminderStatus();
     navigate({ tab: 'roadmap', isIntercept: false }, true);
   }, [auth, cloud, navigate, triggerRewardToast]);
 
@@ -937,6 +960,7 @@ export default function App() {
 
   const handleResetAll = useCallback(() => {
     resetInteractionSignals();
+    void clearReminderStatus();
     const fresh = cloud.forgetDevice();
     cloud.replaceCloudWith(fresh);
     navigate({ tab: 'roadmap', isIntercept: false }, true);
@@ -963,7 +987,7 @@ export default function App() {
       <div className={`min-h-[100dvh] obsidian-canvas text-[var(--ink)] ${isMonkActive ? 'monk-desaturate' : ''}`}>
         <div className="obsidian-grain" aria-hidden="true" />
         <Suspense fallback={<ViewFallback />}>
-          <InterceptView
+          <UrgeInterceptorView
             ruleStatuses={ruleStatuses}
             onUrgeSurfed={handleInterceptUrgeSurfed}
             onRecordSlip={handleInterceptRecordSlip}
@@ -1091,6 +1115,8 @@ export default function App() {
         onRetrySync={retrySync}
       />
 
+      <UpdateReadyBanner visible={pwa.updateAvailable} onRefresh={pwa.applyUpdate} />
+
       <AppSidebar
         open={sidebarOpen}
         activeTab={route.tab}
@@ -1105,6 +1131,7 @@ export default function App() {
         onOpenAssistant={openAssistant}
         onOpenEloLedger={openEloLedger}
         onSignIn={openAuthModal}
+        onOpenInstallGuide={() => setInstallGuideOpen(true)}
       />
 
       <CelebrationBurst burstSeq={celebrationSeq} />
@@ -1130,6 +1157,20 @@ export default function App() {
           route.tab === 'sos' ? 'max-w-5xl' : 'max-w-3xl'
         } ${isMonkActive ? 'monk-desaturate' : ''}`}
       >
+        {route.tab === 'roadmap' && (
+          <InstallPromptBanner
+            visible={pwa.showBanner}
+            canPromptInstall={pwa.canPromptInstall}
+            onInstall={() => {
+              void pwa.promptInstall().then((outcome) => {
+                if (outcome === 'accepted') triggerRewardToast('EloHabit installed');
+                else if (outcome === 'unavailable') setInstallGuideOpen(true);
+              });
+            }}
+            onOpenGuide={() => setInstallGuideOpen(true)}
+            onDismiss={pwa.dismissBanner}
+          />
+        )}
         {route.tab !== 'focus' && (
           <FloatingFocusBar
             timer={focusTimer}
@@ -1227,6 +1268,8 @@ export default function App() {
                 role={auth.role}
                 syncStatus={cloud.status}
                 syncError={cloud.error}
+                roadOpen={roadOpenForAlerts}
+                hasActivePlan={hasActivePlanForAlerts}
                 onSyncNow={retrySync}
                 onSignIn={openAuthModal}
                 onSignOut={() => void handleSignOut()}
@@ -1381,6 +1424,7 @@ export default function App() {
                 authModalOpen ||
                 auth.passwordRecovery ||
                 eloLedgerOpen ||
+                installGuideOpen ||
                 cloud.guestConflict !== null
               }
               onComplete={handleFinishOutstandTour}
@@ -1398,18 +1442,62 @@ export default function App() {
               state={state}
               role={auth.role}
               displayName={auth.user?.displayName}
-              phaseInfo={phaseInfo}
+              activeTab={route.tab}
+              isLight={phaseInfo.resolvedTheme === 'daylight'}
+              focusState={{
+                running: focusTimer.running,
+                taskName: focusTimer.taskName,
+                secondsLeft: focusTimer.secondsLeft,
+                todayDeepMinutes,
+              }}
               onUpdateUserState={(nextState, toastText) => {
                 stateRef.current = nextState;
                 setState(nextState);
                 if (toastText) triggerRewardToast(toastText);
               }}
+              onStartFocus={({ minutes, taskName, soundPreset, autoStart }) => {
+                focusTimer.startWithConfig({
+                  seconds: Math.max(60, Math.round(minutes * 60)),
+                  taskName,
+                  soundPreset,
+                  autoStart,
+                });
+              }}
+              onControlFocus={(command) => {
+                if (command === 'pause') focusTimer.pauseTimer();
+                else if (command === 'resume') focusTimer.resumeTimer();
+                else focusTimer.resetTimer();
+              }}
               onOpenTab={handleSelectTab}
+              onOpenModal={(target) => {
+                if (target === 'urge_wave') openWave();
+                else if (target === 'urge_interceptor') navigate({ tab: 'sos', isIntercept: true });
+                else if (target === 'elo_ledger') openEloLedger();
+                else if (target === 'install_guide') setInstallGuideOpen(true);
+              }}
+              onMarkQuitClean={() => {
+                if (quit.plan) {
+                  quit.actions.markClean(stateRef.current.today.date);
+                  triggerRewardToast('Clean day saved locally');
+                }
+              }}
               onClose={() => setAssistantOpen(false)}
             />
           </Suspense>
         </ViewErrorBoundary>
       )}
+
+      <InstallGuideModal
+        open={installGuideOpen}
+        platform={pwa.platform}
+        canPromptInstall={pwa.canPromptInstall}
+        onClose={() => setInstallGuideOpen(false)}
+        onPromptInstall={() => {
+          void pwa.promptInstall().then((outcome) => {
+            if (outcome === 'accepted') triggerRewardToast('EloHabit installed');
+          });
+        }}
+      />
 
       <AuthModal
         open={authModalOpen || auth.passwordRecovery}

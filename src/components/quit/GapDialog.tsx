@@ -26,7 +26,7 @@ export function GapDialog({ dates, onSave, onClose }: GapDialogProps) {
       onClose={onClose}
       titleId="gap-title"
       title="How did these days go?"
-      subtitle="Tap the days that were not clean. Leave the rest."
+      subtitle="Tap slip days."
       testId="gap-dialog"
     >
       <div className="grid grid-cols-4 sm:grid-cols-7 gap-2 max-h-[46dvh] overflow-y-auto p-0.5">

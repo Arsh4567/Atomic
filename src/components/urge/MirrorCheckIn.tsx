@@ -138,12 +138,7 @@ export const MirrorCheckIn = memo(function MirrorCheckIn({
             {(cameraStatus === 'denied' || cameraStatus === 'unavailable') && (
               <div className="space-y-2">
                 <p className="text-[13px] font-medium text-[var(--ink)]">
-                  Camera off — quiet reflection works just as well.
-                </p>
-                <p className="text-[12px] text-[var(--ink-secondary)] leading-snug">
-                  {cameraStatus === 'denied'
-                    ? 'Permission was declined. Picture yourself reaching for the screen right now.'
-                    : 'No front camera detected on this device. Pause and picture your posture right now.'}
+                  {cameraStatus === 'denied' ? 'Camera access denied' : 'No camera detected'}
                 </p>
                 {cameraStatus === 'denied' && (
                   <button

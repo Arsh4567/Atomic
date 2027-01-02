@@ -451,7 +451,7 @@ export const FriendsHubModal = memo(function FriendsHubModal({
             }`}
           >
             {errorMsg ?? notice}
-            {errorMsg && needsSql && ' Run supabase/schema.sql in the Supabase SQL Editor.'}
+            {errorMsg && needsSql && ' Friends are temporarily unavailable. Please try again later.'}
           </p>
         )}
 
@@ -461,14 +461,9 @@ export const FriendsHubModal = memo(function FriendsHubModal({
             <div className="w-14 h-14 rounded-2xl bg-[var(--sage-soft)] text-[var(--sage-strong)] flex items-center justify-center">
               <Users className="w-7 h-7" />
             </div>
-            <div className="space-y-1.5 max-w-xs">
-              <h3 className="text-[16px] font-semibold text-[var(--ink)]">
-                Sign in to add friends
-              </h3>
-              <p className="text-[13px] text-[var(--ink-secondary)]">
-                See each other's streaks and send messages.
-              </p>
-            </div>
+            <h3 className="text-[16px] font-semibold text-[var(--ink)] max-w-xs">
+              Sign in to add friends
+            </h3>
             {onSignIn && (
               <button
                 type="button"
@@ -502,9 +497,6 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                   </div>
                   <p className="text-[14px] font-semibold text-[var(--ink)] pt-2">
                     Say hello to {chatFriend.profile.displayName}
-                  </p>
-                  <p className="text-[12px] text-[var(--ink-muted)]">
-                    Keep each other accountable and protect your streaks.
                   </p>
                 </div>
               ) : (
@@ -831,19 +823,14 @@ export const FriendsHubModal = memo(function FriendsHubModal({
                       {bundle.friends.length === 0 ? 'No friends yet' : 'No matching friends'}
                     </p>
                     {bundle.friends.length === 0 && (
-                      <>
-                        <p className="text-[12.5px] text-[var(--ink-muted)] max-w-xs mx-auto">
-                          Search your friends by their @username to view their custom profile, compare Elo, and message each other.
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => setTab('add')}
-                          className="mt-1 min-h-[38px] px-4 rounded-xl calm-btn-primary text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <UserPlus className="w-4 h-4" />
-                          Find a Friend
-                        </button>
-                      </>
+                      <button
+                        type="button"
+                        onClick={() => setTab('add')}
+                        className="mt-1 min-h-[38px] px-4 rounded-xl calm-btn-primary text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <UserPlus className="w-4 h-4" />
+                        Find a Friend
+                      </button>
                     )}
                   </div>
                 ) : (

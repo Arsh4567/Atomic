@@ -1083,6 +1083,7 @@ export function clearUserState(): void {
     storage.removeItem('elohabit_ai_chat_v1');
     storage.removeItem('elohabit_ai_threads_v2');
     storage.removeItem('elohabit_crucible_v1');
+    storage.removeItem('elohabit_daily_reminder_v1');
   } catch {
     // Ignore
   }

@@ -1,198 +1,101 @@
 /* ============================================================================
-   EloHabit AI Studio — Harmonized with Midnight Lantern -> Warm Dawn tokens
-   - Flamingo: warm dawn peach / lantern amber
-   - Comeback: twilight indigo / starlight amber
+   EloHabit AI Studio — Restrained Midnight Lantern / Warm Dawn surface
+   - Flamingo: warm amber
+   - Comeback: twilight indigo
    ============================================================================ */
 
 .ai-studio-shell {
   --ai-canvas-base: #FBF8F3;
-  --ai-orb-a: rgba(245, 185, 81, 0.22);
-  --ai-orb-b: rgba(251, 146, 60, 0.16);
-  --ai-orb-c: rgba(232, 130, 111, 0.12);
+  --ai-wash: radial-gradient(ellipse 80% 45% at 50% 0%, rgba(217, 119, 6, 0.08) 0%, transparent 70%);
 
   --ai-accent: #B45309;
   --ai-accent-2: #D97706;
-  --ai-accent-soft: rgba(217, 119, 6, 0.10);
-  --ai-accent-border: rgba(180, 83, 9, 0.26);
+  --ai-accent-soft: rgba(217, 119, 6, 0.09);
+  --ai-accent-border: rgba(180, 83, 9, 0.24);
 
-  --ai-bubble-bg: linear-gradient(135deg, rgba(255, 248, 235, 0.96) 0%, rgba(254, 240, 215, 0.90) 100%);
-  --ai-bubble-border: rgba(217, 119, 6, 0.24);
-  --ai-glass: rgba(255, 253, 249, 0.78);
-  --ai-glass-strong: rgba(255, 253, 249, 0.92);
+  --ai-bubble-bg: #F3EDE2;
+  --ai-bubble-border: rgba(17, 22, 41, 0.08);
+  --ai-glass: rgba(251, 248, 243, 0.88);
+  --ai-glass-strong: rgba(255, 253, 249, 0.96);
   --ai-glass-border: rgba(17, 22, 41, 0.09);
 
-  --ai-dot-flamingo: linear-gradient(135deg, #F59E0B 0%, #EA580C 100%);
-  --ai-dot-comeback: linear-gradient(135deg, #6366F1 0%, #F5B951 100%);
+  --ai-dot-flamingo: #D97706;
+  --ai-dot-comeback: #4F46E5;
 
   background: var(--ai-canvas-base);
   color: var(--ink);
 }
 
 .ai-studio-shell[data-model='comeback'] {
-  --ai-orb-a: rgba(99, 102, 241, 0.18);
-  --ai-orb-b: rgba(245, 185, 81, 0.16);
-  --ai-orb-c: rgba(129, 140, 248, 0.12);
-
+  --ai-wash: radial-gradient(ellipse 80% 45% at 50% 0%, rgba(79, 70, 229, 0.08) 0%, transparent 70%);
   --ai-accent: #4338CA;
-  --ai-accent-2: #B45309;
-  --ai-accent-soft: rgba(67, 56, 202, 0.10);
-  --ai-accent-border: rgba(67, 56, 202, 0.26);
-
-  --ai-bubble-bg: linear-gradient(135deg, rgba(238, 242, 255, 0.94) 0%, rgba(254, 243, 199, 0.80) 100%);
-  --ai-bubble-border: rgba(99, 102, 241, 0.24);
+  --ai-accent-2: #6366F1;
+  --ai-accent-soft: rgba(67, 56, 202, 0.09);
+  --ai-accent-border: rgba(67, 56, 202, 0.24);
 }
 
 html[data-theme='dusk'] .ai-studio-shell,
 html[data-theme='monk'] .ai-studio-shell {
   --ai-canvas-base: #070914;
-  --ai-orb-a: rgba(245, 185, 81, 0.18);
-  --ai-orb-b: rgba(232, 130, 111, 0.12);
-  --ai-orb-c: rgba(129, 140, 248, 0.10);
+  --ai-wash: radial-gradient(ellipse 80% 45% at 50% 0%, rgba(245, 185, 81, 0.09) 0%, transparent 70%);
 
   --ai-accent: #F5B951;
   --ai-accent-2: #FFD68A;
-  --ai-accent-soft: rgba(245, 185, 81, 0.14);
-  --ai-accent-border: rgba(245, 185, 81, 0.32);
+  --ai-accent-soft: rgba(245, 185, 81, 0.12);
+  --ai-accent-border: rgba(245, 185, 81, 0.28);
 
-  --ai-bubble-bg: linear-gradient(135deg, rgba(245, 185, 81, 0.16) 0%, rgba(232, 130, 111, 0.10) 100%);
-  --ai-bubble-border: rgba(245, 185, 81, 0.26);
-  --ai-glass: rgba(15, 19, 38, 0.78);
-  --ai-glass-strong: rgba(15, 19, 38, 0.92);
-  --ai-glass-border: rgba(255, 255, 255, 0.10);
+  --ai-bubble-bg: #13182E;
+  --ai-bubble-border: rgba(255, 255, 255, 0.09);
+  --ai-glass: rgba(10, 13, 28, 0.88);
+  --ai-glass-strong: rgba(15, 19, 38, 0.96);
+  --ai-glass-border: rgba(255, 255, 255, 0.09);
 }
 
 html[data-theme='dusk'] .ai-studio-shell[data-model='comeback'],
 html[data-theme='monk'] .ai-studio-shell[data-model='comeback'] {
-  --ai-orb-a: rgba(129, 140, 248, 0.22);
-  --ai-orb-b: rgba(245, 185, 81, 0.14);
-  --ai-orb-c: rgba(99, 102, 241, 0.12);
-
+  --ai-wash: radial-gradient(ellipse 80% 45% at 50% 0%, rgba(129, 140, 248, 0.11) 0%, transparent 70%);
   --ai-accent: #A5B4FC;
-  --ai-accent-2: #F5B951;
-  --ai-accent-soft: rgba(129, 140, 248, 0.15);
-  --ai-accent-border: rgba(129, 140, 248, 0.32);
-
-  --ai-bubble-bg: linear-gradient(135deg, rgba(129, 140, 248, 0.18) 0%, rgba(245, 185, 81, 0.11) 100%);
-  --ai-bubble-border: rgba(129, 140, 248, 0.28);
+  --ai-accent-2: #C7D2FE;
+  --ai-accent-soft: rgba(129, 140, 248, 0.14);
+  --ai-accent-border: rgba(129, 140, 248, 0.30);
 }
 
-/* Soft, living ambient gradient mesh behind the chat canvas */
+/* Single calm top wash — no distracting floating blobs */
 .ai-ambient-mesh {
   position: absolute;
   inset: 0;
-  overflow: hidden;
+  background: var(--ai-wash);
   pointer-events: none;
   z-index: 0;
+  transition: background 300ms ease;
 }
 
-.ai-ambient-orb {
-  position: absolute;
-  border-radius: 9999px;
-  will-change: transform;
-  transition: background 600ms ease;
-}
-
-.ai-ambient-orb-a {
-  width: min(68vw, 560px);
-  height: min(68vw, 560px);
-  top: -18%;
-  left: -12%;
-  background: radial-gradient(circle, var(--ai-orb-a) 0%, transparent 68%);
-}
-
-.ai-ambient-orb-b {
-  width: min(70vw, 580px);
-  height: min(70vw, 580px);
-  top: 8%;
-  right: -18%;
-  background: radial-gradient(circle, var(--ai-orb-b) 0%, transparent 68%);
-}
-
-.ai-ambient-orb-c {
-  width: min(62vw, 500px);
-  height: min(62vw, 500px);
-  bottom: -16%;
-  left: 22%;
-  background: radial-gradient(circle, var(--ai-orb-c) 0%, transparent 68%);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .ai-ambient-orb-a { animation: ai-drift-a 18s ease-in-out infinite; }
-  .ai-ambient-orb-b { animation: ai-drift-b 22s ease-in-out infinite; }
-  .ai-ambient-orb-c { animation: ai-drift-c 20s ease-in-out infinite; }
-}
-
-@keyframes ai-drift-a {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(6vw, 5vh, 0) scale(1.12); }
-}
-
-@keyframes ai-drift-b {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(-7vw, 6vh, 0) scale(1.08); }
-}
-
-@keyframes ai-drift-c {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(4vw, -6vh, 0) scale(1.14); }
-}
-
-/* Frosted surfaces */
 .ai-glass-header {
   background: var(--ai-glass);
   border-bottom: 1px solid var(--ai-glass-border);
-  backdrop-filter: blur(20px) saturate(150%);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
 }
 
 .ai-glass-card {
-  background: var(--ai-glass);
+  background: var(--ai-glass-strong);
   border: 1px solid var(--ai-glass-border);
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
-  box-shadow: 0 1px 0 var(--hairline-top) inset, 0 4px 20px -12px rgba(17, 22, 41, 0.12);
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+  transition: border-color 150ms ease, background-color 150ms ease, transform 150ms ease;
 }
 
 .ai-glass-card:hover {
-  background: var(--ai-glass-strong);
   border-color: var(--ai-accent-border);
   transform: translateY(-1px);
-  box-shadow: 0 1px 0 var(--hairline-top) inset, 0 10px 26px -14px rgba(17, 22, 41, 0.18);
 }
 
 .ai-glass-card:active {
   transform: scale(0.99);
 }
 
-/* Soft color-composed user chat bubbles (per model tone) */
 .ai-user-bubble {
   background: var(--ai-bubble-bg);
   border: 1px solid var(--ai-bubble-border);
   color: var(--ink);
-  box-shadow: 0 4px 18px -10px rgba(17, 22, 41, 0.10);
-}
-
-.ai-user-bubble[data-model='flamingo'] {
-  background: linear-gradient(135deg, rgba(255, 248, 235, 0.96) 0%, rgba(254, 240, 215, 0.90) 100%);
-  border-color: rgba(217, 119, 6, 0.24);
-}
-
-.ai-user-bubble[data-model='comeback'] {
-  background: linear-gradient(135deg, rgba(238, 242, 255, 0.95) 0%, rgba(254, 243, 199, 0.82) 100%);
-  border-color: rgba(99, 102, 241, 0.26);
-}
-
-html[data-theme='dusk'] .ai-user-bubble[data-model='flamingo'],
-html[data-theme='monk'] .ai-user-bubble[data-model='flamingo'] {
-  background: linear-gradient(135deg, rgba(245, 185, 81, 0.16) 0%, rgba(232, 130, 111, 0.10) 100%);
-  border-color: rgba(245, 185, 81, 0.26);
-}
-
-html[data-theme='dusk'] .ai-user-bubble[data-model='comeback'],
-html[data-theme='monk'] .ai-user-bubble[data-model='comeback'] {
-  background: linear-gradient(135deg, rgba(129, 140, 248, 0.18) 0%, rgba(245, 185, 81, 0.11) 100%);
-  border-color: rgba(129, 140, 248, 0.28);
 }
 
 .ai-model-dot {
@@ -205,28 +108,16 @@ html[data-theme='monk'] .ai-user-bubble[data-model='comeback'] {
 
 .ai-model-dot-flamingo {
   background: var(--ai-dot-flamingo);
-  box-shadow: 0 0 0 3px rgba(245, 185, 81, 0.20);
 }
 
 .ai-model-dot-comeback {
   background: var(--ai-dot-comeback);
-  box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.22);
-}
-
-.ai-hero-title {
-  background: linear-gradient(120deg, var(--ai-accent) 0%, var(--ai-accent-2) 55%, var(--ink) 120%);
-  background-size: 160% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
 }
 
 .ai-studio-sidebar {
   background: var(--ai-glass-strong);
   border-right: 1px solid var(--ai-glass-border);
-  backdrop-filter: blur(24px) saturate(150%);
-  -webkit-backdrop-filter: blur(24px) saturate(150%);
-  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (max-width: 1023px) {
@@ -235,7 +126,7 @@ html[data-theme='monk'] .ai-user-bubble[data-model='comeback'] {
     inset-block: 0;
     inset-inline-start: 0;
     z-index: 40;
-    width: min(286px, 84vw);
+    width: min(280px, 84vw);
     box-shadow: var(--shadow-modal);
     transform: translateX(-100%);
   }
@@ -246,7 +137,7 @@ html[data-theme='monk'] .ai-user-bubble[data-model='comeback'] {
 
 @media (min-width: 1024px) {
   .ai-studio-sidebar {
-    width: 262px;
+    width: 256px;
     flex-shrink: 0;
   }
   .ai-studio-sidebar[data-open='false'] {
@@ -260,16 +151,9 @@ html[data-theme='monk'] .ai-user-bubble[data-model='comeback'] {
   right: 12px;
   top: calc(env(safe-area-inset-top, 0px) + 60px);
   z-index: 50;
-  background: var(--ai-glass-strong);
-  border: 1px solid var(--ai-glass-border);
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
-  box-shadow: 0 20px 50px -16px rgba(17, 22, 41, 0.24), 0 1px 0 var(--hairline-top) inset;
-}
-
-html[data-theme='dusk'] .ai-header-popover,
-html[data-theme='monk'] .ai-header-popover {
-  box-shadow: 0 24px 60px -16px rgba(2, 4, 14, 0.78), 0 1px 0 rgba(255, 255, 255, 0.08) inset;
+  background: var(--surface-solid);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-modal);
 }
 
 @media (min-width: 640px) {
@@ -278,7 +162,7 @@ html[data-theme='monk'] .ai-header-popover {
     top: calc(100% + 8px);
     left: auto;
     right: auto;
-    width: 296px;
+    width: 280px;
   }
   .ai-header-popover-start {
     left: 0;
@@ -290,21 +174,19 @@ html[data-theme='monk'] .ai-header-popover {
 
 .ai-composer-box {
   background: var(--ai-glass-strong);
-  border: 1px solid var(--ai-glass-border);
-  backdrop-filter: blur(24px) saturate(150%);
-  -webkit-backdrop-filter: blur(24px) saturate(150%);
-  box-shadow: 0 1px 0 var(--hairline-top) inset, 0 10px 34px -14px rgba(17, 22, 41, 0.16);
-  transition: border-color 180ms ease, box-shadow 180ms ease;
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 8px 28px -16px rgba(17, 22, 41, 0.16);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
 html[data-theme='dusk'] .ai-composer-box,
 html[data-theme='monk'] .ai-composer-box {
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 14px 36px -14px rgba(2, 4, 14, 0.72);
+  box-shadow: 0 12px 32px -16px rgba(2, 4, 14, 0.72);
 }
 
 .ai-composer-box:focus-within {
   border-color: var(--ai-accent-border);
-  box-shadow: 0 0 0 3px var(--ai-accent-soft), 0 14px 36px -14px rgba(17, 22, 41, 0.20);
+  box-shadow: 0 0 0 3px var(--ai-accent-soft);
 }
 
 .ai-composer-textarea {
@@ -330,18 +212,14 @@ html[data-theme='monk'] .ai-composer-box {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   flex-shrink: 0;
   color: var(--ai-accent);
 }
 
 .ai-thinking-text {
-  background: linear-gradient(90deg, var(--ink-secondary) 0%, var(--ai-accent) 45%, var(--ai-accent-2) 60%, var(--ink-secondary) 100%);
-  background-size: 240% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--ink-secondary);
 }
 
 .ai-thinking-rail {
@@ -349,46 +227,37 @@ html[data-theme='monk'] .ai-composer-box {
   padding-left: 12px;
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .ai-thinking-star[data-active='true'] svg {
-    animation: ai-star-breathe 2.2s ease-in-out infinite;
-  }
-  .ai-thinking-text {
-    animation: ai-shimmer-sweep 2s linear infinite;
+    animation: ai-star-breathe 2s ease-in-out infinite;
   }
   .ai-popover-in {
-    animation: ai-pop-enter 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: ai-pop-enter 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
   .ai-msg-in {
-    animation: ai-msg-rise 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-  .ai-hero-title {
-    animation: ai-title-glow 8s ease-in-out infinite alternate;
+    animation: ai-msg-rise 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 }
 
 @keyframes ai-star-breathe {
-  0%, 100% { transform: scale(0.92) rotate(0deg); opacity: 0.78; }
-  50% { transform: scale(1.12) rotate(45deg); opacity: 1; }
-}
-
-@keyframes ai-shimmer-sweep {
-  from { background-position: 120% 0; }
-  to { background-position: -120% 0; }
-}
-
-@keyframes ai-title-glow {
-  from { background-position: 0% 50%; }
-  to { background-position: 100% 50%; }
+  0%, 100% { transform: scale(0.92); opacity: 0.72; }
+  50% { transform: scale(1.1); opacity: 1; }
 }
 
 @keyframes ai-pop-enter {
-  from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @keyframes ai-msg-rise {
-  from { opacity: 0; transform: translateY(6px); }
+  from { opacity: 0; transform: translateY(5px); }
   to { opacity: 1; transform: translateY(0); }
 }
 

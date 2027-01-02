@@ -2,6 +2,8 @@
   "id": "/",
   "name": "EloHabit: Quit Bad Habits",
   "short_name": "EloHabit",
+  "lang": "en",
+  "dir": "ltr",
   "description": "An interactive 90-day night-lamp roadmap to quit a habit, 3-minute urge wave, Focus Chamber, and AI Comeback Coach.",
   "start_url": "/",
   "scope": "/",
@@ -10,6 +12,7 @@
     "standalone",
     "minimal-ui"
   ],
+  "prefer_related_applications": false,
   "background_color": "#070914",
   "theme_color": "#070914",
   "orientation": "portrait-primary",
@@ -36,7 +39,7 @@
       "purpose": "any"
     },
     {
-      "src": "/icons/app-icon-512.png?v=2",
+      "src": "/icons/app-icon-maskable-512.png?v=3",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -52,11 +55,11 @@
     {
       "name": "Neuron",
       "short_name": "Neuron",
-      "description": "Ride out an urge and hear Me on day one",
+      "description": "Ride out an urge and check your quit road",
       "url": "/neuron",
       "icons": [
         {
-          "src": "/icons/shortcuts/urge-sos.png",
+          "src": "/icons/shortcuts/urge-sos.png?v=2",
           "sizes": "192x192",
           "type": "image/png"
         }
@@ -65,11 +68,11 @@
     {
       "name": "My roadmap",
       "short_name": "Roadmap",
-      "description": "See your next step and light today's lamp",
+      "description": "Open your 12-week comeback roadmap",
       "url": "/roadmap",
       "icons": [
         {
-          "src": "/icons/shortcuts/roadmap.png",
+          "src": "/icons/shortcuts/roadmap.png?v=2",
           "sizes": "192x192",
           "type": "image/png"
         }
@@ -82,7 +85,20 @@
       "url": "/focus",
       "icons": [
         {
-          "src": "/icons/shortcuts/focus.png",
+          "src": "/icons/shortcuts/focus.png?v=2",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Pause before an app",
+      "short_name": "Pause",
+      "description": "Take a short breathing pause before opening a distracting app",
+      "url": "/intercept",
+      "icons": [
+        {
+          "src": "/icons/shortcuts/today.png?v=2",
           "sizes": "192x192",
           "type": "image/png"
         }

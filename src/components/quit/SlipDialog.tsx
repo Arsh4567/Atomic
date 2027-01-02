@@ -125,12 +125,6 @@ export function SlipDialog({
           {recoveryLine}
         </div>
 
-        <p className="text-[14.5px] leading-relaxed text-[var(--ink-secondary)]">
-          {kept > 0
-            ? `Your ${kept === 1 ? '1 clean day' : `${kept} clean days`} before this still count, and every step you finished stays yours.`
-            : 'Every step you finished stays yours. Tomorrow is a fresh day with a stronger setup.'}
-        </p>
-
         <div className="rounded-2xl bg-[var(--inset-well)] border border-[var(--border)] p-4 space-y-2 text-[13.5px]">
           <p className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[var(--amber)] inline-flex items-center gap-1.5">
             <ShieldCheck className="w-4 h-4" aria-hidden="true" />
@@ -140,8 +134,8 @@ export function SlipDialog({
           <p className="text-[var(--ink-secondary)]">{savedPatch.ifThenRule}</p>
         </div>
 
-        <p className="text-[13px] text-[var(--ink-muted)]">
-          If slips keep repeating, talking with a doctor or counsellor is a smart step — never a verdict on you.
+        <p className="text-[12.5px] text-[var(--ink-muted)]">
+          If slips keep repeating, consider talking to a doctor or counselor.
         </p>
 
         <button
@@ -168,7 +162,6 @@ export function SlipDialog({
             ? 'What left the door open? (2/3)'
             : 'Lock in your 72-hour fix (3/3)'
       }
-      subtitle="No shame and no Day-0 wipe. Spot the leak in under a minute and patch it."
       testId="slip-dialog"
     >
       {/* Compact 3-step progress bar */}

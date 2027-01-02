@@ -1,21 +1,29 @@
 import React, { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Loader2, Moon, SunMedium } from 'lucide-react';
+import { Bell, CheckCircle2, Download, Loader2, Moon, SunMedium } from 'lucide-react';
 import type { CircadianPhaseInfo } from '../hooks/useCircadianTheme';
 import { usePwaInstall } from '../hooks/usePwaInstall';
 import type { AuthRole } from '../services/permissions';
 import {
+  getNotificationPermission,
+  isIosDevice,
+  isPeriodicSyncRegistered,
   loadReminderPrefs,
   requestReminderPermission,
   saveReminderPrefs,
+  sendFocusCompleteNotification,
   sendHabitNotification,
+  shareReminderStatus,
   supportsAppBadge,
   supportsNotifications,
+  supportsPeriodicSync,
+  updateAppIconBadge,
   type DailyReminderPrefs,
 } from '../services/reminders';
 import { exportUserStateJson, importUserStateJson } from '../services/storage';
 import type { SupabaseUserSummary } from '../services/supabaseSync';
 import type { CircadianPreferences, SyncStatus, UserState } from '../types';
 import { isHapticsEnabled, setHapticsEnabled, supportsHaptics, triggerHaptic } from '../utils/haptics';
+import { InstallGuideModal } from './ui/InstallGuideModal';
 import { Modal } from './ui/Modal';
 
 interface SettingsViewProps {
@@ -25,6 +33,8 @@ interface SettingsViewProps {
   role: AuthRole;
   syncStatus: SyncStatus;
   syncError: string | null;
+  roadOpen?: boolean;
+  hasActivePlan?: boolean;
   onSyncNow: () => void;
   onSignIn: () => void;
   onSignOut: () => void;
@@ -117,6 +127,8 @@ export function SettingsView({
   role,
   syncStatus,
   syncError,
+  roadOpen = false,
+  hasActivePlan = false,
   onSyncNow,
   onSignIn,
   onSignOut,
@@ -133,7 +145,11 @@ export function SettingsView({
   const [pendingImport, setPendingImport] = useState<UserState | null>(null);
   const [hapticsOn, setHapticsOn] = useState<boolean>(() => isHapticsEnabled());
   const [prefs, setPrefs] = useState<DailyReminderPrefs>(() => loadReminderPrefs());
+  const [permState, setPermState] = useState<NotificationPermission | 'unsupported'>(() =>
+    getNotificationPermission()
+  );
   const [reminderMsg, setReminderMsg] = useState<string | null>(null);
+  const [installGuideOpen, setInstallGuideOpen] = useState(false);
   const [confirm, setConfirm] = useState<'reset' | 'delete' | null>(null);
   const [deleteText, setDeleteText] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -143,17 +159,20 @@ export function SettingsView({
   const isMember = role === 'member';
   const isLight = phaseInfo.resolvedTheme === 'daylight';
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const syncPermission = () => setPermState(getNotificationPermission());
+    syncPermission();
+    document.addEventListener('visibilitychange', syncPermission);
+    return () => {
+      document.removeEventListener('visibilitychange', syncPermission);
       if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
-    },
-    []
-  );
+    };
+  }, []);
 
   const showNotice = (msg: string) => {
     setNotice(msg);
     if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
-    noticeTimerRef.current = window.setTimeout(() => setNotice(null), 2600);
+    noticeTimerRef.current = window.setTimeout(() => setNotice(null), 2800);
   };
 
   const updatePrefs = (patch: Partial<DailyReminderPrefs>) => {
@@ -161,23 +180,69 @@ export function SettingsView({
     const next = { ...loadReminderPrefs(), ...patch };
     setPrefs(next);
     saveReminderPrefs(next);
+    void shareReminderStatus(roadOpen, state.today.date, hasActivePlan);
+    if ('appBadgeEnabled' in patch) {
+      void updateAppIconBadge(roadOpen ? 1 : 0);
+    }
   };
 
   const toggleReminders = async () => {
     setReminderMsg(null);
     if (!prefs.enabled) {
       const perm = await requestReminderPermission();
+      setPermState(perm);
       if (perm !== 'granted') {
-        setReminderMsg('Notifications are blocked. Allow them for this site in your browser settings.');
+        setReminderMsg(
+          perm === 'denied'
+            ? 'Notifications are blocked. Open your browser site settings for EloHabit and set Notifications to Allow.'
+            : 'Please allow notifications when your browser asks so reminders can work.'
+        );
         return;
       }
+      setReminderMsg('Reminders enabled.');
     }
     updatePrefs({ enabled: !prefs.enabled });
   };
 
+  const toggleFocusAlert = async () => {
+    setReminderMsg(null);
+    if (!prefs.focusAlertEnabled) {
+      const perm = await requestReminderPermission();
+      setPermState(perm);
+      if (perm !== 'granted') {
+        setReminderMsg(
+          perm === 'denied'
+            ? 'Focus alerts need notification permission. Allow EloHabit in your browser site settings.'
+            : 'Allow notifications to get alerted when a focus session finishes.'
+        );
+        return;
+      }
+      setReminderMsg('Focus timer alerts enabled.');
+    }
+    updatePrefs({ focusAlertEnabled: !prefs.focusAlertEnabled });
+  };
+
   const testReminder = async () => {
-    const res = await sendHabitNotification('EloHabit', 'Reminders work on this device.');
-    setReminderMsg(res.ok ? 'Test sent.' : res.reason ?? 'Could not send a notification.');
+    setReminderMsg(null);
+    if (permState !== 'granted') {
+      const perm = await requestReminderPermission();
+      setPermState(perm);
+      if (perm !== 'granted') {
+        setReminderMsg('Allow notifications first, then tap Send a test.');
+        return;
+      }
+    }
+    const res = await sendHabitNotification('EloHabit', 'Reminders work on this device.', {
+      url: '/settings',
+      tag: 'elohabit-test',
+      renotify: true,
+    });
+    setReminderMsg(res.ok ? 'Test notification sent.' : res.reason ?? 'Could not send a notification.');
+  };
+
+  const testFocusAlert = async () => {
+    const res = await sendFocusCompleteNotification(25, { force: true });
+    setReminderMsg(res.ok ? 'Test focus alert sent.' : res.reason ?? 'Could not send a focus alert.');
   };
 
   const exportBackup = () => {
@@ -186,7 +251,7 @@ export function SettingsView({
     a.href = url;
     a.download = `elohabit-backup-${state.today.date}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     showNotice('Backup downloaded');
   };
 
@@ -270,14 +335,14 @@ export function SettingsView({
                 Sync now
               </button>
             </Row>
-            <Row title="Sign out" text="Removes your data from this device. It stays in your account.">
+            <Row title="Sign out" text="Keeps account data.">
               <button type="button" onClick={onSignOut} className={`${BUTTON} calm-btn-secondary`}>
                 Sign out
               </button>
             </Row>
           </>
         ) : (
-          <Row title="You are using EloHabit as a guest" text="Sign in to back up your progress and use it on other devices.">
+          <Row title="Guest mode">
             <button type="button" onClick={onSignIn} className={`${BUTTON} calm-btn-primary`}>
               Sign in
             </button>
@@ -292,7 +357,7 @@ export function SettingsView({
             {themeButton(false)}
           </div>
         </Row>
-        <Row title="Sleep times" text="When you usually wake up and go to bed" stack>
+        <Row title="Sleep times" stack>
           <div className="grid grid-cols-2 gap-2 shrink-0">
             <input
               type="time"
@@ -311,7 +376,7 @@ export function SettingsView({
           </div>
         </Row>
         {supportsHaptics && (
-          <Row title="Vibration" text="A short buzz when you light a lamp or finish a focus block">
+          <Row title="Vibration">
             <Switch
               checked={hapticsOn}
               label="Vibration"
@@ -325,17 +390,14 @@ export function SettingsView({
           </Row>
         )}
         {onPreviewOutstandTour && (
-          <Row
-            title="Outstand tutorial"
-            text="Replay the cloud reveal and guide animations anytime."
-          >
+          <Row title="Tutorial">
             <button
               type="button"
               data-testid="preview-outstand-btn"
               onClick={onPreviewOutstandTour}
               className={`${BUTTON} calm-btn-secondary`}
             >
-              Preview
+              Replay
             </button>
           </Row>
         )}
@@ -345,14 +407,49 @@ export function SettingsView({
         {supportsNotifications() ? (
           <>
             <Row
-              title="Roadmap reminders"
-              text="They only work reliably while EloHabit is open. Installed on Android, it may also remind you in the background."
+              title="Notification permission"
+              text={
+                permState === 'granted'
+                  ? isPeriodicSyncRegistered()
+                    ? 'Allowed · Background checks active when installed.'
+                    : supportsPeriodicSync()
+                      ? 'Allowed · Fires while open; install app for background checks.'
+                      : 'Allowed · Reminders fire while EloHabit is open.'
+                  : permState === 'denied'
+                    ? 'Blocked in browser settings. Tap the lock/settings icon in your address bar to allow.'
+                    : 'Not turned on yet. Turn on a reminder below to allow alerts.'
+              }
             >
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-semibold shrink-0 ${
+                  permState === 'granted'
+                    ? 'bg-[var(--sage-soft)] text-[var(--sage-strong)] border border-[var(--sage-border)]'
+                    : permState === 'denied'
+                      ? 'bg-[var(--terracotta-soft)] text-[var(--terracotta-strong)] border border-[var(--terracotta-border)]'
+                      : 'bg-[var(--inset-well)] text-[var(--ink-secondary)] border border-[var(--border)]'
+                }`}
+              >
+                {permState === 'granted' ? (
+                  <>
+                    <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    Allowed
+                  </>
+                ) : permState === 'denied' ? (
+                  'Blocked'
+                ) : (
+                  <>
+                    <Bell className="w-3.5 h-3.5" aria-hidden="true" />
+                    Off
+                  </>
+                )}
+              </span>
+            </Row>
+            <Row title="Roadmap reminders">
               <Switch checked={prefs.enabled} label="Roadmap reminders" onToggle={() => void toggleReminders()} />
             </Row>
             {prefs.enabled && (
               <>
-                <Row title="Morning" text="A calm nudge to start the day on your road">
+                <Row title="Morning">
                   <input
                     type="time"
                     aria-label="Morning reminder time"
@@ -361,7 +458,7 @@ export function SettingsView({
                     className="calm-input num rounded-xl px-3 min-h-[44px] text-[14px]"
                   />
                 </Row>
-                <Row title="Evening" text="Only if today's check-in is still open">
+                <Row title="Evening">
                   <div className="flex items-center gap-3 shrink-0">
                     {prefs.eveningEnabled && (
                       <input
@@ -381,29 +478,55 @@ export function SettingsView({
                     />
                   </div>
                 </Row>
-                <Row title="Check that it works">
-                  <button type="button" onClick={() => void testReminder()} className={`${BUTTON} calm-btn-secondary`}>
-                    Send a test
-                  </button>
-                </Row>
               </>
             )}
-            <Row title="Focus timer finished" text="Tell me when a session ends">
+            <Row title="Focus timer finished">
               <Switch
-                checked={prefs.focusAlertEnabled}
+                checked={prefs.focusAlertEnabled && permState !== 'denied'}
                 label="Focus timer finished"
-                onToggle={() => updatePrefs({ focusAlertEnabled: !prefs.focusAlertEnabled })}
+                onToggle={() => void toggleFocusAlert()}
               />
             </Row>
+            {(permState === 'granted' || prefs.enabled || prefs.focusAlertEnabled) && (
+              <Row title="Test alerts" stack>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button type="button" onClick={() => void testReminder()} className={`${BUTTON} calm-btn-secondary`}>
+                    Send test
+                  </button>
+                  {permState === 'granted' && prefs.focusAlertEnabled && (
+                    <button type="button" onClick={() => void testFocusAlert()} className={`${BUTTON} calm-btn-secondary`}>
+                      Test focus
+                    </button>
+                  )}
+                </div>
+              </Row>
+            )}
           </>
         ) : (
-          <Row title="Not available here" text="This browser does not support notifications." />
+          <Row
+            title="Not available here"
+            text={
+              isIosDevice()
+                ? 'On iPhone/iPad, tap Share → “Add to Home Screen” to unlock notifications.'
+                : 'This browser does not support notifications.'
+            }
+          >
+            {isIosDevice() && !pwa.isInstalled && (
+              <button
+                type="button"
+                onClick={() => setInstallGuideOpen(true)}
+                className={`${BUTTON} calm-btn-secondary`}
+              >
+                How to install
+              </button>
+            )}
+          </Row>
         )}
         {supportsAppBadge() && (
-          <Row title="Number on the app icon" text="Shows when today's roadmap check-in is still open">
+          <Row title="App icon badge">
             <Switch
               checked={prefs.appBadgeEnabled}
-              label="Number on the app icon"
+              label="App icon badge"
               onToggle={() => updatePrefs({ appBadgeEnabled: !prefs.appBadgeEnabled })}
             />
           </Row>
@@ -416,45 +539,57 @@ export function SettingsView({
       </Section>
 
       <Section title="App and data">
-        {!pwa.isInstalled && (
-          <Row
-            title="Install EloHabit"
-            text={
-              pwa.canPromptInstall
-                ? 'Opens full screen, works offline, and uses the latest icon.'
-                : pwa.iosGuideAvailable
-                  ? 'Tap Share in Safari, then choose “Add to Home Screen”.'
-                  : 'Tap your browser menu (⋮) and choose “Install app” or “Add to Home Screen”.'
-            }
-          >
-            {pwa.canPromptInstall && (
+        {pwa.isInstalled ? (
+          <Row title="EloHabit is installed">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-semibold bg-[var(--sage-soft)] text-[var(--sage-strong)] border border-[var(--sage-border)] shrink-0">
+              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+              Installed
+            </span>
+          </Row>
+        ) : (
+          <Row title="Install EloHabit">
+            {pwa.canPromptInstall ? (
               <button
                 type="button"
                 onClick={() => {
                   void pwa.promptInstall().then((outcome) => {
                     if (outcome === 'accepted') {
-                      setNotice('EloHabit installed.');
+                      showNotice('EloHabit installed');
                     } else if (outcome === 'dismissed') {
-                      setNotice('Install cancelled. You can install anytime from here or your browser menu.');
+                      showNotice('Install cancelled');
                     } else {
-                      setNotice('Use your browser menu → “Install app” or “Add to Home Screen”.');
+                      setInstallGuideOpen(true);
                     }
                   });
                 }}
-                className={`${BUTTON} calm-btn-primary`}
+                className={`${BUTTON} calm-btn-primary inline-flex items-center gap-1.5`}
               >
+                <Download className="w-4 h-4" aria-hidden="true" />
                 Install
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setInstallGuideOpen(true)}
+                className={`${BUTTON} calm-btn-secondary`}
+              >
+                How to install
               </button>
             )}
           </Row>
         )}
-        <Row
-          title="Refresh app &amp; icons"
-          text="Updates EloHabit and clears old cached icons without touching your saved data."
-        >
+        <Row title={pwa.updateAvailable ? 'Update ready' : 'Refresh app & icons'}>
           <button
             type="button"
             onClick={() => {
+              if (!navigator.onLine) {
+                showNotice('Connect to the internet first to refresh the app');
+                return;
+              }
+              if (pwa.updateAvailable) {
+                pwa.applyUpdate();
+                return;
+              }
               void (async () => {
                 setNotice('Refreshing app…');
                 try {
@@ -466,7 +601,10 @@ export function SettingsView({
                   }
                   if ('serviceWorker' in navigator) {
                     const regs = await navigator.serviceWorker.getRegistrations();
-                    await Promise.all(regs.map((r) => r.update().catch(() => undefined)));
+                    for (const r of regs) {
+                      await r.update().catch(() => undefined);
+                      r.waiting?.postMessage({ type: 'skip-waiting' });
+                    }
                   }
                 } catch {
                   // Ignore cache/SW cleanup errors and reload anyway
@@ -474,17 +612,17 @@ export function SettingsView({
                 window.location.reload();
               })();
             }}
-            className={`${BUTTON} calm-btn-secondary`}
+            className={`${BUTTON} ${pwa.updateAvailable ? 'calm-btn-primary' : 'calm-btn-secondary'}`}
           >
-            Refresh
+            {pwa.updateAvailable ? 'Update now' : 'Refresh'}
           </button>
         </Row>
-        <Row title="Start a new quit road" text="Pick a new quit target and build a fresh 90-day road in Neuron">
+        <Row title="New quit road">
           <button type="button" onClick={onRerunOnboarding} className={`${BUTTON} calm-btn-secondary`}>
             Start
           </button>
         </Row>
-        <Row title="Backup file" text="Voice recordings are not included" stack>
+        <Row title="Backup file" stack>
           <div className="flex items-center gap-2 shrink-0">
             <button type="button" onClick={exportBackup} className={`${BUTTON} calm-btn-secondary`}>
               Download
@@ -634,6 +772,18 @@ export function SettingsView({
           </button>
         </div>
       </Modal>
+
+      <InstallGuideModal
+        open={installGuideOpen}
+        platform={pwa.platform}
+        canPromptInstall={pwa.canPromptInstall}
+        onClose={() => setInstallGuideOpen(false)}
+        onPromptInstall={() => {
+          void pwa.promptInstall().then((outcome) => {
+            if (outcome === 'accepted') showNotice('EloHabit installed');
+          });
+        }}
+      />
     </div>
   );
 }

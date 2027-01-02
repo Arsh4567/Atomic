@@ -1,7 +1,6 @@
-import { formatDateKey, MAX_CREDITED_URGES_PER_DAY, MAX_FREEZES } from './eloEngine';
+import { MAX_CREDITED_URGES_PER_DAY } from './eloEngine';
 import type {
   CoinLedgerEntry,
-  LeaderboardEntry,
   MissionDefinition,
   ProgressionState,
   UserState,
@@ -9,10 +8,12 @@ import type {
 
 export const HABIT_SESSION_XP = 25;
 export const HABIT_SESSION_COINS = 8;
-export const CONSISTENCY_DAILY_XP = 50;
-export const CONSISTENCY_DAILY_COINS = 20;
-export const URGE_SURFED_XP = 10;
-export const URGE_SURFED_COINS = 5;
+const URGE_SURFED_XP = 10;
+const URGE_SURFED_COINS = 5;
+const QUIT_STEP_XP = 20;
+const QUIT_CLEAN_DAY_XP = 15;
+const QUIT_STEP_COINS = 6;
+const QUIT_CLEAN_DAY_COINS = 4;
 
 export const DEFAULT_PROGRESSION_STATE: ProgressionState = {
   xp: 0,
@@ -25,7 +26,7 @@ export const DEFAULT_PROGRESSION_STATE: ProgressionState = {
   leaderboardOptIn: false,
 };
 
-export interface CoinShopItem {
+interface CoinShopItem {
   id: string;
   name: string;
   description: string;
@@ -65,7 +66,6 @@ export const COIN_SHOP_ITEMS: CoinShopItem[] = [
 ];
 
 export const MISSIONS_CATALOG: MissionDefinition[] = [
-  // Easy (XP + Coins only)
   {
     id: 'daily_session_1',
     title: 'Finish a timed habit',
@@ -102,7 +102,6 @@ export const MISSIONS_CATALOG: MissionDefinition[] = [
     coinReward: 15,
     freezeReward: 0,
   },
-  // Moderate (+1 Freeze reward)
   {
     id: 'milestone_streak_3',
     title: '3-day streak',
@@ -139,7 +138,6 @@ export const MISSIONS_CATALOG: MissionDefinition[] = [
     coinReward: 55,
     freezeReward: 1,
   },
-  // Hard (+1 to +2 Freeze reward)
   {
     id: 'milestone_streak_7',
     title: '7-day streak',
@@ -183,25 +181,6 @@ export function computeLevelFromXp(xp: number): number {
   return Math.floor(Math.sqrt(safeXp / 100)) + 1;
 }
 
-export function getLevelProgress(xp: number): {
-  level: number;
-  currentLevelXp: number;
-  nextLevelXp: number;
-  progressPct: number;
-} {
-  const safeXp = Math.max(0, Math.floor(Number.isFinite(xp) ? xp : 0));
-  const level = computeLevelFromXp(safeXp);
-  const currentLevelXp = (level - 1) * (level - 1) * 100;
-  const nextLevelXp = level * level * 100;
-  const span = Math.max(100, nextLevelXp - currentLevelXp);
-  return {
-    level,
-    currentLevelXp,
-    nextLevelXp,
-    progressPct: Math.min(100, Math.max(0, Math.round(((safeXp - currentLevelXp) / span) * 100))),
-  };
-}
-
 export function getProgression(state: UserState): ProgressionState {
   const base = state.progression ?? DEFAULT_PROGRESSION_STATE;
   const xp = Math.max(0, Math.floor(Number.isFinite(base.xp) ? base.xp : 0));
@@ -215,73 +194,6 @@ export function getProgression(state: UserState): ProgressionState {
     coinLedger: Array.isArray(base.coinLedger) ? base.coinLedger.slice(0, 40) : [],
     leaderboardOptIn: base.leaderboardOptIn === true,
   };
-}
-
-function getIsoWeekKey(dateKey: string): string {
-  const [y, m, d] = dateKey.split('-').map(Number);
-  const dt = new Date(Date.UTC(y || 2026, (m || 1) - 1, d || 1));
-  const dayNum = dt.getUTCDay() || 7;
-  dt.setUTCDate(dt.getUTCDate() + 4 - dayNum);
-  const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
-  const weekNo = Math.ceil(((dt.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
-  return `${dt.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
-}
-
-export function getMissionClaimKey(mission: MissionDefinition, dateKey: string): string {
-  if (mission.cadence === 'daily') return `daily:${dateKey}:${mission.id}`;
-  if (mission.cadence === 'weekly') return `weekly:${getIsoWeekKey(dateKey)}:${mission.id}`;
-  return `milestone:${mission.id}`;
-}
-
-export function getMissionProgress(state: UserState, mission: MissionDefinition): number {
-  const today = state.today.date;
-  const toLocalDateKey = (iso: string): string => {
-    const dt = new Date(iso);
-    return Number.isNaN(dt.getTime()) ? '' : formatDateKey(dt);
-  };
-
-  switch (mission.metric) {
-    case 'sessions_today':
-      return Object.keys(state.today.completedDeltas).length;
-    case 'focus_minutes_today':
-      return state.focusSessions
-        .filter((s) => s.status !== 'abandoned' && s.kind !== 'nsdr' && toLocalDateKey(s.completedAt) === today)
-        .reduce((sum, s) => sum + s.durationMinutes, 0);
-    case 'focus_minutes_week': {
-      const week = getIsoWeekKey(today);
-      return state.focusSessions
-        .filter((s) => {
-          if (s.status === 'abandoned' || s.kind === 'nsdr') return false;
-          const day = toLocalDateKey(s.completedAt);
-          return day !== '' && getIsoWeekKey(day) === week;
-        })
-        .reduce((sum, s) => sum + s.durationMinutes, 0);
-    }
-    case 'ship_logs_today':
-      return (state.dailyRhythms?.shipLogs ?? []).filter((s) => s.date === today).length;
-    case 'morning_ritual_today':
-      return state.dailyRhythms?.dailyRituals?.[today]?.morningCompleted ? 1 : 0;
-    case 'streak_days':
-      return state.streak;
-    case 'urges_surfed_today':
-      return state.today.urgesSurfed ?? 0;
-    case 'urges_surfed_total':
-      return state.urgeLogs.filter((u) => (u.eventOutcome ? u.eventOutcome === 'surfed' : u.outcome === 'surfed')).length;
-    case 'clean_days_no_bypass': {
-      if ((state.today.lockBypasses ?? 0) > 0) return 0;
-      const bypassDates = new Set(
-        (state.slipLogs ?? []).filter((l) => l.type === 'lockBypassCheat').map((l) => l.date)
-      );
-      // Count back from the latest closed day and stop at the first break
-      let run = 0;
-      for (let i = state.history.length - 1; i >= 0; i--) {
-        const day = state.history[i];
-        if (day.outcome !== 'consistent' || bypassDates.has(day.date)) break;
-        run += 1;
-      }
-      return run;
-    }
-  }
 }
 
 function appendLedger(
@@ -299,116 +211,6 @@ function appendLedger(
     source,
   };
   return [entry, ...ledger].slice(0, 40);
-}
-
-/** Award XP and Coins after completing a guided habit session (plus daily consistency bonus once/day). */
-export function awardSessionRewards(
-  state: UserState,
-  habitName: string,
-  nowIso: string = new Date().toISOString()
-): { state: UserState; xpEarned: number; coinsEarned: number; consistencyBonus: boolean } {
-  const prog = getProgression(state);
-  let xpEarned = HABIT_SESSION_XP;
-  let coinsEarned = HABIT_SESSION_COINS;
-  let ledger = appendLedger(prog.coinLedger, HABIT_SESSION_COINS, `Completed ${habitName}`, 'habit', nowIso);
-  let lastConsistencyCoinDate = prog.lastConsistencyCoinDate ?? null;
-  let consistencyBonus = false;
-
-  const doneCount = Object.keys(state.today.completedDeltas).length;
-  const activeCount = state.assignedHabitIds.length;
-  const neededForConsistency = activeCount > 0 ? Math.min(activeCount, Math.max(1, Math.ceil(activeCount * 0.65))) : 1;
-
-  if (activeCount > 0 && doneCount >= neededForConsistency && lastConsistencyCoinDate !== state.today.date) {
-    xpEarned += CONSISTENCY_DAILY_XP;
-    coinsEarned += CONSISTENCY_DAILY_COINS;
-    lastConsistencyCoinDate = state.today.date;
-    consistencyBonus = true;
-    ledger = appendLedger(ledger, CONSISTENCY_DAILY_COINS, 'Daily consistency bonus', 'consistency', nowIso);
-  }
-
-  const nextXp = prog.xp + xpEarned;
-  return {
-    state: {
-      ...state,
-      progression: {
-        ...prog,
-        xp: nextXp,
-        level: computeLevelFromXp(nextXp),
-        coins: prog.coins + coinsEarned,
-        lastConsistencyCoinDate,
-        coinLedger: ledger,
-      },
-    },
-    xpEarned,
-    coinsEarned,
-    consistencyBonus,
-  };
-}
-
-/** Claim a completed mission reward idempotently (awards XP, Coins, and optional Freeze Shields). */
-export function claimMissionReward(
-  state: UserState,
-  missionId: string,
-  nowIso: string = new Date().toISOString()
-): {
-  state: UserState;
-  claimed: boolean;
-  xpEarned: number;
-  coinsEarned: number;
-  freezesEarned: number;
-} {
-  const mission = MISSIONS_CATALOG.find((m) => m.id === missionId);
-  if (!mission) {
-    return { state, claimed: false, xpEarned: 0, coinsEarned: 0, freezesEarned: 0 };
-  }
-  const prog = getProgression(state);
-  const claimKey = getMissionClaimKey(mission, state.today.date);
-  if (prog.claimedMissionIds.includes(claimKey)) {
-    return { state, claimed: false, xpEarned: 0, coinsEarned: 0, freezesEarned: 0 };
-  }
-  const progress = getMissionProgress(state, mission);
-  if (progress < mission.target) {
-    return { state, claimed: false, xpEarned: 0, coinsEarned: 0, freezesEarned: 0 };
-  }
-
-  const nextXp = prog.xp + mission.xpReward;
-  const nextCoins = prog.coins + mission.coinReward;
-  const nextFreezes = Math.min(MAX_FREEZES, state.freezes + mission.freezeReward);
-  const freezesEarned = nextFreezes - state.freezes;
-
-  return {
-    state: {
-      ...state,
-      freezes: nextFreezes,
-      progression: {
-        ...prog,
-        xp: nextXp,
-        level: computeLevelFromXp(nextXp),
-        coins: nextCoins,
-        claimedMissionIds: [claimKey, ...prog.claimedMissionIds].slice(0, 120),
-        coinLedger: appendLedger(
-          prog.coinLedger,
-          mission.coinReward,
-          `Mission: ${mission.title}`,
-          'mission',
-          nowIso
-        ),
-      },
-    },
-    claimed: true,
-    xpEarned: mission.xpReward,
-    coinsEarned: mission.coinReward,
-    freezesEarned,
-  };
-}
-
-/** Missions that are finished and still waiting to be claimed. */
-export function countClaimableMissions(state: UserState): number {
-  const claimed = new Set(getProgression(state).claimedMissionIds);
-  return MISSIONS_CATALOG.filter(
-    (m) =>
-      !claimed.has(getMissionClaimKey(m, state.today.date)) && getMissionProgress(state, m) >= m.target
-  ).length;
 }
 
 /** Award XP and Coins for beating an urge (first 3 a day, matching the daily Elo cap). */
@@ -443,11 +245,6 @@ export function awardUrgeSurfedRewards(
   };
 }
 
-export const QUIT_STEP_XP = 20;
-export const QUIT_CLEAN_DAY_XP = 15;
-export const QUIT_STEP_COINS = 6;
-export const QUIT_CLEAN_DAY_COINS = 4;
-
 /** XP and Coins for the quit roadmap. Elo is left alone, so nobody is ranked on their recovery. */
 export function awardQuitRewards(
   state: UserState,
@@ -480,82 +277,6 @@ export function awardQuitRewards(
   };
 }
 
-/** Spend Coins on Save Shields (up to MAX_FREEZES) or cosmetic profile crests. */
-export function purchaseCoinShopItem(
-  state: UserState,
-  itemId: string,
-  nowIso: string = new Date().toISOString()
-): { state: UserState; purchased: boolean; itemName?: string; error?: string } {
-  const item = COIN_SHOP_ITEMS.find((i) => i.id === itemId);
-  if (!item) return { state, purchased: false, error: 'Item not found.' };
-  const prog = getProgression(state);
-
-  if (item.category === 'consumable' && item.id === 'save_shield') {
-    if (state.freezes >= MAX_FREEZES) {
-      return { state, purchased: false, error: `You already hold the max ${MAX_FREEZES} Save Shields.` };
-    }
-    if (prog.coins < item.cost) {
-      return { state, purchased: false, error: `Need ${item.cost - prog.coins} more Coins.` };
-    }
-    return {
-      state: {
-        ...state,
-        freezes: Math.min(MAX_FREEZES, state.freezes + 1),
-        progression: {
-          ...prog,
-          coins: prog.coins - item.cost,
-          coinLedger: appendLedger(prog.coinLedger, -item.cost, 'Bought Save Shield', 'shop', nowIso),
-        },
-      },
-      purchased: true,
-      itemName: item.name,
-    };
-  }
-
-  if (prog.unlockedItems.includes(item.id)) {
-    return { state, purchased: false, error: 'Already unlocked.' };
-  }
-  if (prog.coins < item.cost) {
-    return { state, purchased: false, error: `Need ${item.cost - prog.coins} more Coins.` };
-  }
-  return {
-    state: {
-      ...state,
-      progression: {
-        ...prog,
-        coins: prog.coins - item.cost,
-        unlockedItems: [...prog.unlockedItems, item.id],
-        coinLedger: appendLedger(prog.coinLedger, -item.cost, `Unlocked ${item.name}`, 'shop', nowIso),
-      },
-    },
-    purchased: true,
-    itemName: item.name,
-  };
-}
-
-/** Build a calm, clearly labeled local benchmark leaderboard merged with the user's real stats. */
-export function buildPreviewLeaderboard(
-  state: UserState,
-  displayName: string
-): LeaderboardEntry[] {
-  const prog = getProgression(state);
-  const current: LeaderboardEntry = {
-    userId: 'me',
-    displayName: displayName || 'You',
-    elo: Math.round(state.elo),
-    xp: prog.xp,
-    level: prog.level,
-    streak: state.streak,
-    isCurrentUser: true,
-  };
-  const benchmarks: LeaderboardEntry[] = [
-    { userId: 'bench_1', displayName: 'Cohort Anchor A', elo: 1240, xp: 1450, level: 4, streak: 14, isPreview: true },
-    { userId: 'bench_2', displayName: 'Cohort Anchor B', elo: 1090, xp: 780, level: 3, streak: 7, isPreview: true },
-    { userId: 'bench_3', displayName: 'Cohort Anchor C', elo: 940, xp: 320, level: 2, streak: 4, isPreview: true },
-  ];
-  return [...benchmarks, current].sort((a, b) => b.xp - a.xp || b.elo - a.elo);
-}
-
 /** Unlock a Profile Studio cosmetic (banner, frame, or live effect) using EloHabit Coins. */
 export function purchaseProfileCosmetic(
   state: UserState,
@@ -565,6 +286,9 @@ export function purchaseProfileCosmetic(
   nowIso: string = new Date().toISOString()
 ): { state: UserState; purchased: boolean; error?: string } {
   const prog = getProgression(state);
+  if (!Number.isFinite(cost)) {
+    return { state, purchased: false, error: 'Invalid item cost.' };
+  }
   if (cost <= 0 || prog.unlockedItems.includes(unlockKey)) {
     return { state, purchased: true };
   }

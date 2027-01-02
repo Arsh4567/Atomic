@@ -1,3 +1,5 @@
+import { registerSwUpdateTracker } from '../hooks/usePwaInstall';
+
 export interface DailyReminderPrefs {
   /** Morning kickoff reminder toggle */
   enabled: boolean;
@@ -11,11 +13,13 @@ export interface DailyReminderPrefs {
   lastEveningSentDate: string | null;
   /** Show badge on Home Screen app icon when today's roadmap check-in is open */
   appBadgeEnabled: boolean;
-  /** Fire phone alert when a Focus Timer finishes */
+  /** Fire alert when a Focus Timer finishes */
   focusAlertEnabled: boolean;
 }
 
 const STORAGE_KEY = 'elohabit_daily_reminder_v1';
+const REMINDER_ICON = '/icons/app-icon-192.png?v=2';
+const REMINDER_BADGE = '/icons/badge-96.png?v=1';
 
 export const DEFAULT_REMINDER_PREFS: DailyReminderPrefs = {
   enabled: false,
@@ -29,6 +33,14 @@ export const DEFAULT_REMINDER_PREFS: DailyReminderPrefs = {
 };
 
 let swPromise: Promise<ServiceWorkerRegistration | null> | null = null;
+let periodicSyncActive = false;
+
+/** Strictly validates 24-hour HH:MM strings (00:00–23:59). */
+export function isValidHHMM(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{2}:\d{2}$/.test(value)) return false;
+  const [h, m] = value.split(':').map(Number);
+  return Number.isInteger(h) && Number.isInteger(m) && h >= 0 && h <= 23 && m >= 0 && m <= 59;
+}
 
 export function supportsNotifications(): boolean {
   return typeof window !== 'undefined' && 'Notification' in window;
@@ -40,6 +52,26 @@ export function supportsAppBadge(): boolean {
     typeof (navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void> }).setAppBadge ===
       'function'
   );
+}
+
+export function supportsPeriodicSync(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    'serviceWorker' in navigator &&
+    typeof ServiceWorkerRegistration !== 'undefined' &&
+    'periodicSync' in ServiceWorkerRegistration.prototype
+  );
+}
+
+export function isPeriodicSyncRegistered(): boolean {
+  return periodicSyncActive;
+}
+
+export function isIosDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent;
+  const isIpadOs = navigator.platform === 'MacIntel' && (navigator.maxTouchPoints ?? 0) > 1;
+  return /iPad|iPhone|iPod/.test(ua) || isIpadOs;
 }
 
 export function getNotificationPermission(): NotificationPermission | 'unsupported' {
@@ -54,19 +86,15 @@ export function loadReminderPrefs(): DailyReminderPrefs {
     const parsed = JSON.parse(raw) as Partial<DailyReminderPrefs>;
     return {
       enabled: Boolean(parsed.enabled),
-      time:
-        typeof parsed.time === 'string' && /^\d{2}:\d{2}$/.test(parsed.time)
-          ? parsed.time
-          : DEFAULT_REMINDER_PREFS.time,
+      time: isValidHHMM(parsed.time) ? parsed.time : DEFAULT_REMINDER_PREFS.time,
       lastSentDate: typeof parsed.lastSentDate === 'string' ? parsed.lastSentDate : null,
       eveningEnabled:
         typeof parsed.eveningEnabled === 'boolean'
           ? parsed.eveningEnabled
           : DEFAULT_REMINDER_PREFS.eveningEnabled,
-      eveningTime:
-        typeof parsed.eveningTime === 'string' && /^\d{2}:\d{2}$/.test(parsed.eveningTime)
-          ? parsed.eveningTime
-          : DEFAULT_REMINDER_PREFS.eveningTime,
+      eveningTime: isValidHHMM(parsed.eveningTime)
+        ? parsed.eveningTime
+        : DEFAULT_REMINDER_PREFS.eveningTime,
       lastEveningSentDate:
         typeof parsed.lastEveningSentDate === 'string' ? parsed.lastEveningSentDate : null,
       appBadgeEnabled:
@@ -103,12 +131,14 @@ export function ensureServiceWorker(): Promise<ServiceWorkerRegistration | null>
     swPromise = (async () => {
       try {
         const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+        registerSwUpdateTracker(reg);
         const ready = await Promise.race([
           navigator.serviceWorker.ready,
           new Promise<ServiceWorkerRegistration | null>((resolve) =>
             window.setTimeout(() => resolve(reg?.active ? reg : null), 4000)
           ),
         ]);
+        if (ready) registerSwUpdateTracker(ready);
         return ready ?? reg;
       } catch (err) {
         console.warn('Service worker registration failed:', err);
@@ -134,8 +164,10 @@ export async function registerPeriodicReminderSync(): Promise<boolean> {
     await periodicSync.register('elohabit-streak-check', {
       minInterval: 4 * 60 * 60 * 1000, // 4 hours
     });
+    periodicSyncActive = true;
     return true;
   } catch {
+    periodicSyncActive = false;
     return false;
   }
 }
@@ -143,18 +175,30 @@ export async function registerPeriodicReminderSync(): Promise<boolean> {
 /** Read by public/sw.js, which cannot see localStorage. Keep the two names in step. */
 const REMINDER_CACHE = 'reminder-status-v1';
 const REMINDER_STATUS_URL = '/__reminder-status.json';
+let lastSharedStatus = '';
 
-/** Tell the background worker whether today's roadmap check-in is still open. */
-export async function shareReminderStatus(roadOpen: boolean, todayKey: string): Promise<void> {
+/** Tell the background worker whether today's roadmap check-in is still open and current schedule. */
+export async function shareReminderStatus(
+  roadOpen: boolean,
+  todayKey: string,
+  hasActivePlan = roadOpen
+): Promise<void> {
   if (typeof caches === 'undefined') return;
   const prefs = loadReminderPrefs();
   const status = JSON.stringify({
-    enabled: prefs.enabled && prefs.eveningEnabled,
+    enabled: prefs.enabled,
+    morningEnabled: prefs.enabled,
+    morningTime: prefs.time,
+    eveningEnabled: prefs.enabled && prefs.eveningEnabled,
+    eveningTime: prefs.eveningTime,
     time: prefs.eveningTime,
+    sentMorningDate: prefs.lastSentDate,
+    sentEveningDate: prefs.lastEveningSentDate,
     sentDate: prefs.lastEveningSentDate,
     date: todayKey,
     pending: roadOpen ? 1 : 0,
     roadOpen,
+    hasActivePlan,
   });
   if (status === lastSharedStatus) return;
   try {
@@ -165,12 +209,44 @@ export async function shareReminderStatus(roadOpen: boolean, todayKey: string): 
     // Private mode or no storage left: background reminders just stay quiet
   }
 }
-let lastSharedStatus = '';
+
+/** Clear local reminder prefs and cached SW reminder status (used on sign-out / account reset). */
+export async function clearReminderStatus(): Promise<void> {
+  lastSharedStatus = '';
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+  if (typeof caches !== 'undefined') {
+    await caches.delete(REMINDER_CACHE).catch(() => undefined);
+  }
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    try {
+      const reg = await navigator.serviceWorker.getRegistration('/');
+      reg?.active?.postMessage({ type: 'clear-reminder-status' });
+    } catch {
+      // ignore SW messaging errors
+    }
+  }
+  await updateAppIconBadge(0);
+}
 
 /** Ask the worker to keep a copy of every app file, so all screens open offline. */
 export async function cacheAppForOffline(): Promise<void> {
   const reg = await ensureServiceWorker();
-  reg?.active?.postMessage({ type: 'cache-app' });
+  if (!reg) return;
+  if (reg.active) {
+    reg.active.postMessage({ type: 'cache-app' });
+    return;
+  }
+  const worker = reg.installing ?? reg.waiting;
+  if (!worker) return;
+  worker.addEventListener('statechange', () => {
+    if (worker.state === 'activated') {
+      worker.postMessage({ type: 'cache-app' });
+    }
+  });
 }
 
 /** Update or clear the Home Screen app icon badge count (1 when today's roadmap check-in is open, 0 when done). */
@@ -198,6 +274,9 @@ export async function requestReminderPermission(): Promise<NotificationPermissio
     void ensureServiceWorker().then(() => registerPeriodicReminderSync());
     return 'granted';
   }
+  if (Notification.permission === 'denied') {
+    return 'denied';
+  }
   try {
     const result = await Notification.requestPermission();
     if (result === 'granted') {
@@ -218,6 +297,7 @@ export interface HabitNotificationOptions {
   url?: string;
   tag?: string;
   urgent?: boolean;
+  renotify?: boolean;
   actions?: Array<{ action: string; title: string }>;
 }
 
@@ -233,36 +313,45 @@ export async function sendHabitNotification(
   if (!supportsNotifications()) {
     return {
       ok: false,
-      reason: 'This browser does not support notifications. Try Chrome or install the app on your Home Screen.',
+      reason: isIosDevice()
+        ? 'On iPhone/iPad, tap Share → “Add to Home Screen” first to unlock notifications.'
+        : 'This browser does not support notifications. Try Chrome or install EloHabit on your Home Screen.',
     };
   }
   if (Notification.permission !== 'granted') {
     return {
       ok: false,
-      reason: 'Allow notifications in your browser or site settings first.',
+      reason:
+        Notification.permission === 'denied'
+          ? 'Notifications are blocked. Open your browser site settings for EloHabit and set Notifications to Allow.'
+          : 'Allow notifications first to turn on reminders.',
     };
   }
 
   const swOptions: NotificationOptions & {
     vibrate?: number[];
+    renotify?: boolean;
+    timestamp?: number;
     actions?: Array<{ action: string; title: string }>;
   } = {
     body,
-    icon: '/icons/app-icon-192.png',
-    badge: '/icons/app-icon-192.png',
+    icon: REMINDER_ICON,
+    badge: REMINDER_BADGE,
     tag: extra.tag || 'elohabit-daily-reminder',
+    renotify: extra.renotify ?? false,
+    timestamp: Date.now(),
     data: { url: extra.url || '/' },
     vibrate: extra.urgent ? [180, 80, 180, 80, 180] : [120, 60, 120],
     actions: extra.actions ?? [
       { action: 'open-neuron', title: 'Open Neuron' },
-      { action: 'open-urge', title: 'Neuron' },
+      { action: 'open-focus', title: 'Start Focus' },
     ],
   };
 
   if ('serviceWorker' in navigator) {
     try {
       const reg = await ensureServiceWorker();
-      if (reg && typeof reg.showNotification === 'function') {
+      if (reg && reg.active && typeof reg.showNotification === 'function') {
         await reg.showNotification(title, swOptions);
         return { ok: true };
       }
@@ -274,7 +363,8 @@ export async function sendHabitNotification(
   try {
     new Notification(title, {
       body,
-      icon: '/icons/app-icon-192.png',
+      icon: REMINDER_ICON,
+      badge: REMINDER_BADGE,
       tag: swOptions.tag,
       data: swOptions.data,
     });
@@ -285,7 +375,7 @@ export async function sendHabitNotification(
     if (/illegal constructor|service\s*worker/i.test(msg)) {
       return {
         ok: false,
-        reason: 'Please reload the page once so reminders can activate, then tap Test again.',
+        reason: 'Please reload the page once so reminders can activate, then tap Send a test again.',
       };
     }
     return {
@@ -296,8 +386,8 @@ export async function sendHabitNotification(
 }
 
 export function isTimeReached(targetHHMM: string, now: Date = new Date()): boolean {
+  if (!isValidHHMM(targetHHMM)) return false;
   const [targetH, targetM] = targetHHMM.split(':').map(Number);
-  if (!Number.isFinite(targetH) || !Number.isFinite(targetM)) return false;
   const currentMins = now.getHours() * 60 + now.getMinutes();
   return currentMins >= targetH * 60 + targetM;
 }
@@ -314,31 +404,39 @@ export async function checkAndFireSmartReminders(
 ): Promise<'morning' | 'evening' | null> {
   if (!roadOpen) return null;
   const prefs = loadReminderPrefs();
+  if (!prefs.enabled) return null;
   if (!supportsNotifications() || Notification.permission !== 'granted') return null;
 
-  // 1. Evening Lamp Check-In (takes priority late in the day if today has no answer yet)
-  if (
-    prefs.enabled &&
+  const eveningDue =
     prefs.eveningEnabled &&
     prefs.lastEveningSentDate !== todayKey &&
-    isTimeReached(prefs.eveningTime, now)
-  ) {
+    isTimeReached(prefs.eveningTime, now);
+
+  // 1. Evening Lamp Check-In (takes priority late in the day; also skips stale morning nag)
+  if (eveningDue) {
     const res = await sendHabitNotification('How was today?', "One tap lights today's lamp.", {
       url: '/neuron',
       tag: 'elohabit-evening-streak',
       actions: [
-        { action: 'open-neuron', title: 'Open Neuron' },
-        { action: 'open-manifestation', title: 'Manifestation' },
+        { action: 'open-neuron', title: 'Check in' },
+        { action: 'dismiss', title: 'Later' },
       ],
     });
     if (res.ok) {
-      saveReminderPrefs({ ...prefs, lastEveningSentDate: todayKey });
+      const latest = loadReminderPrefs();
+      saveReminderPrefs({
+        ...latest,
+        lastEveningSentDate: todayKey,
+        lastSentDate: latest.lastSentDate ?? todayKey,
+      });
       return 'evening';
     }
+    return null;
   }
 
-  // 2. Morning Kickoff Reminder
-  if (prefs.enabled && prefs.lastSentDate !== todayKey && isTimeReached(prefs.time, now)) {
+  // 2. Morning Kickoff Reminder (only before evening window if evening is enabled)
+  const beforeEvening = !prefs.eveningEnabled || !isTimeReached(prefs.eveningTime, now);
+  if (beforeEvening && prefs.lastSentDate !== todayKey && isTimeReached(prefs.time, now)) {
     const res = await sendHabitNotification(
       'New day on your road',
       'Check your next step and keep the lamps moving toward morning.',
@@ -346,13 +444,14 @@ export async function checkAndFireSmartReminders(
         url: '/neuron',
         tag: 'elohabit-morning-kickoff',
         actions: [
-          { action: 'open-neuron', title: 'Open Neuron' },
+          { action: 'open-neuron', title: 'Open road' },
           { action: 'open-focus', title: 'Start Focus' },
         ],
       }
     );
     if (res.ok) {
-      saveReminderPrefs({ ...prefs, lastSentDate: todayKey });
+      const latest = loadReminderPrefs();
+      saveReminderPrefs({ ...latest, lastSentDate: todayKey });
       return 'morning';
     }
   }
@@ -369,17 +468,39 @@ export async function checkAndFireDailyReminder(
   return fired !== null;
 }
 
-/** Fires a celebration notification when a Focus Timer completes while user is in another tab/app. */
-export async function sendFocusCompleteNotification(minutes: number): Promise<void> {
+/**
+ * Fires a completion notification when a Focus Timer finishes while the user is
+ * in another tab, app, or browser window.
+ */
+export async function sendFocusCompleteNotification(
+  minutes: number,
+  options: { force?: boolean } = {}
+): Promise<SendNotificationResult> {
   const prefs = loadReminderPrefs();
-  if (!prefs.focusAlertEnabled) return;
-  if (!supportsNotifications() || Notification.permission !== 'granted') return;
-  await sendHabitNotification(
+  if (!prefs.focusAlertEnabled) return { ok: false, reason: 'Focus alerts are turned off.' };
+  if (!supportsNotifications() || Notification.permission !== 'granted') {
+    return { ok: false, reason: 'Notifications are not allowed yet.' };
+  }
+
+  // Avoid spamming an OS banner when the user is actively staring at the app window
+  if (
+    !options.force &&
+    typeof document !== 'undefined' &&
+    document.visibilityState === 'visible' &&
+    typeof document.hasFocus === 'function' &&
+    document.hasFocus()
+  ) {
+    return { ok: false, reason: 'Skipped while app is focused.' };
+  }
+
+  return sendHabitNotification(
     'Focus session finished',
-    `${minutes} minutes done. Time for a break.`,
+    `${minutes} minute${minutes === 1 ? '' : 's'} done. Time for a break.`,
     {
       url: '/focus',
       tag: 'elohabit-focus-complete',
+      renotify: true,
+      urgent: true,
       actions: [
         { action: 'open-focus', title: 'View Focus' },
         { action: 'open-roadmap', title: 'Open roadmap' },

@@ -75,9 +75,6 @@ export function QuotaPanel({ quota, isGuest, compact = false }: QuotaPanelProps)
             </span>
             <span className="text-[var(--ink-muted)]">Uses more</span>
           </div>
-          <p className="text-[11px] leading-snug text-[var(--ink-muted)] pt-1">
-            Both models share one daily allowance calculated by usage. Refreshes at midnight UTC.
-          </p>
         </div>
       )}
     </div>

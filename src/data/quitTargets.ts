@@ -447,33 +447,3 @@ export const HELP_LINES: HelpLine[] = [
   { place: 'USA', name: 'Call or text 988', detail: 'Free, day and night', href: 'tel:988' },
   { place: 'UK and Ireland', name: 'Samaritans: 116 123', detail: 'Free, day and night', href: 'tel:116123' },
 ];
-
-/** 12 plain-English rebuttals for the most common thoughts that talk people back into a habit. */
-export const SHARED_EXCUSE_BREAKERS: ReadonlyArray<[string, string]> = [
-  ['Just this once.', '“Once” is almost never once — it wakes the whole loop back up. Wait 10 minutes first.'],
-  ['I already slipped, so today is ruined.', 'One slip is one moment, not the whole day. Stopping now keeps it small.'],
-  ['I had a rough day, I earned a break.', 'You earned real rest, not a habit that leaves you feeling worse an hour later.'],
-  ['I will start fresh on Monday.', 'Monday feels easier only because it is far away. You can protect the next hour right now.'],
-  ['It helps me calm down.', 'It numbs things for 5 minutes, then adds guilt and restlessness on top.'],
-  ['Nobody will know.', 'You will know tomorrow morning when you wake up tired or annoyed with yourself.'],
-  ['I am too stressed to quit right now.', 'Part of that tension is the craving itself. Ride 3 minutes before deciding.'],
-  ['One quick peek will not hurt.', 'A quick peek is how the autopilot takes over. Close the tab and stand up.'],
-  ['I can stop whenever I want.', 'Prove it right now by skipping this one.'],
-  ['Everyone else does it.', 'They are not paying the price for your sleep, focus, or goals.'],
-  ['I am bored and have nothing else to do.', 'Boredom fades in 5 minutes once you start anything real. Drink water or walk outside.'],
-  ['It is too hard right now.', 'You do not have to beat it forever — just for the next 3 minutes.'],
-];
-
-/** 10 honest, high-conviction milestone lines celebrating steady progress. */
-export const MILESTONE_COPY_LINES: readonly string[] = [
-  'Day 1 lit. The hardest part is always choosing to start.',
-  'Three days in. The loudest pull is already starting to lose its grip.',
-  'One full week. You proved you can feel an urge and still steer.',
-  'Two weeks strong. Quiet moments are starting to feel normal again.',
-  'Thirty clean days. You are building a steadier version of yourself.',
-  'Forty-five days. Old triggers still knock sometimes, and you keep walking past.',
-  'Sixty days in. Your new routine is doing the heavy lifting now.',
-  'Seventy-five days. Look how much time and calm you have taken back.',
-  'Ninety clean days. Dawn is here — keep the simple rules that brought you home.',
-  'Every clean day stays yours. Nothing can take back the work you already put in.',
-];

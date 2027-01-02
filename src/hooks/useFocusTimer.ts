@@ -32,7 +32,15 @@ export interface FocusTimerController {
   setSoundPreset: (preset: FocusSoundPreset) => void;
   setVolume: (vol: number) => void;
   toggleRun: () => void;
+  pauseTimer: () => void;
+  resumeTimer: () => void;
   resetTimer: () => void;
+  startWithConfig: (opts: {
+    seconds: number;
+    taskName?: string;
+    soundPreset?: FocusSoundPreset;
+    autoStart?: boolean;
+  }) => void;
 }
 
 /** Clamp any raw second count into the valid 0:00:00 – 24:00:00 range. */
@@ -211,6 +219,60 @@ export function useFocusTimer(
     }
   }, [running, pause, justFinished, secondsLeft, start]);
 
+  const pauseTimer = useCallback(() => {
+    if (running) pause();
+  }, [running, pause]);
+
+  const resumeTimer = useCallback(() => {
+    if (running) return;
+    const targetTotal = selectedSecondsRef.current;
+    if (targetTotal <= 0) return;
+    const audio = getFocusAudioEngine();
+    audio.unlock();
+    const restarting = justFinished || secondsLeft <= 0;
+    setJustFinished(false);
+    if (restarting || secondsLeft === targetTotal) {
+      audio.playChime('start', true);
+    }
+    if (restarting) {
+      start(targetTotal);
+    } else {
+      start();
+    }
+  }, [running, justFinished, secondsLeft, start]);
+
+  const startWithConfig = useCallback(
+    (opts: {
+      seconds: number;
+      taskName?: string;
+      soundPreset?: FocusSoundPreset;
+      autoStart?: boolean;
+    }) => {
+      const clamped = clampFocusSeconds(opts.seconds);
+      selectedSecondsRef.current = clamped;
+      setSelectedSeconds(clamped);
+      if (opts.taskName !== undefined) {
+        taskNameRef.current = opts.taskName;
+        setTaskName(opts.taskName);
+      }
+      if (opts.soundPreset !== undefined) {
+        getFocusAudioEngine().unlock();
+        soundPresetRef.current = opts.soundPreset;
+        setSoundPresetState(opts.soundPreset);
+      }
+      setJustFinished(false);
+      if (opts.autoStart && clamped > 0) {
+        const audio = getFocusAudioEngine();
+        audio.unlock();
+        audio.playChime('start', true);
+        start(clamped);
+      } else {
+        reset(clamped);
+      }
+    },
+    [start, reset]
+  );
+
   const resetTimer = useCallback(() => {
     pause();
     getFocusAudioEngine().stopSoundscape();
@@ -241,6 +303,9 @@ export function useFocusTimer(
     setSoundPreset,
     setVolume,
     toggleRun,
+    pauseTimer,
+    resumeTimer,
     resetTimer,
+    startWithConfig,
   };
 }

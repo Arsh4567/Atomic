@@ -55,33 +55,33 @@ export interface UrgeInterventionMeta {
 export const URGE_INTERVENTIONS: readonly UrgeInterventionMeta[] = [
   {
     id: 'physiological_sigh',
-    label: 'Physiological Sigh',
-    shortLabel: 'Sigh',
-    subtitle: 'Double inhale + long slow exhale to settle your nervous system.',
+    label: 'Double Breath',
+    shortLabel: 'Breath',
+    subtitle: 'Two quick breaths in, one long breath out to calm down fast.',
   },
   {
     id: 'panoramic_vision',
-    label: 'Panoramic Vision',
-    shortLabel: 'Vision',
-    subtitle: 'Soften your gaze wide toward the room corners for 30 seconds.',
+    label: 'Wide View',
+    shortLabel: 'Look',
+    subtitle: 'Soften your eyes toward the room corners for 30 seconds.',
   },
   {
     id: 'mirror_checkin',
-    label: 'Mirror Check-In',
+    label: 'Mirror Check',
     shortLabel: 'Mirror',
-    subtitle: 'A quiet private glance before choosing how to spend 20 minutes.',
+    subtitle: 'Take one quiet glance before choosing how to spend the next 20 minutes.',
   },
   {
     id: 'intention_typing',
-    label: 'Intention Typing',
+    label: 'Write Why',
     shortLabel: 'Type',
-    subtitle: 'Name why and how long to break thumb autopilot.',
+    subtitle: 'Type why and how long to break autopilot.',
   },
   {
     id: 'grounding_333',
-    label: '3-3-3 & Vent Reset',
+    label: 'Ground & Vent',
     shortLabel: '3-3-3',
-    subtitle: 'Ground in the room or release stress in a wipe-clean vent pad.',
+    subtitle: 'Notice the room around you or write and wipe away stress.',
   },
 ] as const;
 

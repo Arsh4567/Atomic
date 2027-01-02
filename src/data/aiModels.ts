@@ -4,10 +4,8 @@ export interface AiModelMeta {
   id: AiModelId;
   label: string;
   tagline: string;
-  description: string;
-  usageNote: string;
   canExecuteActions: boolean;
-  starterPrompts: Array<{ title: string; subtitle: string; prompt: string }>;
+  starterPrompts: Array<{ title: string; prompt: string }>;
   thinkingSteps: string[];
 }
 
@@ -17,72 +15,58 @@ export const AI_MODELS_META: Record<AiModelId, AiModelMeta> = {
   flamingo: {
     id: 'flamingo',
     label: 'Flamingo',
-    tagline: 'Fast for talks & coaching',
-    description: 'Light, natural answers for cravings, focus blocks, and daily reflection.',
-    usageNote: 'Light usage',
+    tagline: 'Fast coaching & quick commands',
     canExecuteActions: false,
     starterPrompts: [
       {
-        title: 'Stop late scrolling',
-        subtitle: 'Make tonight easier to unwind',
-        prompt: 'Why do I keep scrolling late at night, and how can I make tonight easier?',
+        title: 'Start 25m focus',
+        prompt: 'Start a 25m focus timer with brown noise',
+      },
+      {
+        title: 'Show my status',
+        prompt: '/status',
       },
       {
         title: 'Handle a craving',
-        subtitle: 'Build a calm 3-minute urge plan',
-        prompt: 'Give me a practical 3-minute script for when a strong urge hits tonight.',
+        prompt: 'Give me a short 3-minute script for when an urge hits tonight.',
       },
       {
-        title: 'Review my progress',
-        subtitle: 'See my roadmap momentum & next step',
-        prompt: 'Give me an honest check-in on my roadmap progress, Elo rating, and best next step.',
-      },
-      {
-        title: 'Lock in a focus block',
-        subtitle: 'Beat distraction for 25 minutes',
-        prompt: 'Help me set up a clean 25-minute deep focus sprint right now.',
+        title: 'Stop late scrolling',
+        prompt: 'How can I make tonight easier so I put my phone down on time?',
       },
     ],
     thinkingSteps: [
-      'Reading your context',
-      'Weighing the simplest next step',
-      'Shaping a clear reply',
+      'Reading context',
+      'Shaping reply',
     ],
   },
   comeback: {
     id: 'comeback',
     label: 'Comeback',
-    tagline: 'Deeper thinking & roadmaps',
-    description: 'Creates personalized 90-day quit roadmaps and deep comeback strategies right inside EloHabit.',
-    usageNote: 'Uses more allowance',
+    tagline: 'Full app actions & plans',
     canExecuteActions: true,
     starterPrompts: [
       {
+        title: 'Build a 12-week plan',
+        prompt: 'Build me a 12-week deep study comeback plan starting at Tier 1 with a 21:30 cutoff.',
+      },
+      {
         title: 'Build a quit roadmap',
-        subtitle: '90-day plan for reels & feeds',
-        prompt: 'Generate a personalized 90-day quit roadmap to stop doomscrolling reels and shorts.',
+        prompt: 'Generate a 90-day quit roadmap to stop doomscrolling reels and shorts.',
       },
       {
-        title: 'Quit gaming at night',
-        subtitle: '90-day evening reset plan',
-        prompt: 'Generate a 90-day quit roadmap to stop late-night gaming and protect my sleep.',
+        title: 'Start a focus block',
+        prompt: 'Start a 45m focus block on my main task with brown noise and turn on Easy Day Floor.',
       },
       {
-        title: 'Design my bad-day plan',
-        subtitle: 'Stay steady under stress',
-        prompt: 'Help me design a bulletproof bad-day plan for exam weeks and high-stress nights.',
-      },
-      {
-        title: 'Audit my triggers',
-        subtitle: 'Find my hidden urge loops',
-        prompt: 'Walk me through my top triggers and help me choose better swaps for my worst hour.',
+        title: 'Plan tomorrow',
+        prompt: 'Turn on Dark mode and set tomorrow’s first step to open my main task for 2 minutes.',
       },
     ],
     thinkingSteps: [
-      'Understanding your goal',
-      'Mapping triggers and healthy swaps',
-      'Checking safety rules and stage pacing',
-      'Preparing your roadmap update',
+      'Understanding goal',
+      'Planning actions',
+      'Updating EloHabit',
     ],
   },
 };

@@ -71,10 +71,9 @@ export function StepSheet({ step, plan, onComplete, onStartWave, onGoToFocus, on
       {locked && (
         <p className="flex items-center gap-2.5 rounded-2xl bg-[var(--elevated)] px-4 py-3 text-[14px] text-[var(--ink-secondary)]">
           <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
-          Opens on clean day {step.day}. A look ahead is fine.
+          Unlocks on day {step.day}.
         </p>
       )}
-      <p className="text-[15.5px] leading-relaxed text-[var(--ink-secondary)]">{step.why}</p>
 
       {step.kind === 'checklist' && !locked ? (
         <ul className="space-y-2">

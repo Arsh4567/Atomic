@@ -35,10 +35,6 @@ export function hapticHabitToggle(): void {
   triggerHaptic(10);
 }
 
-export function hapticSaveWave(): void {
-  triggerHaptic(8);
-}
-
 export function hapticAllCleared(): void {
   triggerHaptic([8, 30, 14]);
 }

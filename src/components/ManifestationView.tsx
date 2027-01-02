@@ -44,9 +44,9 @@ const MODE_OPTIONS: Array<{
     label: 'Me on day one',
     titlePlaceholder: 'e.g. Why I am done starting over',
     bodyLabel: 'Transcript or pledge (optional)',
-    bodyPlaceholder: 'Write a few words to show alongside your voice inside /neuron...',
+    bodyPlaceholder: 'Write a few words to show alongside your voice in Neuron...',
     saveLabel: 'Save note',
-    helper: 'Record your Day 1 voice message. It connects straight to /neuron as "Me on day one".',
+    helper: 'Record your Day 1 voice message. It plays in Neuron as "Me on day one".',
   },
   {
     id: 'letter',
@@ -55,7 +55,7 @@ const MODE_OPTIONS: Array<{
     bodyLabel: 'Your letter to future you',
     bodyPlaceholder: 'Write honestly to the version of you standing at the edge of a slip...',
     saveLabel: 'Save letter',
-    helper: 'Appears on /neuron whenever an urge hits so your past self speaks first.',
+    helper: 'Shows up in Neuron whenever an urge hits so your past self speaks first.',
   },
   {
     id: 'entry',
@@ -413,22 +413,17 @@ export const ManifestationView = memo(function ManifestationView({
         }
       />
 
-      {/* Live link status showing what plays on /neuron */}
+      {/* Live link status showing what plays in Neuron */}
       <section className="calm-card rounded-2xl p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="text-[13px] font-semibold text-[var(--ink)]">Connected to /neuron</p>
-            <p className="text-[12.5px] text-[var(--ink-secondary)]">
-              Your Day 1 voice and letter from the past appear automatically whenever an urge hits.
-            </p>
-          </div>
+          <p className="text-[13px] font-semibold text-[var(--ink)]">Neuron</p>
           {onOpenNeuron && (
             <button
               type="button"
               onClick={onOpenNeuron}
               className="calm-btn-secondary min-h-[40px] px-3.5 rounded-xl text-[12.5px] font-semibold cursor-pointer whitespace-nowrap"
             >
-              Preview on /neuron
+              Preview
             </button>
           )}
         </div>
@@ -440,7 +435,7 @@ export const ManifestationView = memo(function ManifestationView({
                 Me on day one
               </p>
               <p className="text-[13px] font-medium text-[var(--ink)] truncate">
-                {activeDayOneVoice ? activeDayOneVoice.title : 'Not recorded yet'}
+                {activeDayOneVoice ? activeDayOneVoice.title : 'Empty'}
               </p>
             </div>
             {activeDayOneVoice && (
@@ -464,7 +459,7 @@ export const ManifestationView = memo(function ManifestationView({
               Letter from past
             </p>
             <p className="text-[13px] font-medium text-[var(--ink)] truncate">
-              {activeLetter ? activeLetter.title : 'Not written yet'}
+              {activeLetter ? activeLetter.title : 'Empty'}
             </p>
           </div>
         </div>
@@ -506,8 +501,6 @@ export const ManifestationView = memo(function ManifestationView({
             );
           })}
         </div>
-
-        <p className="text-[13px] text-[var(--ink-secondary)]">{activeModeMeta.helper}</p>
 
         <form onSubmit={handleSaveTextNote} className="space-y-3">
           <div>
@@ -598,7 +591,7 @@ export const ManifestationView = memo(function ManifestationView({
 
         {notes.length === 0 ? (
           <p className="p-8 text-center text-[13px] text-[var(--ink-secondary)]">
-            Nothing saved yet. Record &ldquo;Me on day one&rdquo; or write your first letter from the past.
+            Nothing saved yet.
           </p>
         ) : (
           <ul className="divide-y divide-[var(--border-subtle)]">

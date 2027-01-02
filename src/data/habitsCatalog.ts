@@ -4,7 +4,6 @@ import type {
   Habit,
   HabitContextTag,
   HabitElo,
-  HabitPackDefinition,
   HabitPillar,
   HabitSystemStep,
   HabitTier,
@@ -141,36 +140,6 @@ export const DEFAULT_HABITS_CATALOG: Habit[] = [
   {"id": "curiosity-question", "pillar": "Skill & Growth", "tier": 1, "tierLabel": "Tiny", "habitElo": 600, "name": "Research 1 Curious Question", "actionSpec": "Look up how something fascinating works and take 3 bullet notes.", "timeNeeded": "10 min", "estimatedMinutes": 10, "durationSeconds": 600, "coreBenefit": "Keeps curiosity alive beyond school textbooks.", "fixesProblem": "Boredom and losing curiosity", "contextTag": "Solo", "timeWindow": "anytime", "icon": "/icons/habits/curiosity-question.webp"},
   {"id": "review-monthly-goals", "pillar": "Skill & Growth", "tier": 1, "tierLabel": "Tiny", "habitElo": 600, "name": "Check Your Big Goal", "actionSpec": "Read your main 60-day goal and check if today's actions match it.", "timeNeeded": "3 min", "estimatedMinutes": 3, "durationSeconds": 180, "coreBenefit": "Keeps your daily compass pointed in the right direction.", "fixesProblem": "Drifting off course for weeks", "contextTag": "Solo", "timeWindow": "morning", "icon": "/icons/habits/review-monthly-goals.webp"},
   {"id": "ship-something-small", "pillar": "Skill & Growth", "tier": 3, "tierLabel": "Hard", "habitElo": 1400, "name": "Finish & Share 1 Small Thing", "actionSpec": "Complete and share one small piece of work (a note, post, or code fix).", "timeNeeded": "20 min", "estimatedMinutes": 20, "durationSeconds": 1200, "coreBenefit": "Builds a bias for action over perfectionism.", "fixesProblem": "Endless overthinking without finishing", "contextTag": "Work", "timeWindow": "anytime", "icon": "/icons/habits/ship-something-small.webp"},
-];
-
-/**
- * Curated packs populate dynamically once a System file supplies packs or habits.
- */
-export const CURATED_HABIT_PACKS: HabitPackDefinition[] = [
-  {
-    id: 'builder_proof_of_work',
-    title: 'Board Exam Focus',
-    subtitle: '25m deep study, phone away, note review, and 10 practice problems.',
-    habitIds: ['deep-study-25', 'phone-away-study', 'active-note-review', 'solve-10-math'],
-  },
-  {
-    id: 'digital_detox_bookends',
-    title: 'Quit Reels & Shorts',
-    subtitle: 'No morning scroll, no Reels block, phone away from bed, and 2m start rule.',
-    habitIds: ['no-morning-scroll', 'no-reels-block', 'no-bed-phone', 'two-min-rule'],
-  },
-  {
-    id: 'circadian_sleep',
-    title: 'Morning Comeback',
-    subtitle: 'Wake on first alarm, morning water, 10m sunlight, and make your bed.',
-    habitIds: ['no-snooze-alarm', 'morning-water', 'morning-sunlight', 'make-your-bed'],
-  },
-  {
-    id: 'amcc_micro_sucks',
-    title: 'Fitness & Energy',
-    subtitle: 'Daily pushups, 15m brisk walk, 2L water goal, and fruit instead of junk.',
-    habitIds: ['daily-pushups', 'brisk-walk', 'hydration-goal', 'no-junk-snacks'],
-  },
 ];
 
 const VALID_PILLARS = new Set<string>(HABIT_PILLARS);

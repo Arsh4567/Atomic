@@ -67,14 +67,9 @@ export const UrgeSosView = memo(function UrgeSosView({
   return (
     <div className="space-y-8 animate-panel-in pb-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[var(--amber)]">
-            Quit any habit
-          </p>
-          <h1 className="text-[32px] sm:text-[38px] font-bold tracking-[-0.036em] leading-[1.05] text-[var(--ink)]">
-            Neuron <span className="type-accent-amber">Rewire</span>
-          </h1>
-        </div>
+        <h1 className="text-[32px] sm:text-[38px] font-bold tracking-[-0.036em] leading-[1.05] text-[var(--ink)]">
+          Neuron
+        </h1>
         {wonToday > 0 && (
           <p className="num px-3 py-1 rounded-full bg-[var(--sage-soft)] border border-[var(--sage-border)] text-[13px] font-semibold text-[var(--sage-strong)] shrink-0">
             {wonToday} {wonToday === 1 ? 'craving' : 'cravings'} beaten today

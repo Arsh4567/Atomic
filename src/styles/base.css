@@ -17,7 +17,7 @@
 
 @layer base {
   html,
-  body {
+body {
     background-color: var(--canvas);
     color: var(--ink);
     font-family: var(--font-sans);
@@ -38,8 +38,8 @@
   }
 
   h1,
-  h2,
-  h3 {
+h2,
+h3 {
     font-family: var(--font-display);
     font-optical-sizing: auto;
     letter-spacing: -0.032em;
@@ -59,7 +59,7 @@
   }
 
   strong,
-  b {
+b {
     font-weight: 650;
     color: var(--ink);
   }
@@ -88,25 +88,25 @@
   }
 
   button,
-  a,
-  input,
-  textarea,
-  select,
-  [role="button"],
-  [role="switch"],
-  label {
+a,
+input,
+textarea,
+select,
+[role="button"],
+[role="switch"],
+label {
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
   }
 
   button:focus-visible,
-  a:focus-visible,
-  input:focus-visible,
-  textarea:focus-visible,
-  select:focus-visible,
-  [role="button"]:focus-visible,
-  [role="switch"]:focus-visible,
-  [role="tab"]:focus-visible {
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+[role="button"]:focus-visible,
+[role="switch"]:focus-visible,
+[role="tab"]:focus-visible {
     outline: 2px solid var(--amber);
     outline-offset: 2px;
     box-shadow: 0 0 0 4px var(--amber-soft);
@@ -150,11 +150,6 @@
     color: var(--sage-strong);
     font-weight: 700;
   }
-
-  .type-accent-terracotta {
-    color: var(--terracotta);
-    font-weight: 700;
-  }
 }
 
 /* Compositor-friendly Warm Dawn / Midnight Lantern ambient canvas (NO background-attachment: fixed) */
@@ -179,16 +174,13 @@ html[data-theme='monk'] .obsidian-canvas {
   background-color: var(--canvas);
 }
 
-.obsidian-grain,
-.ambient-drift-layer {
+.obsidian-grain {
   display: none;
 }
 
 /* Unified elevated cards with crisp 1px top highlight */
 .obsidian-card,
-.calm-card,
-.bento-tile,
-.obsidian-hero-glow {
+.calm-card {
   background-color: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-card);
@@ -199,7 +191,6 @@ html[data-theme='monk'] .obsidian-canvas {
     box-shadow 180ms ease;
 }
 
-.bento-tile:hover,
 .card-hover-lift:hover {
   transform: translate3d(0, -1px, 0);
   border-color: var(--border-strong);
@@ -210,32 +201,11 @@ html[data-theme='monk'] .obsidian-canvas {
   transform: translate3d(0, 0, 0) scale3d(0.99, 0.99, 1);
 }
 
-.obsidian-row {
-  background-color: var(--elevated);
-  border: 1px solid var(--border-subtle);
-  transition:
-    background-color 160ms ease,
-    border-color 160ms ease,
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.obsidian-row:hover {
-  background-color: var(--surface-hover);
-  border-color: var(--border-strong);
-}
-
-.obsidian-row-done {
-  background-color: var(--surface);
-  background-image: linear-gradient(90deg, var(--amber-soft) 0%, transparent 72%);
-  border: 1px solid var(--amber-border);
-}
-
-.calm-well {
-  background-color: var(--inset-well);
-  border: 1px solid var(--border-subtle);
-}
-
-/* Unified Button System: Primary (Lantern Amber), Secondary (Frosted), Ghost, Danger, Icon-Circle */
+/* Unified Button System: Primary (Lantern Amber),
+Secondary (Frosted),
+Ghost,
+Danger,
+Icon-Circle */
 .calm-btn-primary {
   background-color: var(--btn-primary-bg);
   color: var(--btn-primary-fg);
@@ -300,28 +270,7 @@ html[data-theme='monk'] .obsidian-canvas {
   transform: scale3d(0.98, 0.98, 1);
 }
 
-.calm-btn-ghost {
-  background-color: transparent;
-  color: var(--ink-secondary);
-  border: 1px solid transparent;
-  transition:
-    background-color 150ms ease,
-    color 150ms ease,
-    border-color 150ms ease,
-    transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.calm-btn-ghost:hover:not(:disabled) {
-  background-color: var(--elevated);
-  color: var(--ink);
-}
-
-.calm-btn-ghost:active:not(:disabled) {
-  transform: scale3d(0.97, 0.97, 1);
-}
-
-.calm-btn-danger,
-.calm-btn-sos {
+.calm-btn-danger {
   background-color: var(--surface);
   color: var(--terracotta);
   border: 1px solid var(--terracotta-border);
@@ -332,39 +281,10 @@ html[data-theme='monk'] .obsidian-canvas {
     transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.calm-btn-danger:hover:not(:disabled),
-.calm-btn-sos:hover:not(:disabled) {
+.calm-btn-danger:hover:not(:disabled) {
   background-color: var(--terracotta-soft);
   border-color: var(--terracotta);
   color: var(--terracotta-strong);
-}
-
-.calm-icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 9999px;
-  background-color: var(--elevated);
-  border: 1px solid var(--border);
-  color: var(--ink-secondary);
-  cursor: pointer;
-  transition:
-    background-color 150ms ease,
-    border-color 150ms ease,
-    color 150ms ease,
-    transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.calm-icon-btn:hover:not(:disabled) {
-  background-color: var(--surface-hover);
-  border-color: var(--border-strong);
-  color: var(--ink);
-}
-
-.calm-icon-btn:active:not(:disabled) {
-  transform: scale3d(0.94, 0.94, 1);
 }
 
 .segment-active {
@@ -433,15 +353,6 @@ html[data-theme='monk'] .obsidian-canvas {
   outline-offset: 2px;
 }
 
-.habit-card-contain {
-  contain: style;
-}
-
-.catalog-row-virtual {
-  content-visibility: auto;
-  contain-intrinsic-size: 0 92px;
-}
-
 .overscroll-contain-sheet {
   overscroll-behavior-y: contain;
 }
@@ -450,17 +361,7 @@ html[data-theme='monk'] .obsidian-canvas {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
-.bottom-dock-safe {
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
-}
-
 .desktop-header-surface {
-  background-color: var(--surface-glass);
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-}
-
-.mobile-bar-surface {
   background-color: var(--surface-glass);
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
@@ -645,21 +546,6 @@ html[data-theme='monk'] .focus-digit-input:focus {
   line-height: 1.12;
 }
 
-.dashboard-name-gradient {
-  background: linear-gradient(120deg, #9A3F06 0%, #D97706 52%, #B45309 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-html[data-theme='dusk'] .dashboard-name-gradient,
-html[data-theme='monk'] .dashboard-name-gradient {
-  background: linear-gradient(120deg, #FFD68A 0%, #F5B951 55%, #F59E0B 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
 .nav-icon-3d {
   filter: drop-shadow(0 2px 4px rgba(17, 22, 41, 0.14));
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), filter 220ms ease;
@@ -672,34 +558,6 @@ html[data-theme='monk'] .nav-icon-3d {
 
 .nav-tab-btn:hover .nav-icon-3d {
   transform: translate3d(0, -1.5px, 0) scale(1.09);
-}
-
-.habit-check-ring {
-  color: transparent;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
-}
-
-.habit-check:active .habit-check-ring {
-  background-color: var(--amber);
-  border-color: var(--amber);
-  color: var(--ink-on-accent);
-}
-
-@media (hover: hover) {
-  .habit-check:hover .habit-check-ring {
-    border-color: var(--amber);
-    color: var(--amber);
-  }
-}
-
-.progress-ring-fill {
-  transition: stroke-dashoffset 500ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.today-card-done {
-  background-color: var(--surface);
-  background-image: linear-gradient(var(--amber-soft), var(--amber-soft));
-  border-color: var(--amber-border);
 }
 
 /* Tactile Micro-Animations & Spring Physics */
@@ -732,10 +590,6 @@ html[data-theme='monk'] .nav-icon-3d {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
   }
-}
-
-.animate-done-pop {
-  animation: doneCardPop 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes doneCardPop {
@@ -913,33 +767,31 @@ html[data-theme='monk'] .chatgpt-sidebar {
 
 @media (prefers-reduced-motion: reduce) {
   html,
-  body,
-  .transition-ui,
-  .progress-bar-fill,
-  .progress-ring-fill,
-  .nav-icon-3d,
-  .calm-btn-primary::after,
-  .chatgpt-sidebar,
-  .chatgpt-sidebar-backdrop,
-  .chatgpt-sidebar-item,
-  .chatgpt-sidebar-coach-btn {
+body,
+.transition-ui,
+.progress-bar-fill,
+.nav-icon-3d,
+.calm-btn-primary::after,
+.chatgpt-sidebar,
+.chatgpt-sidebar-backdrop,
+.chatgpt-sidebar-item,
+.chatgpt-sidebar-coach-btn {
     transition-duration: 0.01ms !important;
   }
   .focus-stage[data-running='true'] .focus-stage-aura,
-  .focus-stage-swap,
-  .focus-colon-pulse,
-  .focus-complete-pulse,
-  .stagger-item,
-  .animate-sheet-in,
-  .animate-done-pop,
-  .animate-check-pop,
-  .animate-elo-bump-up,
-  .animate-elo-bump-down,
-  .chatgpt-sidebar[data-open='true'] .chatgpt-sidebar-reveal {
+.focus-stage-swap,
+.focus-colon-pulse,
+.focus-complete-pulse,
+.stagger-item,
+.animate-sheet-in,
+.animate-check-pop,
+.animate-elo-bump-up,
+.animate-elo-bump-down,
+.chatgpt-sidebar[data-open='true'] .chatgpt-sidebar-reveal {
     animation: none !important;
   }
   .nav-tab-btn:hover .nav-icon-3d,
-  .card-hover-lift:hover {
+.card-hover-lift:hover {
     transform: none !important;
   }
 }

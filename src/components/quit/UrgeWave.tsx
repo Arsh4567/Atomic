@@ -242,11 +242,6 @@ export function UrgeWave({
           <h2 id="wave-title" className="sky-title text-[40px] sm:text-[58px] rise-in">
             It passed.
           </h2>
-          <p className="text-[16.5px] leading-relaxed text-white/90 max-w-sm rise-in" style={{ animationDelay: '100ms' }}>
-            {practice
-              ? 'That is what an urge does, every time. Now you know the shape of it.'
-              : 'You felt the pull and steered past it. Lock in your next move while your head is clear.'}
-          </p>
           {(feeling || bodySpot || startStrength !== null) && (
             <p className="text-[13px] text-amber-200/90 tabular-nums">
               {[
@@ -298,7 +293,7 @@ export function UrgeWave({
             <div className="w-full max-w-md rounded-2xl bg-black/30 backdrop-blur-md border border-white/12 p-3 space-y-2.5 text-left">
               <div className="space-y-1.5">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-amber-200/85">
-                  Name it in 1 tap (helps calm the pull)
+                  Tag feeling &amp; body
                 </p>
                 <div className="flex flex-wrap gap-1.5" role="group" aria-label="How you feel right now">
                   {FEELINGS.map((f) => {

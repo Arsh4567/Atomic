@@ -4,7 +4,6 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import assistantHandler from './api/assistant.js';
-import onboardingHandler from './api/onboarding.js';
 import type { ApiReq, ApiRes } from './api/_lib/core.js';
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
@@ -24,10 +23,9 @@ async function startServer() {
   });
   app.use(express.json({ limit: '256kb' }));
 
-  // The same handlers Vercel runs
+  // The same handler Vercel runs
   for (const [route, handler] of [
     ['/api/assistant', assistantHandler],
-    ['/api/onboarding', onboardingHandler],
   ] as const) {
     app.all(route, (req, res, next) => {
       handler(req as unknown as ApiReq, res as unknown as ApiRes).catch(next);

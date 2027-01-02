@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, Check, X } from 'lucide-react';
 import { useBarColor } from '../../hooks/useBarColor';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
-import { QUIT_STAGES, QUIT_STEP_COUNT } from '../../data/quitRoadmap';
 import { getQuitTarget, QUIT_REASONS, QUIT_TARGETS } from '../../data/quitTargets';
 import { addDays } from '../../engine/eloEngine';
 import { createQuitPlan, formatMoneyBack, formatTimeBack } from '../../engine/quitEngine';
@@ -41,7 +40,7 @@ const MOON_PATH = [
   [0.86, 0.52],
 ] as const;
 
-export function QuitSetup({ today, initialTarget = null, firstRun = false, onDone, onSkip, onClose }: QuitSetupProps) {
+export function QuitSetup({ today, initialTarget = null, onDone, onSkip, onClose }: QuitSetupProps) {
   useBarColor('#070b1c');
   const [page, setPage] = useState<Page>('what');
   const [targetId, setTargetId] = useState<QuitTargetId | null>(initialTarget);
@@ -224,7 +223,6 @@ export function QuitSetup({ today, initialTarget = null, firstRun = false, onDon
                 <h1 ref={headingRef} tabIndex={-1} className="sky-title text-[34px] sm:text-[44px] outline-none">
                   When does it pull you in?
                 </h1>
-                <p className="text-[16px] text-white/90">Tap the moments you know.</p>
                 <div className="flex flex-wrap gap-2.5">
                   {target.triggers.map((t, i) => (
                     <button
@@ -243,7 +241,6 @@ export function QuitSetup({ today, initialTarget = null, firstRun = false, onDon
               <label className="block space-y-2.5">
                 <span className="block text-[17px] font-semibold text-white">What is a clean day for you?</span>
                 <textarea value={rule} onChange={(e) => setRule(e.target.value)} rows={3} maxLength={200} className="sky-input resize-none" />
-                <span className="block text-[14px] text-white/85">Make it so clear that you can answer yes or no every evening.</span>
               </label>
             </div>
           )}
@@ -322,9 +319,6 @@ export function QuitSetup({ today, initialTarget = null, firstRun = false, onDon
               <h1 ref={headingRef} tabIndex={-1} className="sky-title text-[38px] sm:text-[56px] outline-none">
                 Your road out of {name}
               </h1>
-              <p className="text-[17px] leading-relaxed text-white">
-                {QUIT_STEP_COUNT} small steps, {QUIT_STAGES.length} stages, 90 clean days. Every clean day lights one lamp, and a slip never puts one out.
-              </p>
               <dl className="flex flex-wrap gap-x-10 gap-y-4 text-white">
                 {minutes > 0 && (
                   <div className="flex flex-col-reverse">
@@ -358,11 +352,6 @@ export function QuitSetup({ today, initialTarget = null, firstRun = false, onDon
                   ))}
                 </div>
               </fieldset>
-              {firstRun && (
-                <p className="text-[14.5px] text-white/90">
-                  Your 90-day night-lamp roadmap is ready, backed by the 3-minute Urge Wave, Focus Chamber, and Comeback Coach.
-                </p>
-              )}
             </div>
           )}
         </div>

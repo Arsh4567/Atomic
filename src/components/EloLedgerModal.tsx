@@ -111,17 +111,12 @@ export const EloLedgerModal = memo(function EloLedgerModal({
       >
         {/* Header */}
         <div className="px-5 pt-5 pb-4 border-b border-[var(--border)] flex items-center justify-between gap-3">
-          <div>
-            <h2
-              id="elo-ledger-title"
-              className="dashboard-hero-title text-[20px] font-bold text-[var(--ink)]"
-            >
-              Your Elo rating
-            </h2>
-            <p className="text-[12px] text-[var(--ink-muted)] mt-0.5">
-              Clean days, focus sessions, and urge wins build your rating.
-            </p>
-          </div>
+          <h2
+            id="elo-ledger-title"
+            className="dashboard-hero-title text-[20px] font-bold text-[var(--ink)]"
+          >
+            Your Elo rating
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -253,7 +248,7 @@ export const EloLedgerModal = memo(function EloLedgerModal({
               </strong>
             </span>
             <span>
-              Rewire bonus today:{' '}
+              Urge points today:{' '}
               <strong className="num text-[var(--ink-secondary)]">
                 +{state.today.urgeEloAwarded ?? 0}/{MAX_DAILY_URGE_ELO}
               </strong>
@@ -272,7 +267,7 @@ export const EloLedgerModal = memo(function EloLedgerModal({
                     { id: 'all', label: 'All' },
                     { id: 'habit', label: 'Check-ins' },
                     { id: 'focus', label: 'Focus' },
-                    { id: 'rewire', label: 'Rewire' },
+                    { id: 'rewire', label: 'Urges' },
                   ] as const
                 ).map((tab) => (
                   <button
@@ -295,9 +290,7 @@ export const EloLedgerModal = memo(function EloLedgerModal({
             {filteredLedger.length === 0 ? (
               <div className="rounded-2xl p-5 text-center bg-[var(--inset-well)] border border-[var(--border-subtle)]">
                 <p className="text-[13px] text-[var(--ink-secondary)]">
-                  {ledger.length === 0
-                    ? 'Complete a focus block or roadmap check-in to see your first points here.'
-                    : 'Nothing here yet.'}
+                  Nothing here yet.
                 </p>
               </div>
             ) : (

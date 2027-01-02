@@ -128,9 +128,6 @@ export const PanoramicVisionReset = memo(function PanoramicVisionReset({
       <p className="text-[14px] text-[var(--ink)] leading-relaxed max-w-[46ch] mx-auto">
         {STEPS[activeStep]}
       </p>
-      <p className="text-[12px] text-[var(--ink-muted)] max-w-[48ch] mx-auto">
-        Works best when paired with slow double-inhale breathing — wide gaze plus gentle left-to-right eye movement helps dial down tense tunnel focus.
-      </p>
 
       {/* Collapsible Cold-Water Safety Note (DBT TIPP) */}
       <div className="mx-auto max-w-sm text-left rounded-2xl border border-[var(--border)] bg-[var(--inset-well)]">

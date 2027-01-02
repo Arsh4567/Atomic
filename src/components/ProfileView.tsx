@@ -31,7 +31,6 @@ interface ProfileViewProps {
   role?: AuthRole;
   syncStatus?: SyncStatus;
   onSignIn?: () => void;
-  onOpenDeepCalibration?: () => void;
   onOpenRoadmap: () => void;
   onSaveProfile: (next: ProfileCustomization) => Promise<{ ok: boolean; error?: string | null }>;
   onUnlockCosmetic: (
@@ -239,13 +238,11 @@ export const ProfileView = memo(function ProfileView({
                 </span>
               )}
             </div>
-            <p className="text-[12px] text-[var(--ink-muted)] mt-0.5">
-              {role === 'member'
-                ? friendBundle.friends.length > 0
-                  ? `${friendBundle.friends.length} friends connected. View profiles or chat.`
-                  : 'Add friends by @username to view profiles and chat.'
-                : 'Sign in to add friends, view their profiles, and message.'}
-            </p>
+            {role === 'member' && friendBundle.friends.length > 0 && (
+              <p className="text-[12px] text-[var(--ink-muted)] mt-0.5 num">
+                {friendBundle.friends.length} connected
+              </p>
+            )}
           </div>
         </div>
 
@@ -322,9 +319,6 @@ export const ProfileView = memo(function ProfileView({
           <p className="num text-[28px] font-semibold text-[var(--ink)]">
             {Math.round(displayedHonor)}%
           </p>
-          <p className="text-[12px] text-[var(--ink-muted)]">
-            Steady comeback rating
-          </p>
         </div>
       </div>
 
@@ -366,10 +360,7 @@ export const ProfileView = memo(function ProfileView({
           <div className="min-w-0">
             <p className="text-[12px] font-medium text-[var(--ink-muted)]">Your comeback focus</p>
             <p className="text-[14.5px] font-semibold text-[var(--ink)] mt-0.5">
-              {state.primaryBottleneck || 'One clean day at a time toward morning'}
-            </p>
-            <p className="text-[12px] text-[var(--ink-secondary)] mt-0.5">
-              90-day interactive night-lamp roadmap
+              {state.primaryBottleneck || '90-day roadmap'}
             </p>
           </div>
         </div>

@@ -2,7 +2,6 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProper
 import {
   ArrowRight,
   Check,
-  ChevronDown,
   Lock,
   PencilLine,
   RotateCcw,
@@ -55,7 +54,7 @@ interface RoadmapViewProps {
   onTogglePatchCheckpoint?: (patchId: string, dateKey: string, held: boolean) => void;
 }
 
-type DrawerTab = 'chapters' | 'guide' | 'support';
+type DrawerTab = 'chapters' | 'support';
 
 const HORIZON_TICKS: Array<{ id: QuitStageId; label: string; day: number }> = [
   { id: 'midnight', label: 'Midnight', day: 0 },
@@ -168,7 +167,6 @@ export const RoadmapView = memo(function RoadmapView({
 
   const target = getQuitTarget(plan.targetId);
   const next = stats.nextStep;
-  const phase = stats.currentDay <= 7 ? 0 : stats.currentDay <= 30 ? 1 : 2;
 
   // Determine active preview day: scrubber wins, then pinned lantern, then hovered lantern
   const activePreviewCard = selectedCheckpoint ?? hoveredCheckpoint;
@@ -389,9 +387,11 @@ export const RoadmapView = memo(function RoadmapView({
                     )}
                   </div>
 
-                  <p className="hidden sm:block text-[13px] leading-relaxed text-white/85 line-clamp-2">
-                    {previewStepView.record?.note ? `“${previewStepView.record.note}”` : previewStepView.why}
-                  </p>
+                  {previewStepView.record?.note && (
+                    <p className="hidden sm:block text-[13px] leading-relaxed text-white/85 line-clamp-2">
+                      “{previewStepView.record.note}”
+                    </p>
+                  )}
 
                   {previewStepView.status !== 'locked' ? (
                     <button
@@ -554,14 +554,10 @@ export const RoadmapView = memo(function RoadmapView({
                     <ShieldCheck className="w-4 h-4" aria-hidden="true" />
                     72-hour fix · {patch.date}
                   </span>
-                  {isHeld ? (
+                  {isHeld && (
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold bg-[var(--sage-soft)] border border-[var(--sage-border)] text-[var(--sage-strong)]">
                       <Check className="w-3 h-3" strokeWidth={2.6} aria-hidden="true" />
                       Patch held
-                    </span>
-                  ) : (
-                    <span className="text-[11.5px] text-[var(--ink-muted)]">
-                      Tap each day you hold this fix
                     </span>
                   )}
                 </div>
@@ -632,7 +628,6 @@ export const RoadmapView = memo(function RoadmapView({
           {(
             [
               { id: 'chapters', label: `Stages & ${stats.steps.length} steps` },
-              { id: 'guide', label: 'What to expect & excuses' },
               { id: 'support', label: 'Helplines & plans' },
             ] as const
           ).map((tab) => {
@@ -743,9 +738,11 @@ export const RoadmapView = memo(function RoadmapView({
                       <p className="font-display text-[16px] font-semibold text-[var(--ink)] leading-snug">
                         {step.title}
                       </p>
-                      <p className="text-[12.5px] text-[var(--ink-secondary)] mt-1 line-clamp-2">
-                        {step.record?.note ? `“${step.record.note}”` : step.why}
-                      </p>
+                      {step.record?.note && (
+                        <p className="text-[12.5px] text-[var(--ink-secondary)] mt-1 line-clamp-2">
+                          “{step.record.note}”
+                        </p>
+                      )}
                     </div>
                   </button>
                 );
@@ -754,59 +751,7 @@ export const RoadmapView = memo(function RoadmapView({
           </div>
         )}
 
-        {/* TAB 2: WHAT TO EXPECT & EXCUSES */}
-        {activeDrawerTab === 'guide' && (
-          <div className="grid lg:grid-cols-2 gap-4">
-            <section aria-labelledby="expect-title" className="calm-card rounded-3xl p-5 sm:p-6 space-y-4">
-              <h2 id="expect-title" className="text-[19px] font-semibold text-[var(--ink)]">
-                What it can feel like
-              </h2>
-              <ol className="space-y-4">
-                {['First week', 'First month', 'After that'].map((label, i) => (
-                  <li key={label} className={`space-y-1 ${i === phase ? '' : 'opacity-85'}`}>
-                    <p className="text-[14px] font-semibold text-[var(--ink)]">
-                      {label}
-                      {i === phase && (
-                        <span className="ml-2 text-[12px] font-semibold text-[var(--dawn-ink)]">
-                          You are here
-                        </span>
-                      )}
-                    </p>
-                    <p className="text-[14px] leading-relaxed text-[var(--ink-secondary)]">
-                      {target.expect[i]}
-                    </p>
-                  </li>
-                ))}
-              </ol>
-            </section>
-
-            <section aria-labelledby="excuse-title" className="calm-card rounded-3xl p-5 sm:p-6 space-y-3">
-              <h2 id="excuse-title" className="text-[19px] font-semibold text-[var(--ink)]">
-                When your head argues back
-              </h2>
-              <ul className="divide-y divide-[var(--border)]">
-                {target.excuses.map(([thought, answer]) => (
-                  <li key={thought}>
-                    <details className="excuse group">
-                      <summary className="min-h-[48px] py-2.5 flex items-center justify-between gap-3 cursor-pointer text-[14.5px] font-medium text-[var(--ink)]">
-                        “{thought}”
-                        <ChevronDown
-                          className="w-4 h-4 shrink-0 text-[var(--ink-muted)] transition-transform group-open:rotate-180"
-                          aria-hidden="true"
-                        />
-                      </summary>
-                      <p className="pb-3 text-[14px] leading-relaxed text-[var(--ink-secondary)]">
-                        {answer}
-                      </p>
-                    </details>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          </div>
-        )}
-
-        {/* TAB 3: SUPPORT & PLANS */}
+        {/* TAB 2: SUPPORT & PLANS */}
         {activeDrawerTab === 'support' && (
           <div className="space-y-4">
             <section aria-labelledby="help-title" className="calm-card rounded-3xl p-5 sm:p-6 space-y-3 text-[var(--ink)]">

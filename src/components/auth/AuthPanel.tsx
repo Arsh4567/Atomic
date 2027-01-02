@@ -239,12 +239,7 @@ export function AuthPanel({
   if (passwordRecovery) {
     return (
       <form onSubmit={(e) => void handlePasswordRecoverySubmit(e)} className="space-y-3.5">
-        <div className="space-y-1">
-          <h3 className="text-[16px] font-semibold text-[var(--ink)]">Set a new password</h3>
-          <p className="text-[12.5px] text-[var(--ink-secondary)]">
-            Choose a strong password for your EloHabit account.
-          </p>
-        </div>
+        <h3 className="text-[16px] font-semibold text-[var(--ink)]">Set a new password</h3>
 
         {visibleError && (
           <div role="alert" className="rounded-xl border border-[var(--terracotta-border)] bg-[var(--terracotta-soft)] px-3.5 py-2.5 text-[12px] text-[var(--terracotta)] flex items-start gap-2">
@@ -612,7 +607,7 @@ export function AuthPanel({
         <form onSubmit={(e) => void handlePhoneSubmit(e)} className="space-y-3">
           {providerStatus.checked && !providerStatus.phone && (
             <p className="rounded-xl border border-[var(--amber-border)] bg-[var(--amber-soft)] px-3 py-2 text-[11.5px] text-[var(--amber)] leading-snug">
-              Phone SMS verification requires an SMS provider (Twilio / Vonage / MessageBird) enabled in Supabase → Authentication → Providers → Phone.
+              Phone code sign-in is not available right now. Please use Email or Google instead.
             </p>
           )}
 
@@ -718,14 +713,14 @@ export function AuthPanel({
         <span>Continue with Google</span>
         {providerStatus.checked && !providerStatus.google && (
           <span className="text-[10px] px-1.5 py-0.5 rounded-full border border-[var(--amber-border)] bg-[var(--amber-soft)] text-[var(--amber)] leading-none">
-            Setup needed
+            Unavailable
           </span>
         )}
       </button>
 
       {!configured && (
         <p className="text-[11px] text-[var(--amber)] leading-snug">
-          Supabase environment variables are not configured yet — you can explore in Guest mode locally.
+          Cloud sign-in is unavailable right now. You can keep using EloHabit as a guest on this device.
         </p>
       )}
     </div>

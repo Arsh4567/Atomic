@@ -622,6 +622,119 @@ export interface AiRoadmapPreview {
   careNote?: { level: 'note' | 'doctor'; title: string; text: string };
 }
 
+export type AiNavTarget = 'roadmap' | 'sos' | 'focus' | 'voice' | 'profile' | 'settings';
+export type AiModalTarget = 'urge_wave' | 'urge_interceptor' | 'elo_ledger' | 'install_guide';
+export type AiComebackAnchorId =
+  | 'morning_primer'
+  | 'deep_output'
+  | 'circadian_shutdown'
+  | 'weekly_calibration';
+
+export type AiAppAction =
+  | {
+      type: 'start_focus';
+      minutes: number;
+      taskName?: string;
+      soundPreset?: FocusSoundPreset;
+      autoStart?: boolean;
+    }
+  | {
+      type: 'control_focus';
+      command: 'pause' | 'resume' | 'reset';
+    }
+  | {
+      type: 'navigate';
+      tab: AiNavTarget;
+    }
+  | {
+      type: 'open_modal';
+      target: AiModalTarget;
+    }
+  | {
+      type: 'set_theme';
+      theme: 'light' | 'dark';
+    }
+  | {
+      type: 'set_sleep_times';
+      wakeTime?: string;
+      bedTime?: string;
+    }
+  | {
+      type: 'save_tomorrow_step';
+      text: string;
+    }
+  | {
+      type: 'add_note';
+      title: string;
+      text: string;
+    }
+  | {
+      type: 'toggle_comeback_anchor';
+      anchorId: AiComebackAnchorId;
+      done?: boolean;
+    }
+  | {
+      type: 'set_comeback_mode';
+      chaosFloorActive?: boolean;
+      plannedRestToday?: boolean;
+      bedtimeCutoff?: string;
+      workingTier?: number;
+    }
+  | {
+      type: 'add_capstone_milestone';
+      label: string;
+    }
+  | {
+      type: 'create_comeback_plan';
+      trackId: ComebackTrackId;
+      title?: string;
+      wish: string;
+      outcome: string;
+      innerObstacle: string;
+      ifThenPlan: string;
+      capstoneTitle?: string;
+      bedtimeCutoff?: string;
+      workingTier?: number;
+    }
+  | {
+      type: 'mark_quit_clean';
+    }
+  | {
+      type: 'view';
+    }
+  | {
+      type: 'generate_roadmap';
+      targetId?: string;
+      customName?: string;
+      rule?: string;
+      why?: string;
+      triggers?: string[];
+      swap?: string;
+      minutesPerDay?: number;
+      moneyPerDay?: number;
+      currency?: string;
+    };
+
+export interface AiActionReceipt {
+  id: string;
+  kind:
+    | 'focus'
+    | 'navigate'
+    | 'modal'
+    | 'theme'
+    | 'settings'
+    | 'roadmap'
+    | 'anchor'
+    | 'note'
+    | 'clean'
+    | 'info'
+    | 'skipped';
+  label: string;
+  detail?: string;
+  openTab?: AiNavTarget;
+  openModal?: AiModalTarget;
+}
+
 export interface AssistantMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -633,6 +746,7 @@ export interface AssistantMessage {
   thinkingSummary?: string;
   latencyMs?: number;
   roadmapPreview?: AiRoadmapPreview;
+  actionReceipts?: AiActionReceipt[];
   actions?: Array<{
     kind: 'added' | 'edited' | 'deleted' | 'swapped' | 'viewed' | 'roadmap' | 'skipped';
     label: string;

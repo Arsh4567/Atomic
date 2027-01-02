@@ -1,5 +1,4 @@
 import type { CSSProperties } from 'react';
-import { QUIT_STEP_COUNT } from '../../data/quitRoadmap';
 import { QUIT_TARGETS } from '../../data/quitTargets';
 import { quitPlanShortName } from '../../engine/quitEngine';
 import type { QuitPlan, QuitTargetId } from '../../types';
@@ -24,14 +23,9 @@ export function QuitEmpty({ past, onPick, onResume }: QuitEmptyProps) {
         <SkyScene light={0.04} horizon={0.26} moon={MOON} parallax />
         <LampRoad lit={0} horizon={0.26} />
         <div className="relative z-10 p-5 sm:p-8 space-y-5">
-          <div>
-            <h1 id="empty-title" className="sky-title text-[38px] sm:text-[56px]">
-              I want to quit
-            </h1>
-            <p className="text-[16px] mt-2.5 max-w-md">
-              Pick one. You get {QUIT_STEP_COUNT} small steps and 90 lamps to light, one for every clean day.
-            </p>
-          </div>
+          <h1 id="empty-title" className="sky-title text-[38px] sm:text-[56px]">
+            I want to quit
+          </h1>
           <div className="flex flex-wrap gap-2.5">
             {QUIT_TARGETS.map((t, i) => {
               const Icon = QUIT_ICONS[t.id];

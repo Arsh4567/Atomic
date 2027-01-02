@@ -130,17 +130,9 @@ export function PastSelfCard({
     if (compact || !onOpenManifestation) return null;
     return (
       <section className="calm-card rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-        <div className="min-w-0 space-y-1">
-          <p className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[var(--amber)]">
-            Manifestation
-          </p>
-          <p className="text-[14.5px] font-semibold text-[var(--ink)]">
-            Hear &ldquo;Me on day one&rdquo; when urges hit
-          </p>
-          <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
-            Record your Day 1 voice and write a letter from the past in Manifestation. They appear right here when you need them.
-          </p>
-        </div>
+        <p className="text-[14.5px] font-semibold text-[var(--ink)] min-w-0">
+          Me on day one &amp; letter
+        </p>
         <button
           type="button"
           onClick={onOpenManifestation}

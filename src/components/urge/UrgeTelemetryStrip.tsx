@@ -23,13 +23,13 @@ export const UrgeTelemetryStrip = memo(function UrgeTelemetryStrip({
         {telemetry.summaryText}
       </p>
       <p className="text-[11px] sm:text-[12px] text-[var(--ink-secondary)] mt-1 leading-snug num">
-        {telemetry.creditedSurfedCount}/{telemetry.maxCreditedPerDay} daily Elo credits used
+        {telemetry.creditedSurfedCount}/{telemetry.maxCreditedPerDay} daily urge points earned
         {remaining > 0 ? ` (${remaining} left)` : ' (cap reached)'}
         {telemetry.slipsWithCargo > 0
-          ? ` · ${telemetry.slipsWithCargo} slip${telemetry.slipsWithCargo === 1 ? '' : 's'} with recovery action`
+          ? ` · ${telemetry.slipsWithCargo} slip${telemetry.slipsWithCargo === 1 ? '' : 's'} with reset step`
           : ''}
         {telemetry.slipsOnly > 0
-          ? ` · ${telemetry.slipsOnly} honest slip${telemetry.slipsOnly === 1 ? '' : 's'}`
+          ? ` · ${telemetry.slipsOnly} slip${telemetry.slipsOnly === 1 ? '' : 's'} logged`
           : ''}
       </p>
     </div>

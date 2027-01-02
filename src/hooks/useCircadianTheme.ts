@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { BiologicalPhase, CircadianPreferences, CircadianThemeMode } from '../types';
+import { setBaseBarColor } from './useBarColor';
 
 export interface CircadianPhaseInfo {
   phase: BiologicalPhase;
@@ -133,10 +134,7 @@ export function useCircadianTheme(
   useEffect(() => {
     if (typeof document === 'undefined') return;
     document.documentElement.setAttribute('data-theme', info.resolvedTheme);
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) {
-      meta.setAttribute('content', info.resolvedTheme === 'daylight' ? '#FBF8F3' : '#070914');
-    }
+    setBaseBarColor(info.resolvedTheme === 'daylight' ? '#FBF8F3' : '#070914');
   }, [info.resolvedTheme]);
 
   return info;

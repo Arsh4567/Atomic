@@ -271,12 +271,7 @@ export const ProfileStudioModal = memo(function ProfileStudioModal({
       <div ref={panelRef} tabIndex={-1} className="outline-none animate-sheet-in w-full sm:max-w-xl max-h-[92dvh] bg-[var(--surface-solid)] border border-[var(--border-strong)] rounded-t-3xl sm:rounded-3xl shadow-[var(--shadow-modal)] flex flex-col overflow-hidden">
         {/* Top Bar */}
         <div className="px-4 sm:px-5 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-3 shrink-0">
-          <div>
-            <h2 className="text-[16px] font-semibold text-[var(--ink)]">Profile Studio</h2>
-            <p className="text-[11.5px] text-[var(--ink-muted)]">
-              Customize your banner, 3D frame, live effect, and identity
-            </p>
-          </div>
+          <h2 className="text-[16px] font-semibold text-[var(--ink)]">Profile Studio</h2>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--amber-soft)] text-[var(--amber)] text-[12px] font-semibold num">
               <Coins className="w-3.5 h-3.5" />
@@ -547,12 +542,7 @@ export const ProfileStudioModal = memo(function ProfileStudioModal({
                     frameId={draft.frameId}
                     size="md"
                   />
-                  <div>
-                    <p className="text-[13.5px] font-semibold text-[var(--ink)]">Profile Picture</p>
-                    <p className="text-[11.5px] text-[var(--ink-muted)]">
-                      Auto-cropped & compressed for fast loading
-                    </p>
-                  </div>
+                  <p className="text-[13.5px] font-semibold text-[var(--ink)]">Profile Picture</p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <input

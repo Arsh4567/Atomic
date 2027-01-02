@@ -4,7 +4,6 @@ import {
   Brain,
   CalendarCheck,
   Check,
-  Compass,
   Coffee,
   Mic,
   Moon,
@@ -117,19 +116,11 @@ export const ComebackRoadmapView = memo(function ComebackRoadmapView({
                 'radial-gradient(ellipse 70% 55% at 88% 12%, var(--amber-soft) 0%, transparent 62%), radial-gradient(ellipse 55% 45% at 10% 95%, var(--urge-soft) 0%, transparent 60%)',
             }}
           />
-          <div className="relative z-10 max-w-xl space-y-4">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[var(--amber)]">
-              <Compass className="w-3.5 h-3.5" aria-hidden="true" />
-              12-Week Comeback System
-            </span>
+          <div className="relative z-10 max-w-xl space-y-5">
             <h1 className="font-display text-[32px] sm:text-[46px] font-bold leading-[1.06] tracking-[-0.036em] text-[var(--ink)]">
               Build a calm <span className="type-accent-amber">12-week plan</span> that actually{' '}
               <span className="type-accent-sage">sticks</span>.
             </h1>
-            <p className="text-[15px] sm:text-[16px] leading-relaxed text-[var(--ink-secondary)]">
-              3 to 4 daily anchors, step-by-step focus blocks with built-in recovery weeks, and an automatic{' '}
-              <strong className="type-accent-indigo">If–Then backup</strong> for rough days — built in 90 seconds with zero guilt.
-            </p>
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <button
                 type="button"
@@ -158,15 +149,7 @@ export const ComebackRoadmapView = memo(function ComebackRoadmapView({
             onClick={onOpenFocus}
             className="calm-card card-hover-lift rounded-2xl p-5 text-left flex items-center justify-between gap-4 cursor-pointer"
           >
-            <div className="space-y-1">
-              <p className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[var(--amber)]">
-                Deep work
-              </p>
-              <p className="text-[16px] font-semibold text-[var(--ink)]">Focus Chamber</p>
-              <p className="text-[13px] text-[var(--ink-secondary)]">
-                Lock into calm, distraction-free focus blocks.
-              </p>
-            </div>
+            <p className="text-[16px] font-semibold text-[var(--ink)]">Focus Chamber</p>
             <span className="w-11 h-11 rounded-2xl bg-[var(--inset-well)] border border-[var(--border)] flex items-center justify-center shrink-0 text-[var(--ink)]">
               <Timer className="w-5 h-5" aria-hidden="true" />
             </span>
@@ -177,15 +160,7 @@ export const ComebackRoadmapView = memo(function ComebackRoadmapView({
             onClick={onOpenManifestation}
             className="calm-card card-hover-lift rounded-2xl p-5 text-left flex items-center justify-between gap-4 cursor-pointer"
           >
-            <div className="space-y-1">
-              <p className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[var(--amber)]">
-                Past self
-              </p>
-              <p className="text-[16px] font-semibold text-[var(--ink)]">Manifestation</p>
-              <p className="text-[13px] text-[var(--ink-secondary)]">
-                Record &ldquo;Me on day one&rdquo; and write a letter for tough moments.
-              </p>
-            </div>
+            <p className="text-[16px] font-semibold text-[var(--ink)]">Manifestation</p>
             <span className="w-11 h-11 rounded-2xl bg-[var(--inset-well)] border border-[var(--border)] flex items-center justify-center shrink-0 text-[var(--ink)]">
               <Mic className="w-5 h-5" aria-hidden="true" />
             </span>
@@ -343,7 +318,7 @@ export const ComebackRoadmapView = memo(function ComebackRoadmapView({
           <button
             type="button"
             onClick={() => setEditing(true)}
-            aria-label="Edit WOOP plan or switch track"
+            aria-label="Edit your plan or switch focus"
             className="min-h-[44px] px-3.5 rounded-xl calm-btn-secondary text-[13px] font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
           >
             <PencilLine className="w-4 h-4" aria-hidden="true" />
@@ -414,11 +389,8 @@ export const ComebackRoadmapView = memo(function ComebackRoadmapView({
                 Evening Wind-Down · Cutoff {roadmap.bedtimeCutoff}
               </p>
               <h2 className="font-display text-[22px] sm:text-[26px] font-bold text-[var(--ink)]">
-                Protect tomorrow’s energy tonight
+                Evening wind-down
               </h2>
-              <p className="text-[13.5px] text-[var(--ink-secondary)]">
-                Heavy planning is tucked away for the night. Finish your quick shutdown and let your brain rest.
-              </p>
             </div>
             <button
               type="button"
@@ -450,12 +422,7 @@ export const ComebackRoadmapView = memo(function ComebackRoadmapView({
               >
                 {todayAnchors.circadian_shutdown && <Check className="w-4 h-4" strokeWidth={2.6} aria-hidden="true" />}
               </span>
-              <div>
-                <p className="text-[14.5px] font-semibold">Park phone outside bed &amp; dim screens</p>
-                <p className="text-[12.5px] text-[var(--ink-muted)]">
-                  Removes late-night visual cues and protects deep sleep.
-                </p>
-              </div>
+              <p className="text-[14.5px] font-semibold">Park phone &amp; dim screens</p>
             </button>
 
             <div className="rounded-2xl bg-[var(--inset-well)] border border-[var(--border)] p-4 space-y-2">
@@ -521,7 +488,7 @@ export const ComebackRoadmapView = memo(function ComebackRoadmapView({
               {weekAdherence < 60 && (
                 <div className="space-y-2">
                   <p className="text-[12.5px] font-semibold text-[var(--ink)]">
-                    What got in the way most this week? (2-tap check)
+                    What got in the way?
                   </p>
                   <div className="flex flex-wrap gap-1.5">
                     {FRICTION_REASONS.map((reason) => {
@@ -562,8 +529,8 @@ export const ComebackRoadmapView = memo(function ComebackRoadmapView({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-[17px] font-bold text-[var(--ink)]">Today’s Daily Anchors</h2>
-                <p className="text-[12.5px] text-[var(--ink-muted)]">
-                  Active Focus Tier: <strong className="text-[var(--ink)]">{activeTier.label}</strong> ({activeTier.totalMinutes}m · {activeTier.note})
+                <p className="text-[12.5px] text-[var(--ink-muted)] num">
+                  {activeTier.label} · {activeTier.totalMinutes}m
                 </p>
               </div>
               <button
@@ -579,10 +546,10 @@ export const ComebackRoadmapView = memo(function ComebackRoadmapView({
             <div className="space-y-2">
               {visibleAnchors.map((anchor) => {
                 const checked = Boolean(todayAnchors[anchor.id]);
-                const desc =
+                const targetDesc =
                   anchor.id === 'deep_output'
-                    ? `Target today: ${activeTier.label} (${activeTier.totalMinutes} min total).`
-                    : anchor.shortDesc;
+                    ? `${activeTier.label} (${activeTier.totalMinutes}m)`
+                    : null;
                 return (
                   <button
                     key={anchor.id}
@@ -590,7 +557,7 @@ export const ComebackRoadmapView = memo(function ComebackRoadmapView({
                     role="checkbox"
                     aria-checked={checked}
                     onClick={() => handleToggleAnchor(anchor.id)}
-                    className={`w-full min-h-[56px] px-4 py-3 rounded-2xl border text-left flex items-center justify-between gap-3 transition-ui cursor-pointer ${
+                    className={`w-full min-h-[52px] px-4 py-3 rounded-2xl border text-left flex items-center justify-between gap-3 transition-ui cursor-pointer ${
                       checked
                         ? 'bg-[var(--sage-soft)] border-[var(--sage-border)] text-[var(--ink)]'
                         : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink)] hover:border-[var(--border-strong)]'
@@ -610,9 +577,11 @@ export const ComebackRoadmapView = memo(function ComebackRoadmapView({
                         <p className={`text-[14.5px] font-semibold ${checked ? 'line-through opacity-80' : ''}`}>
                           {anchor.label}
                         </p>
-                        <p className="text-[12.5px] text-[var(--ink-secondary)] truncate sm:whitespace-normal">
-                          {desc}
-                        </p>
+                        {targetDesc && (
+                          <p className="text-[12.5px] text-[var(--ink-secondary)] num">
+                            {targetDesc}
+                          </p>
+                        )}
                       </div>
                     </div>
                   </button>
@@ -623,7 +592,7 @@ export const ComebackRoadmapView = memo(function ComebackRoadmapView({
             {/* Daily 240m Cap Bar */}
             <div className="pt-2 border-t border-[var(--border-subtle)] space-y-1.5">
               <div className="flex items-center justify-between text-[12px]">
-                <span className="text-[var(--ink-secondary)] font-medium">Today’s deep focus vs. 4h healthy ceiling</span>
+                <span className="text-[var(--ink-secondary)] font-medium">Deep focus today</span>
                 <span className="num font-semibold text-[var(--ink)]">
                   {deepMinsToday} / {DAILY_DEEP_CAP_MINUTES}m
                 </span>
@@ -663,7 +632,7 @@ export const ComebackRoadmapView = memo(function ComebackRoadmapView({
                 viewBox="0 0 300 94"
                 className="w-full h-24 overflow-visible"
                 role="img"
-                aria-label={`Habit automaticity curve at ${autoStats.pct} percent after ${autoStats.daysPracticed} active days. Typical habits settle around day 59 to 66.`}
+                aria-label={`Habit strength at ${autoStats.pct} percent after ${autoStats.daysPracticed} active days. Typical habits settle around day 59 to 66.`}
               >
                 <line x1="16" y1="76" x2="284" y2="76" stroke="var(--border-strong)" strokeWidth="1" />
                 {/* 66-day median vertical marker (66/84 * 268 + 16 = 226.6) */}
@@ -695,14 +664,10 @@ export const ComebackRoadmapView = memo(function ComebackRoadmapView({
                 <text x="284" y="90" textAnchor="end" fill="var(--ink-muted)" fontSize="9.5">Day 84</text>
               </svg>
 
-              <p className="text-[12px] text-[var(--ink-muted)] leading-relaxed">
-                {autoStats.medianNote}
-              </p>
-
               {/* 1-Tap Weekly Start-Difficulty Rating (1-5) */}
               <div className="pt-2 border-t border-[var(--border-subtle)] space-y-2">
                 <p className="text-[12.5px] font-semibold text-[var(--ink)]">
-                  How hard was it to start today? (1 = easy, 5 = heavy)
+                  Start difficulty
                 </p>
                 <div className="grid grid-cols-5 gap-1.5">
                   {([1, 2, 3, 4, 5] as const).map((score) => {

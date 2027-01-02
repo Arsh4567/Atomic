@@ -225,8 +225,8 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
     onLogBypass(newEvent, toLegacyUrgeLogEntry(newEvent));
     setCompletedView('bypass_saved');
     setLastOutcomeSummary({
-      title: `Conscious window set (${reinterventionMinutes} min)`,
-      detail: `No shame. Return to EloHabit when your ${reinterventionMinutes}-minute check-in arrives, or log a recovery action if you over-scroll.`,
+      title: `Break timer set (${reinterventionMinutes} min)`,
+      detail: `No shame. Come back to EloHabit when your ${reinterventionMinutes}-minute check-in arrives, or log a reset step if you keep scrolling.`,
     });
   };
 
@@ -454,7 +454,7 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
                       className="calm-btn-secondary min-h-[46px] px-3.5 rounded-xl text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer transition-colors"
                     >
                       <Mic className="w-4 h-4 text-[var(--slate)] shrink-0" aria-hidden="true" />
-                      <span className="truncate">2-min Voice Drill</span>
+                      <span className="truncate">2-min Voice Note</span>
                     </button>
                     <button
                       type="button"
@@ -462,7 +462,7 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
                       className="calm-btn-secondary min-h-[46px] px-3.5 rounded-xl text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer transition-colors"
                     >
                       <Wind className="w-4 h-4 text-[var(--sage-strong)] shrink-0" aria-hidden="true" />
-                      <span className="truncate">10-min NSDR</span>
+                      <span className="truncate">10-min Deep Rest</span>
                     </button>
                     <button
                       type="button"
@@ -470,7 +470,7 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
                       className="calm-btn-secondary min-h-[46px] px-3.5 rounded-xl text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer transition-colors"
                     >
                       <Sparkles className="w-4 h-4 text-[var(--amber)] shrink-0" aria-hidden="true" />
-                      <span className="truncate">30s Ignition on habit</span>
+                      <span className="truncate">30s Quick Start</span>
                     </button>
                     <button
                       type="button"
@@ -510,9 +510,6 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
                 <h1 className="text-[23px] sm:text-[26px] font-semibold tracking-[-0.025em] leading-[1.2] text-[var(--ink)] [text-wrap:balance]">
                   Pause. What are you actually feeling right now?
                 </h1>
-                <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
-                  Naming the emotion lowers autopilot urge before you decide.
-                </p>
               </div>
 
               <div
@@ -598,9 +595,6 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
                 <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
                   {URGE_INTERVENTIONS.find((i) => i.id === intervention)?.label}
                 </h1>
-                <p className="text-[12px] sm:text-[13px] text-[var(--ink-secondary)]">
-                  {URGE_INTERVENTIONS.find((i) => i.id === intervention)?.subtitle}
-                </p>
               </div>
 
               {/* 5-intervention switcher (scroll-safe on 360px) */}
@@ -713,9 +707,6 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
                 <h1 className="text-[22px] sm:text-[24px] font-semibold tracking-[-0.02em] text-[var(--ink)] [text-wrap:balance]">
                   Now choose with a clear head.
                 </h1>
-                <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
-                  Zero shame either way. Protecting your attention counts as a real win.
-                </p>
               </div>
 
               <button
@@ -742,7 +733,7 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
                 <div className="rounded-2xl border border-[var(--border)] bg-[var(--inset-well)] p-4 space-y-4 text-left">
                   <div className="space-y-2">
                     <p className="text-[13px] font-medium text-[var(--ink)]">
-                      Guilt-free permission — pick a gentle check-in timer:
+                      Check-in timer
                     </p>
                     <div className="grid grid-cols-3 gap-2">
                       {([5, 10, 15] as const).map((min) => {
@@ -799,17 +790,10 @@ export const UrgeInterceptorView = memo(function UrgeInterceptorView({
           {/* STAGE 4 — Post-Slip Huberman Positive Replacement Cargo */}
           {completedView === 'none' && stage === 4 && (
             <div className="space-y-5" data-testid="intercept-stage-4">
-              <div className="space-y-2 text-center">
+              <div className="text-center">
                 <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[var(--ink)] [text-wrap:balance]">
                   Add one 60-second recovery action
                 </h1>
-                <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
-                  Honest logging protects your Honor. Doing one quick constructive rep cuts the slip penalty in half:{' '}
-                  <span className="num font-semibold text-[var(--ink)]">
-                    {SLIP_PENALTY_NO_CARGO} → {SLIP_PENALTY_WITH_CARGO} Elo
-                  </span>
-                  .
-                </p>
               </div>
 
               <div className="space-y-2" role="radiogroup" aria-label="Positive replacement action">

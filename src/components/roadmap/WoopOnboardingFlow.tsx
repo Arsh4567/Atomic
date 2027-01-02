@@ -115,7 +115,7 @@ export function WoopOnboardingFlow({
         <div className="flex items-center justify-between gap-3">
           <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[var(--amber)]">
             <Compass className="w-3.5 h-3.5" aria-hidden="true" />
-            Step {step} of {TOTAL_STEPS} · 90-second plan
+            Step {step} of {TOTAL_STEPS}
           </span>
           {onCancel && (
             <button
@@ -142,14 +142,9 @@ export function WoopOnboardingFlow({
       {/* STEP 1: Track Picker */}
       {step === 1 && (
         <div className="space-y-4">
-          <div className="space-y-1">
-            <h2 className="font-display text-[24px] sm:text-[30px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
-              Pick your <span className="type-accent-amber">12-week focus</span>
-            </h2>
-            <p className="text-[14px] text-[var(--ink-secondary)]">
-              Choose one main lane. Keeping your plan focused on 3–4 daily anchors is what makes it stick.
-            </p>
-          </div>
+          <h2 className="font-display text-[24px] sm:text-[30px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
+            Pick your <span className="type-accent-amber">12-week focus</span>
+          </h2>
           <div className="grid gap-2.5">
             {COMEBACK_TRACKS.map((track) => {
               const active = trackId === track.id;
@@ -193,14 +188,9 @@ export function WoopOnboardingFlow({
       {/* STEP 2: Wish (Main Goal) */}
       {step === 2 && (
         <div className="space-y-4">
-          <div className="space-y-1">
-            <h2 className="font-display text-[24px] sm:text-[30px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
-              What is your <span className="type-accent-amber">main goal</span> for the next 12 weeks?
-            </h2>
-            <p className="text-[14px] text-[var(--ink-secondary)]">
-              Keep it real and challenging — something that will genuinely change your year.
-            </p>
-          </div>
+          <h2 className="font-display text-[24px] sm:text-[30px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
+            What is your <span className="type-accent-amber">main goal</span> for the next 12 weeks?
+          </h2>
           <label className="block space-y-2">
             <span className="text-[12.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
               Your 12-week goal (Wish)
@@ -221,14 +211,9 @@ export function WoopOnboardingFlow({
       {/* STEP 3: Best Outcome */}
       {step === 3 && (
         <div className="space-y-4">
-          <div className="space-y-1">
-            <h2 className="font-display text-[24px] sm:text-[30px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
-              What is the <span className="type-accent-sage">best result</span> if you pull this off?
-            </h2>
-            <p className="text-[14px] text-[var(--ink-secondary)]">
-              Picture how your mornings, confidence, and peace of mind will feel 90 days from now.
-            </p>
-          </div>
+          <h2 className="font-display text-[24px] sm:text-[30px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
+            What is the <span className="type-accent-sage">best result</span> if you pull this off?
+          </h2>
           <label className="block space-y-2">
             <span className="text-[12.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
               Best outcome
@@ -249,14 +234,9 @@ export function WoopOnboardingFlow({
       {/* STEP 4: Inner Obstacle */}
       {step === 4 && (
         <div className="space-y-4">
-          <div className="space-y-1">
-            <h2 className="font-display text-[24px] sm:text-[30px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
-              What <span className="type-accent-indigo">inner habit</span> usually gets in your way?
-            </h2>
-            <p className="text-[14px] text-[var(--ink-secondary)]">
-              Be honest about the real moment you tend to drift — naming it now takes away its surprise.
-            </p>
-          </div>
+          <h2 className="font-display text-[24px] sm:text-[30px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
+            What <span className="type-accent-indigo">inner habit</span> usually gets in your way?
+          </h2>
           <label className="block space-y-2">
             <span className="text-[12.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
               Main inner blocker (Obstacle)
@@ -289,14 +269,9 @@ export function WoopOnboardingFlow({
       {/* STEP 5: If-Then Backup Shield */}
       {step === 5 && (
         <div className="space-y-4">
-          <div className="space-y-1">
-            <h2 className="font-display text-[24px] sm:text-[30px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
-              Build your <span className="type-accent-amber">If–Then backup</span>
-            </h2>
-            <p className="text-[14px] text-[var(--ink-secondary)]">
-              Decide your exact next move right now so you do not have to debate yourself later.
-            </p>
-          </div>
+          <h2 className="font-display text-[24px] sm:text-[30px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
+            Build your <span className="type-accent-amber">backup plan</span>
+          </h2>
           <label className="block space-y-2">
             <span className="text-[12.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
               Then I immediately…
@@ -339,14 +314,9 @@ export function WoopOnboardingFlow({
       {/* STEP 6: Day-90 Finish Line & Evening Cutoff */}
       {step === 6 && (
         <div className="space-y-4">
-          <div className="space-y-1">
-            <h2 className="font-display text-[24px] sm:text-[30px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
-              Set your <span className="type-accent-sage">90-day finish line</span>
-            </h2>
-            <p className="text-[14px] text-[var(--ink-secondary)]">
-              Pick one clear deliverable and your evening screen cutoff so sleep protects your momentum.
-            </p>
-          </div>
+          <h2 className="font-display text-[24px] sm:text-[30px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
+            Set your <span className="type-accent-sage">90-day finish line</span>
+          </h2>
 
           <div className="space-y-3">
             <label className="block space-y-1.5">

@@ -1,142 +1,75 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import {
-  ArrowUp,
-  Check,
-  ChevronDown,
-  Compass,
-  Copy,
-  Eye,
-  PanelLeft,
-  Sparkle,
-  SquarePen,
-  Trash2,
-  Undo2,
-  X,
-} from 'lucide-react';
-import { AI_MODELS_META, AI_MODEL_ORDER, formatResetCountdown } from '../data/aiModels';
-import { getProgression } from '../engine/missionsEngine';
-import { getActiveQuitPlan, getQuitStats, quitPlanName } from '../engine/quitEngine';
-import type { CircadianPhaseInfo } from '../hooks/useCircadianTheme';
+import { Check, ChevronDown, PanelLeft, Sparkle, SquarePen, X } from 'lucide-react';
+import { AI_MODEL_ORDER, AI_MODELS_META } from '../data/aiModels';
 import { useDialog } from '../hooks/useDialog';
 import { getAccessToken } from '../lib/supabase';
 import {
+  applyAppActions,
+  buildCompactAppContext,
+  buildLocalStatusSummary,
+  restoreAppUndoSnapshot,
+  type AppActionUndoSnapshot,
+} from '../services/aiAppActions';
+import { tryResolveLocalCommand } from '../services/aiCommandRouter';
+import {
   createChatThread,
   deriveThreadTitle,
-  formatRelativeTime,
   loadChatThreads,
   saveChatThreads,
 } from '../services/aiChatStore';
-import {
-  applyHabitActions,
-  restoreHabitUndoSnapshot,
-  type AiHabitAction,
-  type HabitUndoSnapshot,
-} from '../services/aiHabitActions';
 import type { AuthRole } from '../services/permissions';
 import type {
+  AiAppAction,
   AiChatThread,
+  AiModalTarget,
   AiModelId,
+  AiNavTarget,
   AiQuotaSnapshot,
-  AiRoadmapPreview,
   AssistantMessage,
+  FocusSoundPreset,
   UserState,
 } from '../types';
-import type { AppTab } from './Navigation';
+import { AiComposer } from './ai/AiComposer';
+import { AiMessageBubble } from './ai/AiMessageBubble';
+import { AiSidebar } from './ai/AiSidebar';
 import { ModelBadgeIcon } from './ai/ModelBadgeIcon';
 import { QuotaPanel } from './ai/QuotaPanel';
-import { RoadmapPreviewCard } from './ai/RoadmapPreviewCard';
-import { SafeMarkdown } from './ai/SafeMarkdown';
+
+export interface AiFocusControlState {
+  running: boolean;
+  taskName: string;
+  secondsLeft: number;
+  todayDeepMinutes: number;
+}
 
 interface AiAssistantDrawerProps {
   open: boolean;
   state: UserState;
   role?: AuthRole;
   displayName?: string;
-  phaseInfo?: CircadianPhaseInfo;
+  activeTab: AiNavTarget;
+  isLight: boolean;
+  focusState: AiFocusControlState;
   onUpdateUserState?: (nextState: UserState, toastText?: string) => void;
-  onOpenTab?: (tab: AppTab) => void;
+  onStartFocus?: (opts: {
+    minutes: number;
+    taskName?: string;
+    soundPreset?: FocusSoundPreset;
+    autoStart?: boolean;
+  }) => void;
+  onControlFocus?: (command: 'pause' | 'resume' | 'reset') => void;
+  onOpenTab?: (tab: AiNavTarget) => void;
+  onOpenModal?: (target: AiModalTarget) => void;
+  onMarkQuitClean?: () => void;
   onClose: () => void;
 }
 
-function buildLocalReply(
-  prompt: string,
-  model: AiModelId,
-  state: UserState,
-  isGuest: boolean
-): string {
-  const q = prompt.toLowerCase();
-  const prog = getProgression(state);
-  const activePlan = getActiveQuitPlan(state.quitPlans);
-  const stats = activePlan ? getQuitStats(activePlan, state.today.date) : null;
-
-  if (q.includes('roadmap') || q.includes('quit')) {
-    if (model === 'flamingo') {
-      return (
-        'I can help you think through triggers, rules, and healthy swaps here.\n\n' +
-        'To build and save a 90-day roadmap right in the app, switch to **Comeback**' +
-        (isGuest ? ' after signing in.' : '.')
-      );
-    }
-    return isGuest
-      ? 'Sign in to let **Comeback** generate a personalized 90-day roadmap right in the app, or start one manually on **Roadmap**.'
-      : 'Live AI is offline right now. You can start or edit a guided 90-day roadmap anytime on the **Roadmap** screen.';
-  }
-  if (q.includes('scroll') || q.includes('urge') || q.includes('distract')) {
-    return (
-      'When an urge spikes:\n' +
-      '- Open **Urge help** for the 3-minute wave reset.\n' +
-      '- Put your phone across the room and drink a glass of water.\n' +
-      '- Start a **15m Focus** sprint to regain momentum.'
-    );
-  }
-  if (q.includes('xp') || q.includes('elo') || q.includes('streak') || q.includes('progress')) {
-    const roadLine =
-      activePlan && stats
-        ? `\n- **Roadmap (${quitPlanName(activePlan)})**: Day ${stats.cleanTotal}/90 (${stats.stage.name})`
-        : '';
-    return (
-      `- **${Math.round(state.elo)} Elo** · **${state.streak}-day streak** (best ${state.longestStreak}d)\n` +
-      `- **Level ${prog.level}** (${prog.xp} XP)` +
-      roadLine
-    );
-  }
-  if (activePlan && stats) {
-    if (stats.nextStep) {
-      return `You are on **Day ${stats.cleanTotal}/90** (${stats.stage.name}). A calm next step is **${stats.nextStep.title}** (${stats.nextStep.minutes} min).`;
-    }
-    return `You are on **Day ${stats.cleanTotal}/90** (${stats.stage.name}). Today is only about lighting today's lamp.`;
-  }
-  return 'Pick a quit target on **Roadmap** or ask **Comeback** to build your personalized 90-day roadmap.';
-}
-
-/** Handles pure factual readouts locally with zero API calls and zero allowance used. */
-function tryInstantLocalAnswer(prompt: string, state: UserState): string | null {
-  const q = prompt.trim().toLowerCase().replace(/[?!.]+$/g, '');
-  if (/^(check|show|what is)\s+(my\s+)?(streak|elo|rating|xp|stats|progress)(\s*(&|and)\s*(streak|elo|rating|xp|stats|progress))?$/.test(q)) {
-    const prog = getProgression(state);
-    const activePlan = getActiveQuitPlan(state.quitPlans);
-    const stats = activePlan ? getQuitStats(activePlan, state.today.date) : null;
-    const roadLine =
-      activePlan && stats
-        ? `\n- **Roadmap (${quitPlanName(activePlan)})**: Day ${stats.cleanTotal}/90 · ${stats.stepsDone}/${stats.steps.length} steps done`
-        : '';
-    return (
-      `- **${Math.round(state.elo)} Elo** · **${state.streak}-day streak** (best ${state.longestStreak}d)\n` +
-      `- **Level ${prog.level}** (${prog.xp} XP)` +
-      roadLine
-    );
-  }
-  return null;
-}
-
-/** Tiny SVG circular ring showing remaining percentage without exposing any raw budget. */
 function PercentRing({ percent }: { percent: number }) {
   const safe = Math.min(100, Math.max(0, percent));
   const r = 6;
   const c = 2 * Math.PI * r;
   const offset = c * (1 - safe / 100);
-  const strokeColor =
-    safe <= 10 ? '#f43f5e' : safe <= 30 ? '#f59e0b' : 'var(--ai-accent)';
+  const strokeColor = safe <= 10 ? '#f43f5e' : safe <= 30 ? '#f59e0b' : 'var(--ai-accent)';
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" className="-rotate-90 shrink-0" aria-hidden="true">
       <circle cx="8" cy="8" r={r} fill="none" stroke="var(--border-strong)" strokeWidth="2" />
@@ -150,7 +83,7 @@ function PercentRing({ percent }: { percent: number }) {
         strokeLinecap="round"
         strokeDasharray={c}
         strokeDashoffset={offset}
-        style={{ transition: 'stroke-dashoffset 450ms ease' }}
+        style={{ transition: 'stroke-dashoffset 400ms ease' }}
       />
     </svg>
   );
@@ -161,12 +94,18 @@ export function AiAssistantDrawer({
   state,
   role = 'member',
   displayName,
+  activeTab,
+  isLight,
+  focusState,
   onUpdateUserState,
+  onStartFocus,
+  onControlFocus,
   onOpenTab,
+  onOpenModal,
+  onMarkQuitClean,
   onClose,
 }: AiAssistantDrawerProps) {
   const isGuest = role === 'guest';
-  const composerId = useId();
   const modelMenuId = useId();
   const quotaPopoverId = useId();
 
@@ -179,8 +118,6 @@ export function AiAssistantDrawer({
   );
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [quotaMenuOpen, setQuotaMenuOpen] = useState(false);
-  const [expandedThoughts, setExpandedThoughts] = useState<Record<string, boolean>>({});
-  const [liveThinkingOpen, setLiveThinkingOpen] = useState(true);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const [input, setInput] = useState('');
@@ -189,14 +126,12 @@ export function AiAssistantDrawer({
   const [elapsedMs, setElapsedMs] = useState(0);
   const [quota, setQuota] = useState<AiQuotaSnapshot | null>(null);
   const [keyMissing, setKeyMissing] = useState(false);
-  const [notice, setNotice] = useState<{ text: string; suggestFlamingo?: boolean } | null>(null);
-  const [undoMap, setUndoMap] = useState<Record<string, HabitUndoSnapshot>>({});
+  const [notice, setNotice] = useState<{ text: string; suggestModel?: AiModelId } | null>(null);
+  const [undoMap, setUndoMap] = useState<Record<string, AppActionUndoSnapshot>>({});
 
   const stateRef = useRef(state);
   stateRef.current = state;
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const formRef = useRef<HTMLFormElement | null>(null);
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const modelWrapRef = useRef<HTMLDivElement | null>(null);
   const quotaWrapRef = useRef<HTMLDivElement | null>(null);
@@ -210,16 +145,9 @@ export function AiAssistantDrawer({
   const activeMeta = AI_MODELS_META[selectedModel];
   const loadingMeta = AI_MODELS_META[loadingModel];
 
-
   useDialog(open, panelRef, () => {
-    if (modelMenuOpen) {
-      setModelMenuOpen(false);
-      return;
-    }
-    if (quotaMenuOpen) {
-      setQuotaMenuOpen(false);
-      return;
-    }
+    if (modelMenuOpen) return setModelMenuOpen(false);
+    if (quotaMenuOpen) return setQuotaMenuOpen(false);
     onClose();
   });
 
@@ -269,10 +197,7 @@ export function AiAssistantDrawer({
   );
 
   useEffect(() => {
-    if (open) {
-      void refreshQuota();
-      window.setTimeout(() => textareaRef.current?.focus({ preventScroll: true }), 80);
-    }
+    if (open) void refreshQuota();
   }, [open, refreshQuota]);
 
   useEffect(() => {
@@ -302,13 +227,94 @@ export function AiAssistantDrawer({
     return created;
   };
 
-  const handleNewChat = (modelOverride?: AiModelId) => {
-    setSelectedModel(modelOverride ?? selectedModel);
+  const appendMessage = (
+    threadId: string,
+    msg: AssistantMessage,
+    opts?: { interactionId?: string | null; modelUsed?: AiModelId }
+  ) => {
+    const nowIso = new Date().toISOString();
+    setThreads((prev) => {
+      const exists = prev.some((t) => t.id === threadId);
+      const base = exists ? prev : [createChatThread(opts?.modelUsed ?? selectedModel, nowIso), ...prev];
+      const updated = base.map((t) => {
+        if (t.id !== threadId) return t;
+        const nextMsgs = [...t.messages, msg];
+        return {
+          ...t,
+          messages: nextMsgs,
+          title: t.title === 'New chat' ? deriveThreadTitle(nextMsgs) : t.title,
+          model: opts?.modelUsed ?? t.model,
+          interactionIds:
+            opts?.interactionId && opts.modelUsed
+              ? { ...t.interactionIds, [opts.modelUsed]: opts.interactionId }
+              : t.interactionIds,
+          updatedAt: nowIso,
+        };
+      });
+      updated.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      return updated;
+    });
+  };
+
+  const executeActions = (msgId: string, actions: AiAppAction[], closeAfter = false) => {
+    const result = applyAppActions(stateRef.current, actions, role);
+    if (result.mutated && onUpdateUserState) {
+      stateRef.current = result.nextState;
+      const firstLabel = result.receipts.find((r) => r.kind !== 'skipped' && r.kind !== 'info')?.label;
+      onUpdateUserState(result.nextState, firstLabel);
+      if (result.undoSnapshot) {
+        setUndoMap((prev) => ({ ...prev, [msgId]: result.undoSnapshot! }));
+      }
+    }
+    if (result.effects.startFocus && onStartFocus) {
+      onStartFocus(result.effects.startFocus);
+    }
+    if (result.effects.controlFocus && onControlFocus) {
+      onControlFocus(result.effects.controlFocus);
+    }
+    if (result.effects.markQuitClean && onMarkQuitClean) {
+      onMarkQuitClean();
+    }
+    if (result.effects.openModal && onOpenModal) {
+      onOpenModal(result.effects.openModal);
+      onClose();
+    } else if (result.effects.navigateTab && onOpenTab && closeAfter) {
+      onOpenTab(result.effects.navigateTab);
+      onClose();
+    } else if (closeAfter) {
+      onClose();
+    }
+    return result;
+  };
+
+  const handleUndo = (messageId: string) => {
+    const snap = undoMap[messageId];
+    if (!snap || !onUpdateUserState) return;
+    const restored = restoreAppUndoSnapshot(stateRef.current, snap);
+    stateRef.current = restored;
+    onUpdateUserState(restored, 'Reverted AI change');
+    setUndoMap((prev) => {
+      const copy = { ...prev };
+      delete copy[messageId];
+      return copy;
+    });
+  };
+
+  const handleCopy = async (messageId: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(messageId);
+      window.setTimeout(() => setCopiedId((prev) => (prev === messageId ? null : prev)), 1500);
+    } catch {
+      // Clipboard unavailable
+    }
+  };
+
+  const handleNewChat = () => {
     setActiveThreadId(null);
     setNotice(null);
     setModelMenuOpen(false);
     if (typeof window !== 'undefined' && window.innerWidth < 1024) setSidebarOpen(false);
-    textareaRef.current?.focus({ preventScroll: true });
   };
 
   const handleSelectThread = (thread: AiChatThread) => {
@@ -338,72 +344,16 @@ export function AiAssistantDrawer({
     }
   };
 
-  const appendMessageToThread = (
-    threadId: string,
-    msg: AssistantMessage,
-    opts?: { interactionId?: string | null; modelUsed?: AiModelId }
-  ) => {
-    const nowIso = new Date().toISOString();
-    setThreads((prev) => {
-      const exists = prev.some((t) => t.id === threadId);
-      const base = exists ? prev : [createChatThread(opts?.modelUsed ?? selectedModel, nowIso), ...prev];
-      const updated = base.map((t) => {
-        if (t.id !== threadId) return t;
-        const nextMsgs = [...t.messages, msg];
-        return {
-          ...t,
-          messages: nextMsgs,
-          title: t.title === 'New chat' ? deriveThreadTitle(nextMsgs) : t.title,
-          model: opts?.modelUsed ?? t.model,
-          interactionIds:
-            opts?.interactionId && opts.modelUsed
-              ? { ...t.interactionIds, [opts.modelUsed]: opts.interactionId }
-              : t.interactionIds,
-          updatedAt: nowIso,
-        };
-      });
-      updated.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-      return updated;
-    });
-  };
-
-  const handleUndo = (messageId: string) => {
-    const snap = undoMap[messageId];
-    if (!snap || !onUpdateUserState) return;
-    const restored = restoreHabitUndoSnapshot(stateRef.current, snap);
-    onUpdateUserState(restored, snap.roadmapChanged ? 'Reverted roadmap' : 'Reverted change');
-    setUndoMap((prev) => {
-      const copy = { ...prev };
-      delete copy[messageId];
-      return copy;
-    });
-    if (activeThreadId) {
-      appendMessageToThread(activeThreadId, {
-        id: `u_undo_${Date.now()}`,
-        role: 'assistant',
-        content: snap.roadmapChanged
-          ? 'Undid the roadmap change and restored your previous plan.'
-          : 'Undid that change and restored your previous habits.',
-        createdAt: new Date().toISOString(),
-        source: 'local',
-        model: 'comeback',
-      });
-    }
-  };
-
-  const handleCopy = async (messageId: string, text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedId(messageId);
-      window.setTimeout(() => setCopiedId((prev) => (prev === messageId ? null : prev)), 1500);
-    } catch {
-      // Clipboard unavailable
-    }
-  };
-
-  const handleOpenRoadmap = () => {
+  const handleJumpTab = (tab: AiNavTarget) => {
     if (onOpenTab) {
-      onOpenTab('roadmap');
+      onOpenTab(tab);
+      onClose();
+    }
+  };
+
+  const handleJumpModal = (target: AiModalTarget) => {
+    if (onOpenModal) {
+      onOpenModal(target);
       onClose();
     }
   };
@@ -417,7 +367,7 @@ export function AiAssistantDrawer({
     const threadId = thread.id;
     const prevInteractionId = thread.interactionIds[modelToUse];
 
-    appendMessageToThread(
+    appendMessage(
       threadId,
       {
         id: `u_${Date.now()}`,
@@ -430,53 +380,59 @@ export function AiAssistantDrawer({
     );
     setInput('');
     setNotice(null);
-    setLiveThinkingOpen(modelToUse === 'comeback');
-    setLoading(true);
-    setLoadingModel(modelToUse);
 
-    const instantReply = tryInstantLocalAnswer(text, stateRef.current);
-    if (instantReply) {
-      appendMessageToThread(threadId, {
-        id: `a_fast_${Date.now()}`,
+    // 1) Zero-token instant command router (works offline, guest & signed-in!)
+    const localCmd = tryResolveLocalCommand(text, stateRef.current, focusState.todayDeepMinutes);
+    if (localCmd) {
+      const msgId = `a_local_${Date.now()}`;
+      const exec = executeActions(msgId, localCmd.actions, Boolean(localCmd.closeDrawer));
+      const extraNotes = exec.skippedReasons.length > 0 ? `\n\n${exec.skippedReasons.map((r) => `- ${r}`).join('\n')}` : '';
+      appendMessage(threadId, {
+        id: msgId,
         role: 'assistant',
-        content: instantReply,
+        content: `${localCmd.reply}${extraNotes}`,
         createdAt: new Date().toISOString(),
         source: 'local',
         model: modelToUse,
         latencyMs: 0,
+        actionReceipts: exec.receipts.length > 0 ? exec.receipts : undefined,
       });
-      setLoading(false);
       return;
     }
 
+    // 2) Guest preview fallback for open-ended chat
     if (isGuest) {
-      window.setTimeout(() => {
-        appendMessageToThread(threadId, {
-          id: `a_${Date.now()}`,
-          role: 'assistant',
-          content: buildLocalReply(text, modelToUse, stateRef.current, true),
-          createdAt: new Date().toISOString(),
-          source: 'local',
-          model: modelToUse,
-        });
-        setLoading(false);
-      }, modelToUse === 'comeback' ? 480 : 240);
+      const msgId = `a_guest_${Date.now()}`;
+      const summary = buildLocalStatusSummary({
+        state: stateRef.current,
+        todayDeepMinutes: focusState.todayDeepMinutes,
+      });
+      appendMessage(threadId, {
+        id: msgId,
+        role: 'assistant',
+        content: `Sign in for live AI coaching & custom plans. Instant \`/\` commands already work offline.\n\n${summary}`,
+        createdAt: new Date().toISOString(),
+        source: 'local',
+        model: modelToUse,
+      });
       return;
     }
 
-    // Pure token-based pre-flight check (never chat-count caps)
+    // 3) Pre-flight quota check
     if (quota && quota.source !== 'fallback') {
       const available = modelToUse === 'comeback' ? quota.comebackAvailable : quota.flamingoAvailable;
       if (quota.poolExhausted || !available) {
-        const suggestFlamingo =
-          modelToUse === 'comeback' && !quota.poolExhausted && quota.flamingoAvailable;
+        const suggestModel: AiModelId | undefined =
+          modelToUse === 'comeback' && !quota.poolExhausted && quota.flamingoAvailable
+            ? 'flamingo'
+            : undefined;
         const msg = quota.poolExhausted
-          ? 'Daily capacity is full right now. Please try again after midnight UTC.'
-          : suggestFlamingo
-          ? `You have ${quota.remainingPercent}% left today — enough for quick chats with Flamingo, just below what Comeback needs for actions.`
-          : "You've reached 100% of your daily allowance. It refreshes at midnight UTC.";
-        setNotice({ text: msg, suggestFlamingo });
-        appendMessageToThread(threadId, {
+          ? 'Daily capacity is full right now. Try again after midnight UTC.'
+          : suggestModel
+            ? `Low daily allowance (${quota.remainingPercent}% left). Switch to Flamingo for quick chats.`
+            : 'Daily allowance reached. Refreshes at midnight UTC.';
+        setNotice({ text: msg, suggestModel });
+        appendMessage(threadId, {
           id: `a_limit_${Date.now()}`,
           role: 'assistant',
           content: msg,
@@ -484,15 +440,28 @@ export function AiAssistantDrawer({
           source: 'local',
           model: modelToUse,
         });
-        setLoading(false);
         return;
       }
     }
 
-
+    // 4) Live Gemini API call with compact, privacy-safe app context
+    setLoading(true);
+    setLoadingModel(modelToUse);
 
     try {
       const token = await getAccessToken();
+      const ctx = buildCompactAppContext({
+        state: stateRef.current,
+        activeTab,
+        displayName,
+        isLight,
+        focusRunning: focusState.running,
+        focusTask: focusState.taskName,
+        focusMinutesLeft: Math.ceil(focusState.secondsLeft / 60),
+        todayDeepMinutes: focusState.todayDeepMinutes,
+        isFollowUp: Boolean(prevInteractionId),
+      });
+
       const res = await fetch('/api/assistant', {
         method: 'POST',
         headers: {
@@ -503,21 +472,7 @@ export function AiAssistantDrawer({
           model: modelToUse,
           message: text,
           previousInteractionId: prevInteractionId ?? undefined,
-          context: prevInteractionId
-            ? {
-                elo: Math.round(stateRef.current.elo),
-                streak: stateRef.current.streak,
-                urgesSurfedToday: stateRef.current.today.urgesSurfed ?? 0,
-              }
-            : {
-                displayName: displayName || 'Friend',
-                elo: Math.round(stateRef.current.elo),
-                honor: Math.round(stateRef.current.honor),
-                streak: stateRef.current.streak,
-                longestStreak: stateRef.current.longestStreak,
-                primaryBottleneck: stateRef.current.primaryBottleneck || '',
-                urgesSurfedToday: stateRef.current.today.urgesSurfed ?? 0,
-              },
+          context: ctx,
         }),
       });
 
@@ -526,7 +481,7 @@ export function AiAssistantDrawer({
         const data = (await res.json()) as {
           reply?: string;
           thinkingSummary?: string;
-          actions?: AiHabitAction[];
+          actions?: AiAppAction[];
           source?: 'gemini' | 'local';
           model?: AiModelId;
           interactionId?: string | null;
@@ -538,33 +493,19 @@ export function AiAssistantDrawer({
           setKeyMissing(false);
           const msgId = `a_${Date.now()}`;
           let finalContent = data.reply;
-          let badges: AssistantMessage['actions'];
-          let roadmapPreview: AiRoadmapPreview | undefined;
+          let roadmapPreview = undefined;
+          let actionReceipts = undefined;
 
-          const roadmapActions = Array.isArray(data.actions)
-            ? data.actions.filter((a) => a?.type === 'generate_roadmap')
-            : [];
-          if (modelToUse === 'comeback' && roadmapActions.length > 0) {
-            const result = applyHabitActions(stateRef.current, roadmapActions, role);
-            if (result.badges.length > 0) badges = result.badges;
-            if (result.roadmapPreview) roadmapPreview = result.roadmapPreview;
-
-            if (result.skippedReasons.length > 0) {
-              finalContent = `${finalContent}\n\n${result.skippedReasons.map((r) => `- ${r}`).join('\n')}`;
-            }
-
-            if (result.mutated && onUpdateUserState) {
-              const firstLabel = result.badges.find(
-                (b) => b.kind !== 'viewed' && b.kind !== 'skipped'
-              )?.label;
-              onUpdateUserState(result.nextState, firstLabel || 'Updated your roadmap');
-              if (result.undoSnapshot) {
-                setUndoMap((prev) => ({ ...prev, [msgId]: result.undoSnapshot! }));
-              }
+          if (modelToUse === 'comeback' && Array.isArray(data.actions) && data.actions.length > 0) {
+            const exec = executeActions(msgId, data.actions, false);
+            roadmapPreview = exec.roadmapPreview ?? undefined;
+            actionReceipts = exec.receipts.length > 0 ? exec.receipts : undefined;
+            if (exec.skippedReasons.length > 0) {
+              finalContent = `${finalContent}\n\n${exec.skippedReasons.map((r) => `- ${r}`).join('\n')}`;
             }
           }
 
-          appendMessageToThread(
+          appendMessage(
             threadId,
             {
               id: msgId,
@@ -576,7 +517,7 @@ export function AiAssistantDrawer({
               thinkingSummary: data.thinkingSummary,
               latencyMs: data.latencyMs,
               roadmapPreview,
-              actions: badges,
+              actionReceipts,
             },
             { interactionId: data.interactionId, modelUsed: modelToUse }
           );
@@ -593,13 +534,13 @@ export function AiAssistantDrawer({
         if (res.status === 503 && errBody.error === 'NO_API_KEY') {
           setKeyMissing(true);
         } else if (errBody.error) {
-          const suggestFlamingo =
-            modelToUse === 'comeback' &&
-            errBody.reason === 'user_tokens' &&
-            Boolean(errBody.quota?.flamingoAvailable);
-          setNotice({ text: errBody.error, suggestFlamingo });
+          const suggestModel: AiModelId | undefined =
+            modelToUse === 'comeback' && errBody.reason === 'user_tokens' && errBody.quota?.flamingoAvailable
+              ? 'flamingo'
+              : undefined;
+          setNotice({ text: errBody.error, suggestModel });
           if (res.status === 429) {
-            appendMessageToThread(threadId, {
+            appendMessage(threadId, {
               id: `a_limit_${Date.now()}`,
               role: 'assistant',
               content: errBody.error,
@@ -613,13 +554,16 @@ export function AiAssistantDrawer({
         }
       }
     } catch {
-      setNotice({ text: 'Connection interrupted. Showing a built-in reply.' });
+      setNotice({ text: 'Connection interrupted. Instant `/` commands still work offline.' });
     }
 
-    appendMessageToThread(threadId, {
-      id: `a_${Date.now()}`,
+    appendMessage(threadId, {
+      id: `a_fb_${Date.now()}`,
       role: 'assistant',
-      content: buildLocalReply(text, modelToUse, stateRef.current, false),
+      content: buildLocalStatusSummary({
+        state: stateRef.current,
+        todayDeepMinutes: focusState.todayDeepMinutes,
+      }),
       createdAt: new Date().toISOString(),
       source: 'local',
       model: modelToUse,
@@ -627,22 +571,12 @@ export function AiAssistantDrawer({
     setLoading(false);
   };
 
-  const handleComposerKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      const nativeEvent = e.nativeEvent as KeyboardEvent & { keyCode?: number };
-      if (nativeEvent.isComposing || nativeEvent.keyCode === 229) return;
-      formRef.current?.requestSubmit();
-    }
-  };
-
   const remainingPercent = quota?.remainingPercent ?? 100;
   const activeThinkingIdx = Math.min(
     loadingMeta.thinkingSteps.length - 1,
-    Math.floor(elapsedMs / (loadingModel === 'comeback' ? 1_900 : 1_100))
+    Math.floor(elapsedMs / 1_400)
   );
-  const firstName =
-    displayName && displayName !== 'Member' ? displayName.split(' ')[0] : '';
+  const firstName = displayName && displayName !== 'Member' ? displayName.split(' ')[0] : '';
 
   return (
     <div
@@ -654,109 +588,20 @@ export function AiAssistantDrawer({
       ref={panelRef}
       tabIndex={-1}
     >
-      {/* Dynamic luminous pastel gradient mesh */}
-      <div className="ai-ambient-mesh" aria-hidden="true">
-        <div className="ai-ambient-orb ai-ambient-orb-a" />
-        <div className="ai-ambient-orb ai-ambient-orb-b" />
-        <div className="ai-ambient-orb ai-ambient-orb-c" />
-      </div>
+      <div className="ai-ambient-mesh" aria-hidden="true" />
 
-      {/* Mobile sidebar backdrop */}
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 z-30 bg-[var(--backdrop-scrim)] backdrop-blur-[2px] lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-          aria-hidden="true"
-        />
-      )}
+      <AiSidebar
+        open={sidebarOpen}
+        threads={threads}
+        activeThreadId={activeThreadId}
+        quota={quota}
+        isGuest={isGuest}
+        onClose={() => setSidebarOpen(false)}
+        onNewChat={handleNewChat}
+        onSelectThread={handleSelectThread}
+        onDeleteThread={handleDeleteThread}
+      />
 
-      {/* Minimal Collapsible History Sidebar */}
-      <aside
-        className="ai-studio-sidebar relative z-40 flex flex-col h-full"
-        data-open={sidebarOpen ? 'true' : 'false'}
-        aria-label="Chats"
-        style={{
-          paddingTop: 'env(safe-area-inset-top, 0px)',
-          paddingBottom: 'env(safe-area-inset-bottom, 0px)',
-        }}
-      >
-        <div className="h-14 px-3 flex items-center justify-between gap-2 shrink-0">
-          <span className="px-2 text-[14px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
-            Chats
-          </span>
-          <button
-            type="button"
-            onClick={() => setSidebarOpen(false)}
-            aria-label="Collapse sidebar"
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--elevated)]/70 transition-ui cursor-pointer"
-          >
-            <PanelLeft className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="px-3 pb-3 shrink-0">
-          <button
-            type="button"
-            onClick={() => handleNewChat()}
-            className="w-full min-h-[40px] px-3 rounded-xl ai-glass-card text-[13px] font-medium text-[var(--ink)] flex items-center gap-2 cursor-pointer"
-          >
-            <SquarePen className="w-4 h-4 text-[var(--ink-secondary)]" aria-hidden="true" />
-            New chat
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto ai-scroll px-2 pb-3 space-y-0.5">
-          {threads.length === 0 ? (
-            <p className="px-3 py-2 text-[12px] text-[var(--ink-muted)]">
-              No chats yet.
-            </p>
-          ) : (
-            threads.map((t) => {
-              const isActive = t.id === activeThreadId;
-              return (
-                <div
-                  key={t.id}
-                  className={`group flex items-center gap-1 rounded-xl px-2.5 py-2 transition-ui ${
-                    isActive
-                      ? 'bg-[var(--ai-accent-soft)] text-[var(--ink)]'
-                      : 'text-[var(--ink-secondary)] hover:bg-[var(--elevated)]/60 hover:text-[var(--ink)]'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => handleSelectThread(t)}
-                    className="flex-1 min-w-0 flex items-center gap-2.5 text-left cursor-pointer"
-                  >
-                    <ModelBadgeIcon model={t.model} size="xs" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[13px] font-medium truncate leading-snug">
-                        {t.title}
-                      </span>
-                      <span className="block text-[10.5px] text-[var(--ink-muted)] leading-tight">
-                        {formatRelativeTime(t.updatedAt)}
-                      </span>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteThread(t.id)}
-                    aria-label={`Delete ${t.title}`}
-                    className="w-7 h-7 rounded-lg opacity-0 group-hover:opacity-100 focus:opacity-100 flex items-center justify-center text-[var(--ink-muted)] hover:text-rose-500 transition-ui cursor-pointer shrink-0"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              );
-            })
-          )}
-        </div>
-
-        <div className="p-3.5 border-t border-[var(--border-subtle)] shrink-0">
-          <QuotaPanel quota={quota} isGuest={isGuest} compact />
-        </div>
-      </aside>
-
-      {/* Main Workspace */}
       <main
         className="flex-1 flex flex-col min-w-0 h-full relative z-10"
         style={{
@@ -764,7 +609,6 @@ export function AiAssistantDrawer({
           paddingBottom: 'env(safe-area-inset-bottom, 0px)',
         }}
       >
-        {/* Ultra-clean Glass Header */}
         <header className="relative z-20 h-14 px-3 sm:px-5 ai-glass-header flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-1 min-w-0">
             {!sidebarOpen && (
@@ -772,13 +616,12 @@ export function AiAssistantDrawer({
                 type="button"
                 onClick={() => setSidebarOpen(true)}
                 aria-label="Open chats"
-                className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--elevated)]/70 transition-ui cursor-pointer shrink-0"
+                className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] transition-ui cursor-pointer shrink-0"
               >
                 <PanelLeft className="w-[18px] h-[18px]" />
               </button>
             )}
 
-            {/* Minimal Model Selector (logo-free, typography-first) */}
             <div className="relative" ref={modelWrapRef}>
               <button
                 type="button"
@@ -788,10 +631,10 @@ export function AiAssistantDrawer({
                   setModelMenuOpen((o) => !o);
                   setQuotaMenuOpen(false);
                 }}
-                className="min-h-[38px] px-2.5 rounded-full hover:bg-[var(--elevated)]/65 inline-flex items-center gap-2 transition-ui cursor-pointer"
+                className="min-h-[38px] px-2.5 rounded-full hover:bg-[var(--elevated)] inline-flex items-center gap-2 transition-ui cursor-pointer"
               >
                 <ModelBadgeIcon model={selectedModel} size="sm" />
-                <span className="text-[15px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
+                <span className="text-[14.5px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
                   {activeMeta.label}
                 </span>
                 <ChevronDown
@@ -814,23 +657,19 @@ export function AiAssistantDrawer({
                         key={id}
                         type="button"
                         onClick={() => handleSwitchModel(id)}
-                        className={`w-full rounded-xl px-3 py-3 flex items-start gap-3 text-left transition-ui cursor-pointer ${
-                          selected
-                            ? 'bg-[var(--ai-accent-soft)]'
-                            : 'hover:bg-[var(--elevated)]/60'
+                        className={`w-full rounded-xl px-3 py-2.5 flex items-start gap-2.5 text-left transition-ui cursor-pointer ${
+                          selected ? 'bg-[var(--ai-accent-soft)]' : 'hover:bg-[var(--elevated)]'
                         }`}
                       >
                         <ModelBadgeIcon model={id} size="sm" className="mt-1.5" />
                         <span className="flex-1 min-w-0">
                           <span className="flex items-center justify-between gap-2">
-                            <span className="text-[14px] font-semibold text-[var(--ink)]">
+                            <span className="text-[13.5px] font-semibold text-[var(--ink)]">
                               {m.label}
                             </span>
-                            {selected && (
-                              <Check className="w-4 h-4 text-[var(--ai-accent)] shrink-0" />
-                            )}
+                            {selected && <Check className="w-4 h-4 text-[var(--ai-accent)] shrink-0" />}
                           </span>
-                          <span className="block text-[12.5px] text-[var(--ink-muted)] leading-snug mt-0.5">
+                          <span className="block text-[12px] text-[var(--ink-muted)] mt-0.5">
                             {m.tagline}
                           </span>
                         </span>
@@ -843,7 +682,6 @@ export function AiAssistantDrawer({
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
-            {/* Percentage-Only Allowance Pill (viewport-safe popover on mobile) */}
             <div className="relative" ref={quotaWrapRef}>
               <button
                 type="button"
@@ -855,10 +693,10 @@ export function AiAssistantDrawer({
                   if (!quotaMenuOpen) void refreshQuota();
                 }}
                 aria-label={isGuest ? 'Preview mode' : `${remainingPercent}% daily allowance left`}
-                className="min-h-[34px] px-2.5 rounded-full border border-[var(--glass-border)] bg-[var(--ai-glass-strong)] hover:border-[var(--ai-accent-border)] inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--ink)] transition-ui cursor-pointer num"
+                className="min-h-[34px] px-2.5 rounded-full border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--ai-accent-border)] inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--ink)] transition-ui cursor-pointer num"
               >
                 {isGuest ? (
-                  <span className="text-[12px] text-[var(--ink-muted)]">Preview</span>
+                  <span className="text-[var(--ink-muted)]">Guest</span>
                 ) : (
                   <>
                     <PercentRing percent={remainingPercent} />
@@ -879,9 +717,9 @@ export function AiAssistantDrawer({
 
             <button
               type="button"
-              onClick={() => handleNewChat()}
+              onClick={handleNewChat}
               aria-label="New chat"
-              className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--elevated)]/70 transition-ui cursor-pointer"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] transition-ui cursor-pointer"
             >
               <SquarePen className="w-[17px] h-[17px]" />
             </button>
@@ -889,16 +727,15 @@ export function AiAssistantDrawer({
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--elevated)]/70 transition-ui cursor-pointer"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--elevated)] transition-ui cursor-pointer"
             >
               <X className="w-[19px] h-[19px]" />
             </button>
           </div>
         </header>
 
-        {/* Scrollable Chat Canvas */}
         <div className="flex-1 overflow-y-auto ai-scroll">
-          <div className="mx-auto w-full max-w-3xl px-4 sm:px-6 py-6 sm:py-10">
+          <div className="mx-auto w-full max-w-3xl px-4 sm:px-6 py-6 sm:py-8">
             {(keyMissing || notice) && (
               <div
                 role="status"
@@ -906,16 +743,16 @@ export function AiAssistantDrawer({
               >
                 <span className="leading-snug flex-1 min-w-[200px]">
                   {keyMissing
-                    ? 'Live AI is offline right now. Showing built-in answers.'
+                    ? 'Live AI offline. Instant `/` commands still work.'
                     : notice?.text}
                 </span>
-                {notice?.suggestFlamingo && (
+                {notice?.suggestModel && (
                   <button
                     type="button"
-                    onClick={() => handleSwitchModel('flamingo')}
+                    onClick={() => handleSwitchModel(notice.suggestModel!)}
                     className="min-h-[32px] px-3 rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] text-[12px] font-semibold cursor-pointer shrink-0"
                   >
-                    Use Flamingo
+                    Use {AI_MODELS_META[notice.suggestModel].label}
                   </button>
                 )}
               </div>
@@ -923,16 +760,11 @@ export function AiAssistantDrawer({
 
             {messages.length === 0 ? (
               <div className="pt-10 sm:pt-16 pb-6 flex flex-col items-center text-center">
-                <h1 className="font-display text-[34px] sm:text-[46px] font-semibold tracking-[-0.035em] leading-[1.08] ai-hero-title">
+                <h1 className="font-display text-[32px] sm:text-[42px] font-semibold tracking-[-0.035em] leading-[1.08] text-[var(--ink)]">
                   {firstName ? `Hello, ${firstName}` : 'Hello'}
                 </h1>
-                <p className="mt-2.5 text-[16px] sm:text-[18px] font-normal text-[var(--ink-secondary)]">
-                  {selectedModel === 'comeback'
-                    ? 'What should we build together?'
-                    : 'What’s on your mind today?'}
-                </p>
 
-                <div className="mt-10 w-full grid sm:grid-cols-2 gap-2.5 text-left">
+                <div className="mt-8 w-full grid sm:grid-cols-2 gap-2.5 text-left">
                   {activeMeta.starterPrompts.map((item) => (
                     <button
                       key={item.title}
@@ -940,203 +772,39 @@ export function AiAssistantDrawer({
                       onClick={() => void sendMessage(item.prompt)}
                       className="ai-glass-card rounded-2xl px-4 py-3.5 text-left cursor-pointer"
                     >
-                      <p className="text-[14px] font-medium text-[var(--ink)]">{item.title}</p>
-                      <p className="mt-0.5 text-[12.5px] text-[var(--ink-muted)] leading-snug">
-                        {item.subtitle}
-                      </p>
+                      <p className="text-[13.5px] font-medium text-[var(--ink)]">{item.title}</p>
                     </button>
                   ))}
                 </div>
               </div>
             ) : (
               <div className="space-y-6 pb-4">
-                {messages.map((m) => {
-                  const msgModel: AiModelId = m.model ?? 'flamingo';
-                  const isUser = m.role === 'user';
+                {messages.map((m) => (
+                  <AiMessageBubble
+                    key={m.id}
+                    message={m}
+                    canUndo={Boolean(undoMap[m.id] && onUpdateUserState)}
+                    copied={copiedId === m.id}
+                    onCopy={(id, content) => void handleCopy(id, content)}
+                    onUndo={handleUndo}
+                    onOpenTab={onOpenTab ? handleJumpTab : undefined}
+                    onOpenModal={onOpenModal ? handleJumpModal : undefined}
+                  />
+                ))}
 
-                  if (isUser) {
-                    return (
-                      <div key={m.id} className="flex justify-end ai-msg-in">
-                        <div
-                          data-model={msgModel}
-                          className="ai-user-bubble max-w-[85%] sm:max-w-[74%] rounded-[22px] rounded-br-md px-4 py-2.5 text-[14.5px] leading-[1.55] whitespace-pre-wrap break-words"
-                        >
-                          {m.content}
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  const thoughtOpen = Boolean(expandedThoughts[m.id]);
-
-                  return (
-                    <div key={m.id} className="ai-msg-in space-y-2.5">
-                      <div className="flex items-center gap-2">
-                        <ModelBadgeIcon model={msgModel} size="xs" />
-                        <span className="text-[12.5px] font-semibold text-[var(--ink-secondary)]">
-                          {AI_MODELS_META[msgModel].label}
-                        </span>
-                        {m.source === 'local' && m.latencyMs === 0 && (
-                          <span className="text-[11px] text-[var(--ink-muted)]">· Instant</span>
-                        )}
-                      </div>
-
-                      {/* Google Gemini-style collapsible Thinking summary */}
-                      {m.thinkingSummary && (
-                        <div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setExpandedThoughts((prev) => ({ ...prev, [m.id]: !prev[m.id] }))
-                            }
-                            aria-expanded={thoughtOpen}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--glass-border)] bg-[var(--ai-glass)] hover:bg-[var(--ai-glass-strong)] text-[12px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] transition-ui cursor-pointer"
-                          >
-                            <Sparkle className="w-3 h-3 text-[var(--ai-accent)]" aria-hidden="true" />
-                            <span>
-                              {thoughtOpen ? 'Hide thinking' : 'Show thinking'}
-                              {m.latencyMs && m.latencyMs >= 800
-                                ? ` · ${(m.latencyMs / 1000).toFixed(1)}s`
-                                : ''}
-                            </span>
-                            <ChevronDown
-                              className={`w-3 h-3 text-[var(--ink-muted)] transition-transform duration-150 ${
-                                thoughtOpen ? 'rotate-180' : ''
-                              }`}
-                            />
-                          </button>
-                          {thoughtOpen && (
-                            <div className="mt-2 ml-1 ai-thinking-rail text-[13px] leading-relaxed text-[var(--ink-muted)] whitespace-pre-wrap">
-                              {m.thinkingSummary}
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      <SafeMarkdown content={m.content} />
-
-                      {m.roadmapPreview && (
-                        <div className="pt-1">
-                          <RoadmapPreviewCard
-                            preview={m.roadmapPreview}
-                            canUndo={Boolean(undoMap[m.id] && onUpdateUserState)}
-                            onOpenRoadmap={onOpenTab ? handleOpenRoadmap : undefined}
-                            onUndo={() => handleUndo(m.id)}
-                          />
-                        </div>
-                      )}
-
-                      {(() => {
-                        const extraActions = (m.actions ?? []).filter(
-                          (a) => !(m.roadmapPreview && a.kind === 'roadmap')
-                        );
-                        if (extraActions.length === 0) return null;
-                        return (
-                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                            {extraActions.map((act, i) => (
-                              <span
-                                key={i}
-                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-medium border ${
-                                  act.kind === 'deleted' || act.kind === 'skipped'
-                                    ? 'bg-[var(--terracotta-soft)] border-[var(--terracotta-border)] text-[var(--terracotta)]'
-                                    : act.kind === 'viewed'
-                                    ? 'bg-[var(--elevated)] border-[var(--border)] text-[var(--ink-secondary)]'
-                                    : act.kind === 'roadmap'
-                                    ? 'bg-[var(--slate-soft)] border-[var(--slate-border)] text-[var(--slate)]'
-                                    : 'bg-[var(--sage-soft)] border-[var(--sage-border)] text-[var(--sage-strong)]'
-                                }`}
-                              >
-                                {act.kind === 'viewed' ? (
-                                  <Eye className="w-3 h-3" aria-hidden="true" />
-                                ) : act.kind === 'roadmap' ? (
-                                  <Compass className="w-3 h-3" aria-hidden="true" />
-                                ) : act.kind === 'skipped' ? null : (
-                                  <Check className="w-3 h-3" aria-hidden="true" />
-                                )}
-                                {act.label}
-                              </span>
-                            ))}
-                            {!m.roadmapPreview && undoMap[m.id] && onUpdateUserState && (
-                              <button
-                                type="button"
-                                onClick={() => handleUndo(m.id)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-semibold border border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--elevated)] text-[var(--ink)] cursor-pointer transition-ui"
-                              >
-                                <Undo2 className="w-3 h-3" aria-hidden="true" />
-                                Undo
-                              </button>
-                            )}
-                          </div>
-                        );
-                      })()}
-
-                      <div className="flex items-center gap-2 text-[11.5px] text-[var(--ink-muted)]">
-                        <button
-                          type="button"
-                          onClick={() => void handleCopy(m.id, m.content)}
-                          aria-label="Copy response"
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-[var(--elevated)]/70 hover:text-[var(--ink)] transition-ui cursor-pointer"
-                        >
-                          {copiedId === m.id ? (
-                            <>
-                              <Check className="w-3 h-3 text-[var(--sage-strong)]" />
-                              Copied
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3 h-3" />
-                              Copy
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-
-                {/* Google Gemini-style live Thinking state */}
                 {loading && (
-                  <div className="ai-msg-in space-y-2" role="status" aria-live="polite">
-                    <button
-                      type="button"
-                      onClick={() => setLiveThinkingOpen((o) => !o)}
-                      aria-expanded={liveThinkingOpen}
-                      className="inline-flex items-center gap-2 py-1 text-[13.5px] font-medium cursor-pointer"
-                    >
+                  <div className="ai-msg-in space-y-1.5" role="status" aria-live="polite">
+                    <div className="inline-flex items-center gap-2 py-1 text-[13px] font-medium">
                       <span className="ai-thinking-star" data-active="true">
                         <Sparkle className="w-4 h-4 fill-current" aria-hidden="true" />
                       </span>
                       <span className="ai-thinking-text">
-                        {loadingModel === 'comeback' ? 'Thinking deeply…' : 'Thinking…'}
+                        {loadingMeta.thinkingSteps[activeThinkingIdx]}…
                       </span>
                       <span className="text-[11.5px] text-[var(--ink-muted)] font-normal num">
                         {(elapsedMs / 1000).toFixed(1)}s
                       </span>
-                      <ChevronDown
-                        className={`w-3.5 h-3.5 text-[var(--ink-muted)] transition-transform duration-150 ${
-                          liveThinkingOpen ? 'rotate-180' : ''
-                        }`}
-                      />
-                    </button>
-
-                    {liveThinkingOpen && (
-                      <div className="ml-2 ai-thinking-rail space-y-1.5 py-0.5">
-                        {loadingMeta.thinkingSteps.slice(0, activeThinkingIdx + 1).map((step, i) => {
-                          const current = i === activeThinkingIdx;
-                          return (
-                            <p
-                              key={step}
-                              className={`text-[12.5px] leading-snug transition-opacity duration-300 ${
-                                current ? 'text-[var(--ink-secondary)] font-medium' : 'text-[var(--ink-muted)]'
-                              }`}
-                            >
-                              {step}
-                              {current ? '…' : ''}
-                            </p>
-                          );
-                        })}
-                      </div>
-                    )}
+                    </div>
                   </div>
                 )}
               </div>
@@ -1146,80 +814,17 @@ export function AiAssistantDrawer({
           </div>
         </div>
 
-        {/* Clean Floating Frosted Composer */}
-        <div className="relative z-10 px-3 sm:px-6 pb-3 pt-1.5 shrink-0">
-          <div className="mx-auto w-full max-w-3xl">
-            <form
-              ref={formRef}
-              onSubmit={(e) => {
-                e.preventDefault();
-                void sendMessage(input);
-              }}
-              className="ai-composer-box rounded-[26px] px-4 pt-3 pb-2.5 space-y-2"
-            >
-              <label htmlFor={composerId} className="sr-only">
-                Message {activeMeta.label}
-              </label>
-              <textarea
-                ref={textareaRef}
-                id={composerId}
-                rows={1}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={handleComposerKeyDown}
-                placeholder={
-                  selectedModel === 'comeback'
-                    ? 'Ask Comeback to build or update…'
-                    : 'Ask Flamingo anything…'
-                }
-                className="ai-composer-textarea"
-              />
-
-              <div className="flex items-center justify-between gap-2">
-                <div
-                  className="inline-flex items-center p-0.5 rounded-full bg-[var(--elevated)]/75 border border-[var(--glass-border)]"
-                  role="group"
-                  aria-label="Choose model"
-                >
-                  {AI_MODEL_ORDER.map((id) => {
-                    const active = selectedModel === id;
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => handleSwitchModel(id)}
-                        className={`min-h-[30px] px-3 rounded-full text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-ui cursor-pointer ${
-                          active
-                            ? 'bg-[var(--surface)] text-[var(--ink)] shadow-[0_1px_4px_rgba(15,23,42,0.10)] border border-[var(--glass-border)]'
-                            : 'text-[var(--ink-muted)] hover:text-[var(--ink)] border border-transparent'
-                        }`}
-                      >
-                        <ModelBadgeIcon model={id} size="xs" />
-                        <span>{AI_MODELS_META[id].label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={!input.trim() || loading}
-                  aria-label={`Send to ${activeMeta.label}`}
-                  className="w-9 h-9 rounded-full bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-bg-hover)] text-[var(--btn-primary-fg)] flex items-center justify-center shrink-0 transition-ui cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed active:scale-95"
-                >
-                  <ArrowUp className="w-4 h-4" strokeWidth={2.4} />
-                </button>
-              </div>
-            </form>
-
-            {!isGuest && quota && (
-              <p className="mt-1.5 text-center text-[11px] text-[var(--ink-muted)]">
-                Refreshes in {formatResetCountdown(quota.resetAt)}
-              </p>
-            )}
-          </div>
-        </div>
+        <AiComposer
+          input={input}
+          selectedModel={selectedModel}
+          loading={loading}
+          isGuest={isGuest}
+          isLight={isLight}
+          quota={quota}
+          onInputChange={setInput}
+          onSwitchModel={handleSwitchModel}
+          onSubmit={(t) => void sendMessage(t)}
+        />
       </main>
     </div>
   );

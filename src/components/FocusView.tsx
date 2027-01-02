@@ -770,16 +770,14 @@ export const FocusView = memo(function FocusView({
           >
             <AlertTriangle className="w-4 h-4 text-[var(--amber)] shrink-0 mt-0.5" aria-hidden="true" />
             <span>
-              {capExceeded
-                ? 'You hit the 4-hour deep focus ceiling today. Wrap up cleanly so tomorrow stays sharp.'
-                : 'You are close to today’s 4-hour deep focus ceiling. Make this block count, then rest.'}
+              {capExceeded ? '4h daily focus cap reached.' : 'Near 4h daily focus cap.'}
             </span>
           </div>
         )}
 
         <div>
           <label htmlFor="focus-deliverable" className="sr-only">
-            What single deliverable ends this block?
+            What will you finish in this session?
           </label>
           <input
             id="focus-deliverable"
@@ -787,7 +785,7 @@ export const FocusView = memo(function FocusView({
             maxLength={120}
             value={deliverable}
             onChange={(e) => setDeliverable(e.target.value)}
-            placeholder="What single deliverable ends this block?"
+            placeholder="What will you finish in this session?"
             className="calm-input w-full min-h-[44px] rounded-xl px-3.5 text-[13.5px]"
           />
         </div>
@@ -798,19 +796,14 @@ export const FocusView = memo(function FocusView({
             role="checkbox"
             aria-checked={phoneOutOfRoom}
             onClick={() => setPhoneOutOfRoom((v) => !v)}
-            className={`min-h-[48px] px-3.5 py-2 rounded-xl border text-left flex items-center gap-2.5 transition-ui cursor-pointer ${
+            className={`min-h-[46px] px-3.5 py-2 rounded-xl border text-left flex items-center gap-2.5 transition-ui cursor-pointer ${
               phoneOutOfRoom
                 ? 'bg-[var(--sage-soft)] border-[var(--sage-border)] text-[var(--ink)]'
                 : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
             }`}
           >
             <Smartphone className="w-4 h-4 shrink-0 text-[var(--amber)]" aria-hidden="true" />
-            <div className="min-w-0">
-              <p className="text-[13px] font-semibold leading-tight">Phone out of the room</p>
-              <p className="text-[11px] text-[var(--ink-muted)] leading-snug">
-                Removes visual cues and surprise interruptions
-              </p>
-            </div>
+            <p className="text-[13px] font-semibold leading-tight">Phone out of the room</p>
           </button>
 
           <button
@@ -818,25 +811,20 @@ export const FocusView = memo(function FocusView({
             role="checkbox"
             aria-checked={zeroLayeringAudio}
             onClick={handleToggleZeroLayering}
-            className={`min-h-[48px] px-3.5 py-2 rounded-xl border text-left flex items-center gap-2.5 transition-ui cursor-pointer ${
+            className={`min-h-[46px] px-3.5 py-2 rounded-xl border text-left flex items-center gap-2.5 transition-ui cursor-pointer ${
               zeroLayeringAudio
                 ? 'bg-[var(--sage-soft)] border-[var(--sage-border)] text-[var(--ink)]'
                 : 'bg-[var(--inset-well)] border-[var(--border)] text-[var(--ink-secondary)] hover:text-[var(--ink)]'
             }`}
           >
             <Headphones className="w-4 h-4 shrink-0 text-[var(--urge)]" aria-hidden="true" />
-            <div className="min-w-0">
-              <p className="text-[13px] font-semibold leading-tight">No-lyrics audio mode</p>
-              <p className="text-[11px] text-[var(--ink-muted)] leading-snug">
-                Skip lyrics, podcasts &amp; videos; pair with Silent or Brown Noise
-              </p>
-            </div>
+            <p className="text-[13px] font-semibold leading-tight">No-lyrics audio mode</p>
           </button>
         </div>
 
         {resumeSavedToast && (
           <p role="status" className="text-[12.5px] font-medium text-[var(--sage-strong)]">
-            Saved your next-time pickup note. Your mind can rest cleanly now.
+            Pickup note saved.
           </p>
         )}
       </section>
@@ -860,9 +848,6 @@ export const FocusView = memo(function FocusView({
               </span>
             )}
           </div>
-          <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed">
-            You finished a long block. Step away from screens for 15–20 minutes — walk around, drink water, stretch, and look out a window so your focus resets cleanly.
-          </p>
           <div className="flex flex-wrap items-center gap-2">
             {cooldownRunning ? (
               <button
@@ -903,19 +888,14 @@ export const FocusView = memo(function FocusView({
 
       {/* Focus Sound Bar */}
       <section className="calm-card rounded-2xl p-4 sm:p-5 space-y-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-[13.5px] font-semibold text-[var(--ink)] flex items-center gap-2">
-            {soundPreset === 'none' ? (
-              <VolumeX className="w-4 h-4 text-[var(--ink-muted)]" />
-            ) : (
-              <Volume2 className="w-4 h-4 text-[var(--amber)]" />
-            )}
-            Focus Sound
-          </h2>
-          <span className="text-[11.5px] text-[var(--ink-muted)]">
-            Plays automatically while timer runs
-          </span>
-        </div>
+        <h2 className="text-[13.5px] font-semibold text-[var(--ink)] flex items-center gap-2">
+          {soundPreset === 'none' ? (
+            <VolumeX className="w-4 h-4 text-[var(--ink-muted)]" />
+          ) : (
+            <Volume2 className="w-4 h-4 text-[var(--amber)]" />
+          )}
+          Focus Sound
+        </h2>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {SOUND_OPTIONS.map((opt) => {
@@ -988,7 +968,6 @@ export const FocusView = memo(function FocusView({
           onClose={() => setResumeModalOpen(false)}
           titleId="focus-resume-title"
           title="30-Second Wrap-Up"
-          subtitle="Jot where you stopped and the first 2-minute step for next time so your mind can let go cleanly."
           testId="focus-resume-modal"
         >
           <div className="space-y-3">
